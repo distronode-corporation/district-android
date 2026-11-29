@@ -37,8 +37,8 @@ from `clean` with the Gradle build cache off and every task rerun, and checks th
 byte for byte identical with `cmp`. CI's `repeatable` job runs it on every pull request and every
 push to `main`.
 
-What a pass proves: the same commit, on the same machine and toolchain, gives the same bytes. It
-does not prove that another machine gives the same bytes.
+What a pass shows: two clean builds of the same commit, on one machine and toolchain, gave
+identical bytes. It says nothing about a later build, or one on another machine.
 
 ```bash
 scripts/verify-repeatable-build.sh

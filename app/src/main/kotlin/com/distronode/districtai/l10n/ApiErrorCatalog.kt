@@ -93,6 +93,7 @@ internal val API_ERROR_SENTENCES: Map<String, Int> = mapOf(
     "audition_busy" to R.string.api_error_audition_busy,
     "audition_daily_cap" to R.string.api_error_audition_daily_cap,
     "pin_conflict" to R.string.api_error_pin_conflict,
+    "assurance_config_stale" to R.string.api_error_assurance_config_stale,
     "audition_unavailable" to R.string.api_error_audition_unavailable,
     "workflow_draft_not_found" to R.string.api_error_workflow_draft_not_found,
     "workflow_draft_dry_run_stale" to R.string.api_error_workflow_draft_dry_run_stale,

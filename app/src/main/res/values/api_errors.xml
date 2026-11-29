@@ -5,6 +5,7 @@
     <string name="api_error_already_cancelled">That booking was already cancelled.</string>
     <string name="api_error_assignee_is_viewer">A Viewer can read conversations but cannot be assigned one. Choose a member with another role.</string>
     <string name="api_error_assignee_not_member">That person is not a member of this workspace. Add them to the team first.</string>
+    <string name="api_error_assurance_config_stale">Someone else saved the District Assurance configuration first. Review their changes and try again.</string>
     <string name="api_error_attachment_unsupported">That kind of attachment cannot be sent on this channel.</string>
     <string name="api_error_audition_busy">Two auditions are already running for this workspace. End one and try again.</string>
     <string name="api_error_audition_daily_cap">This workspace has used today\'s auditions. You can audition again tomorrow.</string>

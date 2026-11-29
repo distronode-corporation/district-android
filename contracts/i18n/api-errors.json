@@ -363,6 +363,10 @@
       "en": "Another change to the phone PIN was saved at the same moment. Check the PIN and try again.",
       "fr": "Une autre modification du NIP téléphonique a été enregistrée au même moment. Vérifiez le NIP et réessayez."
     },
+    "assurance_config_stale": {
+      "en": "Someone else saved the District Assurance configuration first. Review their changes and try again.",
+      "fr": "Quelqu'un d'autre a enregistré la configuration de District Assurance en premier. Passez ses modifications en revue et réessayez."
+    },
     "audition_unavailable": {
       "en": "The audition can't start right now. Please try again in a moment.",
       "fr": "L'audition ne peut pas commencer pour le moment. Réessayez dans un instant."

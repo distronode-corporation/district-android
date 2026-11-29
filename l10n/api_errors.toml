@@ -38,6 +38,15 @@ tier = "T2"
 state = "reviewed"
 note = "The sentence for the server's error code `assignee_not_member`, verbatim from contracts/i18n/api-errors.json."
 
+[api_error.assurance_config_stale]
+en = "Someone else saved the District Assurance configuration first. Review their changes and try again."
+fr = "Quelqu'un d'autre a enregistré la configuration de District Assurance en premier. Passez ses modifications en revue et réessayez."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `assurance_config_stale`, verbatim from contracts/i18n/api-errors.json."
+
 [api_error.attachment_unsupported]
 en = "That kind of attachment cannot be sent on this channel."
 fr = "Ce type de pièce jointe ne peut pas être envoyé sur ce canal."

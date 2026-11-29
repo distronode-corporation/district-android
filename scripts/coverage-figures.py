@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+
+# SPDX-FileCopyrightText: Distronode Corporation
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Print the measured line and branch coverage from Kover's aggregate XML report.
 
     python3 scripts/coverage-figures.py build/reports/kover/reportUnit.xml

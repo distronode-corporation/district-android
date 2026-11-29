@@ -75,13 +75,14 @@ composeCompiler = "2.4.21"
 # ⛔ compileSdk AND targetSdk DIFFER ON PURPOSE. They are not the same knob and
 # they are driven by two unrelated forces:
 #
-#   compileSdk 37: forced by the DEPENDENCIES. androidx.core:core-ktx 1.19.1 (through
-#     androidx.core:core 1.19.1, as with 1.19.0 before it) and
-#     Compose BOM 2026.08.00 (androidx.compose.ui:ui-android 1.12.0) both declare
-#     an AAR metadata minCompileSdk of 37, so a build at 36 fails outright with
-#     "requires libraries and applications that depend on it to compile against
-#     version 37 or later". Compiling against a newer SDK changes no runtime
-#     behaviour; it only widens the API surface available at compile time.
+#   compileSdk 37.1: forced by the DEPENDENCIES. androidx.core:core-ktx 1.19.1
+#     (through androidx.core:core 1.19.1, as with 1.19.0 before it) declares an AAR
+#     metadata minCompileSdk of 37, so a build at 36 fails outright with "requires
+#     libraries and applications that depend on it to compile against version 37
+#     or later". Compose BOM 2026.11.01 (Compose 1.13.0, e.g.
+#     androidx.compose.animation:animation-android) requires 37.1, so a build at
+#     37.0 fails checkDebugAarMetadata. Compiling against a newer SDK changes no
+#     runtime behaviour; it only widens the API surface available at compile time.
 #
 #   targetSdk 36 — forced by GOOGLE PLAY. From 2026-08-31 new apps and app updates
 #     must target Android 16 (API 36) to be submitted. targetSdk is the runtime
@@ -95,8 +96,12 @@ composeCompiler = "2.4.21"
 # ⚠️ ANDROID NOW HAS MINOR API LEVELS, and the SDK package ids carry them:
 # `platforms;android-37.0`, `android-37.1`, `android-36.1`. There is no
 # `platforms;android-37`, so `sdkmanager --install "platforms;android-37"` fails
-# with "Failed to find package". The Gradle DSL still takes the major integer.
+# with "Failed to find package". The Gradle DSL takes the major integer
+# (`compileSdk`) and the minor one (`compileSdkMinor`) separately, so they are two
+# keys here: together they are 37.1, the `platforms;android-37.1` package the
+# workflows install.
 compileSdk = "37"
+compileSdkMinor = "1"
 targetSdk = "36"
 # minSdk 26 is the floor for PhoneAccount.CAPABILITY_SELF_MANAGED, which the
 # Telecom integration depends on. Do not lower it without dropping self-managed

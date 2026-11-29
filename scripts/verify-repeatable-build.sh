@@ -59,6 +59,11 @@ build() {
     exit 1
   fi
   sha256sum "$OUT/app-release-$n.apk"
+  # R8's mapping names the original class and member behind any differing dex entry. The hashes
+  # cover the project's own compiled release classes only, not the dependency JARs R8 also reads.
+  cp app/build/outputs/mapping/release/mapping.txt "$OUT/mapping-$n.txt" 2>/dev/null || true
+  find . -path ./build -prune -o -path '*/build/*' -name '*.class' -path '*elease*' -type f -print \
+    | LC_ALL=C sort | xargs sha256sum >"$OUT/classes-$n.sha256" 2>/dev/null || true
 }
 
 build 1
@@ -76,5 +81,13 @@ if command -v diffoscope >/dev/null 2>&1; then
 else
   echo "diffoscope is not installed; first differing bytes:"
   cmp "$OUT/app-release-1.apk" "$OUT/app-release-2.apk" | head -5
+fi
+if [ -s "$OUT/classes-1.sha256" ]; then
+  echo "== project compiled release classes whose hashes differ between the builds (nothing below: they match) =="
+  diff "$OUT/classes-1.sha256" "$OUT/classes-2.sha256" | head -40
+fi
+if [ -s "$OUT/mapping-1.txt" ]; then
+  echo "== R8 mapping lines that differ =="
+  diff "$OUT/mapping-1.txt" "$OUT/mapping-2.txt" | head -40
 fi
 exit 1

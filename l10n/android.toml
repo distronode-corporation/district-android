@@ -3581,7 +3581,7 @@ fr = "Le mode vocal s'est arrêté, car un appel ou une autre application a pris
 ctx = "label"
 screen = "district hq"
 tier = "T3"
-state = "draft"
+state = "reviewed"
 note = "Android only: the system took the audio focus (a phone call, a District call ringing, another app's audio), so the session ended. iOS says \"Voice ended for a call.\"; Android cannot always tell a call from another app."
 
 [hq.voice_ended_timeout]
@@ -3689,7 +3689,7 @@ fr = "Autorisez l'accès au microphone dans les Paramètres pour parler à HQ."
 ctx = "error"
 screen = "district hq"
 tier = "T3"
-state = "draft"
+state = "reviewed"
 note = "The microphone permission was refused. Android's French says « paramètres », where iOS's says « Réglages »."
 
 [hq.voice_mic_explainer]
@@ -3871,7 +3871,7 @@ fr = "Paramètres vocaux"
 ctx = "title"
 screen = "district hq"
 tier = "T3"
-state = "draft"
+state = "reviewed"
 note = "The member's own HQ voice settings, opened from the voice bar. Android's French says « Paramètres », where iOS's says « Réglages vocaux »."
 
 [hq.voice_settings_save]
@@ -8394,7 +8394,7 @@ ctx = "body"
 screen = "session"
 tier = "T2"
 args = { stamp = "str" }
-state = "draft"
+state = "reviewed"
 note = "As offline_saved_today, for a copy saved on an earlier day. {stamp} is a date and time already formatted. The iOS app's reviewed wording."
 
 [session.offline_saved_today]
@@ -8404,7 +8404,7 @@ ctx = "body"
 screen = "session"
 tier = "T2"
 args = { time = "str" }
-state = "draft"
+state = "reviewed"
 note = "Shown above every screen while the app is offline and shows the copy it saved earlier today. {time} is a time of day already formatted (« 15 h 04 », \"3:04 p.m.\"). No final period: the English time can end with one. The iOS app's reviewed wording."
 
 [settings.browser_missing]
@@ -9486,7 +9486,7 @@ fr = "Moins de secondes"
 ctx = "button"
 screen = "setup.calls"
 tier = "T2"
-state = "draft"
+state = "reviewed"
 
 [setup.calls_ring_label]
 en = "How long to ring the app"
@@ -9502,7 +9502,7 @@ fr = "Plus de secondes"
 ctx = "button"
 screen = "setup.calls"
 tier = "T2"
-state = "draft"
+state = "reviewed"
 
 [setup.calls_ring_seconds]
 en = "{n} seconds"
@@ -9520,7 +9520,7 @@ ctx = "label"
 screen = "setup.calls"
 tier = "T2"
 args = { label = "str", seconds = "str" }
-state = "draft"
+state = "reviewed"
 note = "The ring time's label and value, for example \"How long to ring the app: 20 seconds\". A format string so each language sets its own punctuation before the colon."
 
 [setup.calls_save_answering]
@@ -10093,7 +10093,7 @@ ctx = "a11y"
 screen = "setup.a11y"
 tier = "T2"
 args = { label = "str", steps = "str" }
-state = "draft"
+state = "reviewed"
 note = "Read aloud by TalkBack for the progress bar: \"Setup progress\", then every step and its state."
 
 [setup.progress_step_state]
@@ -10103,7 +10103,7 @@ ctx = "a11y"
 screen = "setup.a11y"
 tier = "T2"
 args = { step = "str", state = "str" }
-state = "draft"
+state = "reviewed"
 note = "One step and its state in the spoken progress sentence, for example \"Your number: done\"."
 
 [setup.receptionist_description]
@@ -11565,7 +11565,7 @@ fr = "Appels, 7 jours"
 ctx = "label"
 screen = "home screen widget"
 tier = "T3"
-state = "draft"
+state = "reviewed"
 note = "Under the count of calls in the last 7 days (a rolling window, not this calendar week) on the widget. The iOS widget's wording."
 
 [widget.count_unknown]
@@ -11574,7 +11574,7 @@ fr = "Pas encore chargé"
 ctx = "a11y"
 screen = "home screen widget"
 tier = "T3"
-state = "draft"
+state = "reviewed"
 note = "TalkBack label for a count the widget shows as a hyphen: the app has not read it yet for this workspace, or the calls count is more than a day old."
 
 [widget.description]
@@ -11583,7 +11583,7 @@ fr = "Messages non lus et appels des 7 derniers jours de votre espace de travail
 ctx = "body"
 screen = "home screen widget"
 tier = "T3"
-state = "draft"
+state = "reviewed"
 note = "The home-screen widget's description in the launcher's widget picker. The iOS widget's wording."
 
 [widget.display_name]
@@ -11592,7 +11592,7 @@ fr = "En un coup d'œil"
 ctx = "title"
 screen = "home screen widget"
 tier = "T3"
-state = "draft"
+state = "reviewed"
 note = "The home-screen widget's name in the launcher's widget picker. The iOS widget's wording."
 
 [widget.signed_out]
@@ -11601,7 +11601,7 @@ fr = "Ouvrez District AI pour voir votre espace de travail."
 ctx = "body"
 screen = "home screen widget"
 tier = "T3"
-state = "draft"
+state = "reviewed"
 note = "The widget when nobody is signed in on this device. The iOS widget's wording."
 
 [widget.unread]
@@ -11610,7 +11610,7 @@ fr = "Non lus"
 ctx = "label"
 screen = "home screen widget"
 tier = "T3"
-state = "draft"
+state = "reviewed"
 note = "Under the workspace's unread-message count on the widget. Plural in French: the messages. The iOS widget's wording."
 
 [workflow.trigger_call_ended]

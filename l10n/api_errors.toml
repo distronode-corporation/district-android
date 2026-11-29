@@ -44,7 +44,7 @@ fr = "Quelqu'un d'autre a enregistré la configuration de District Assurance en 
 ctx = "error"
 screen = "errors (server codes)"
 tier = "T2"
-state = "draft"
+state = "reviewed"
 note = "The sentence for the server's error code `assurance_config_stale`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.attachment_unsupported]
@@ -269,7 +269,7 @@ fr = "Cet espace de travail a atteint sa limite quotidienne d'appels de campagne
 ctx = "error"
 screen = "errors (server codes)"
 tier = "T2"
-state = "draft"
+state = "reviewed"
 note = "The sentence for the server's error code `campaign_daily_dial_cap_reached`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.carrier_error]
@@ -467,7 +467,7 @@ fr = "L'adresse courriel de ce contact a changé depuis l'ouverture de sa fiche.
 ctx = "error"
 screen = "errors (server codes)"
 tier = "T2"
-state = "draft"
+state = "reviewed"
 note = "The sentence for the server's error code `email_changed`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.email_unconfirmed]
@@ -476,7 +476,7 @@ fr = "L'adresse courriel de ce contact n'est pas confirmée. Confirmez-la dans l
 ctx = "error"
 screen = "errors (server codes)"
 tier = "T2"
-state = "draft"
+state = "reviewed"
 note = "The sentence for the server's error code `email_unconfirmed`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.emergency_acknowledgement_required]
@@ -891,7 +891,7 @@ fr = "Microsoft a refusé d'annuler un abonnement Microsoft Marketplace de votre
 ctx = "error"
 screen = "errors (server codes)"
 tier = "T2"
-state = "draft"
+state = "reviewed"
 note = "The sentence for the server's error code `marketplace_cancel_refused`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.marketplace_intro_minutes_reached]
@@ -972,7 +972,7 @@ fr = "Ce numéro appartient à une entreprise sur District, alors il ne peut pas
 ctx = "error"
 screen = "errors (server codes)"
 tier = "T2"
-state = "draft"
+state = "reviewed"
 note = "The sentence for the server's error code `member_phone_business_number`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.member_phone_cannot_text]
@@ -1161,7 +1161,7 @@ fr = "Connectez-vous avec le compte Microsoft qui a acheté District AI, ou celu
 ctx = "error"
 screen = "errors (server codes)"
 tier = "T2"
-state = "draft"
+state = "reviewed"
 note = "The sentence for the server's error code `microsoft_landing_identity_mismatch`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.microsoft_landing_refused]
@@ -1215,7 +1215,7 @@ fr = "Un compte Distronode d'une autre région ne peut pas détenir un achat fai
 ctx = "error"
 screen = "errors (server codes)"
 tier = "T2"
-state = "draft"
+state = "reviewed"
 note = "The sentence for the server's error code `microsoft_landing_us_regional_account`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.model_unavailable_in_region]
@@ -1233,7 +1233,7 @@ fr = "Ce contact n'a aucune adresse courriel à confirmer."
 ctx = "error"
 screen = "errors (server codes)"
 tier = "T2"
-state = "draft"
+state = "reviewed"
 note = "The sentence for the server's error code `no_email`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.no_password]
@@ -1287,7 +1287,7 @@ fr = "Les numéros canadiens de notre service téléphonique géré sont traité
 ctx = "error"
 screen = "errors (server codes)"
 tier = "T2"
-state = "draft"
+state = "reviewed"
 note = "The sentence for the server's error code `number_bridge_ca_workspaces_only`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.number_bridge_eu_workspaces_only]
@@ -1296,7 +1296,7 @@ fr = "Les numéros de ce pays sont traités à Francfort; pour l'instant, ils so
 ctx = "error"
 screen = "errors (server codes)"
 tier = "T2"
-state = "draft"
+state = "reviewed"
 note = "The sentence for the server's error code `number_bridge_eu_workspaces_only`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.number_in_use]
@@ -1368,7 +1368,7 @@ fr = "Une autre modification du NIP téléphonique a été enregistrée au même
 ctx = "error"
 screen = "errors (server codes)"
 tier = "T2"
-state = "draft"
+state = "reviewed"
 note = "The sentence for the server's error code `pin_conflict`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.plan_upgrade_required]
@@ -1521,7 +1521,7 @@ fr = "Ce numéro doit être acheté sur le compte de transporteur de Distronode,
 ctx = "error"
 screen = "errors (server codes)"
 tier = "T2"
-state = "draft"
+state = "reviewed"
 note = "The sentence for the server's error code `registration_on_own_account`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.reply_failed]
@@ -1737,7 +1737,7 @@ fr = "Ce numéro sans frais est détenu sur le compte de Distronode; sa vérific
 ctx = "error"
 screen = "errors (server codes)"
 tier = "T2"
-state = "draft"
+state = "reviewed"
 note = "The sentence for the server's error code `tfv_filed_by_distronode`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.ticket_create_failed]

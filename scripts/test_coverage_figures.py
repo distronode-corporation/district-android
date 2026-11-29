@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: Distronode Corporation
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for coverage-figures.py: python3 -m unittest discover -s scripts -p 'test_*.py'
 
 The script prints the figures the Kover floors are held to, so these hold it to reading the

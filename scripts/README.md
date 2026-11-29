@@ -48,7 +48,7 @@ It needs a JDK 21 and the Android SDK; `JAVA_HOME` defaults to `/usr/lib/jvm/jav
 and `ANDROID_HOME` to `$HOME/Android/Sdk`. Everything it writes goes under `build/repeatable/`: each
 build's log (`build-1.log`, `build-2.log`), the two APKs (`app-release-1.apk`, `app-release-2.apk`),
 whose SHA-256 it prints, each build's R8 mapping (`mapping-1.txt`, `mapping-2.txt`) and the SHA-256 of
-every compiled release class R8 read (`classes-1.sha256`, `classes-2.sha256`).
+every compiled release class of the project's own modules (`classes-1.sha256`, `classes-2.sha256`).
 
 A failure is one of:
 
@@ -57,9 +57,9 @@ A failure is one of:
   environment. The check needs an unsigned build so the two files can be compared whole.
 - **`FAIL: the two unsigned release APKs differ`**: the build is not repeatable. With `diffoscope`
   installed (CI installs it) the script writes `build/repeatable/diffoscope.txt` and prints its
-  first 200 lines; without it, the first differing bytes. It then prints the class hashes that
-  differ (none means R8 itself, not its input, gave different output) and the mapping lines that
-  differ, which name the original member behind a differing dex entry. In CI the job uploads
+  first 200 lines; without it, the first differing bytes. It then prints the project class hashes
+  that differ (none: the project's compiled classes were the same in both builds) and the mapping
+  lines that differ, which name the original member behind a differing dex entry. In CI the job uploads
   `build/repeatable/` as the `repeatable-build` artifact. A member R8 does not always optimise the
   same way is pinned in `app/proguard-rules.pro` (#199: `emitAbort`'s signature).
 

@@ -1,15 +1,15 @@
 {
-  "signed_off_by": "Sean Dean, by approving this file's pull request, 2026-11-15. The 43 French strings changed since v3.3.0 were reviewed by an AI agent and 0 were corrected.",
-  "release": "v3.3.1",
-  "commit": "b9eee28469e1c8cffce220f48efc2a952301ae78",
+  "signed_off_by": "Sean Dean, by approving the French review in #198 (35 strings changed in l10n/android.toml), 2026-11-29. The api_errors.toml changes since v3.3.1 are the website's French, copied from its contract.",
+  "release": "the release after v3.3.1",
+  "commit": "c0e40ea916e0b52d358c2b7ea273d7828a0a3734",
   "catalogs": [
     {
       "path": "l10n/android.toml",
-      "sha256": "678d0a9532838d351740909001b31b36831daff4f1de2e959a782bc57f6af771"
+      "sha256": "cf3c29736bdb92ad939186e917c56824cec173be9b821b811b834b5737a49981"
     },
     {
       "path": "l10n/api_errors.toml",
-      "sha256": "692526b816835a0fe90c773cdfc75724e1f5102dd89522d1afca87266e13a3a5"
+      "sha256": "ff49f8f50113ef0670b65800be99f1600318d894acaabca54dc594a98a64defc"
     },
     {
       "path": "l10n/numbers.toml",

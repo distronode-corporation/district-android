@@ -3577,7 +3577,7 @@ note = "The voice session ended (the member's Stop, the room closing, HQ leaving
 
 [hq.voice_ended_interrupted]
 en = "Voice ended because a call or another app took the audio."
-fr = "Le mode vocal s'est arrêté, car un appel ou une autre application a pris la sortie audio."
+fr = "Le mode vocal s'est arrêté, car un appel ou une autre application a pris le contrôle de l'audio."
 ctx = "label"
 screen = "district hq"
 tier = "T3"
@@ -3685,7 +3685,7 @@ note = "The voice agent's state. The iOS wording."
 
 [hq.voice_mic_denied]
 en = "Allow the microphone in Settings to talk to HQ."
-fr = "Autorisez le microphone dans les paramètres pour parler à HQ."
+fr = "Autorisez l'accès au microphone dans les Paramètres pour parler à HQ."
 ctx = "error"
 screen = "district hq"
 tier = "T3"
@@ -3849,7 +3849,7 @@ note = "Voice settings group."
 
 [hq.voice_setting_pace]
 en = "Pace"
-fr = "Débit"
+fr = "Rythme"
 ctx = "title"
 screen = "district hq"
 tier = "T3"
@@ -6402,7 +6402,7 @@ note = "Overview: the distinct empty and failure states. Deliberately different 
 
 [overview.finish_setup_body]
 en = "A few setup steps for this workspace are still open."
-fr = "Quelques étapes de configuration restent à terminer dans cet espace."
+fr = "Quelques étapes de configuration restent à terminer dans cet espace de travail."
 ctx = "body"
 screen = "overview"
 tier = "T3"
@@ -7094,7 +7094,7 @@ note = "Fresh re-authentication before a sensitive change (two-step verification
 
 [reauth.code_prompt]
 en = "Your account uses an authenticator app. Enter the 6-digit code it shows for District AI."
-fr = "Votre compte utilise une app d'authentification. Entrez le code à 6 chiffres qu'elle affiche pour District AI."
+fr = "Votre compte utilise une application d'authentification. Entrez le code à 6 chiffres qu'elle affiche pour District AI."
 ctx = "body"
 screen = "account"
 tier = "T2"
@@ -7103,7 +7103,7 @@ note = "Fresh re-authentication before a sensitive change (two-step verification
 
 [reauth.confirm_it_is_you]
 en = "Confirm it is you"
-fr = "Confirmez qu'il s'agit bien de vous"
+fr = "Confirmez votre identité"
 ctx = "label"
 screen = "account"
 tier = "T2"
@@ -8543,7 +8543,7 @@ state = "reviewed"
 
 [setup.business_address_found]
 en = "We filled in your address from your website. Check it below."
-fr = "Nous avons rempli votre adresse à partir de votre site Internet. Vérifiez-la ci-dessous."
+fr = "Nous avons rempli votre adresse à partir de votre site Web. Vérifiez-la ci-dessous."
 ctx = "body"
 screen = "setup.business"
 tier = "T2"
@@ -8592,7 +8592,7 @@ state = "reviewed"
 
 [setup.business_description]
 en = "Tell us who you are, or let us read your website."
-fr = "Dites-nous qui vous êtes, ou laissez-nous lire votre site Internet."
+fr = "Dites-nous qui vous êtes, ou laissez-nous lire votre site Web."
 ctx = "body"
 screen = "setup.steps"
 tier = "T2"
@@ -8662,7 +8662,7 @@ state = "reviewed"
 
 [setup.business_hours_found]
 en = "We found opening hours on your website; confirm them in step 4."
-fr = "Nous avons trouvé des heures d'ouverture sur votre site Internet; confirmez-les à l'étape 4."
+fr = "Nous avons trouvé des heures d'ouverture sur votre site Web; confirmez-les à l'étape 4."
 ctx = "body"
 screen = "setup.business"
 tier = "T2"
@@ -8710,7 +8710,7 @@ state = "reviewed"
 
 [setup.business_read_nothing]
 en = "We read your website but found nothing we could use. Fill in the form below instead."
-fr = "Nous avons lu votre site Internet, mais n'y avons rien trouvé d'utilisable. Remplissez plutôt le formulaire ci-dessous."
+fr = "Nous avons lu votre site Web, mais n'y avons rien trouvé d'utilisable. Remplissez plutôt le formulaire ci-dessous."
 ctx = "body"
 screen = "setup.business"
 tier = "T2"
@@ -8728,7 +8728,7 @@ note = "{services} and {faqs} are the found_* counts, chosen by number in Swift 
 
 [setup.business_read_website]
 en = "Read my website"
-fr = "Lire mon site Internet"
+fr = "Lire mon site Web"
 ctx = "button"
 screen = "setup.business"
 tier = "T2"
@@ -8736,7 +8736,7 @@ state = "reviewed"
 
 [setup.business_reading]
 en = "Reading your website"
-fr = "Lecture de votre site Internet"
+fr = "Lecture de votre site Web"
 ctx = "label"
 screen = "setup.business"
 tier = "T2"
@@ -8842,7 +8842,7 @@ state = "reviewed"
 
 [setup.business_website_heading]
 en = "Start from your website"
-fr = "Partir de votre site Internet"
+fr = "Partir de votre site Web"
 ctx = "title"
 screen = "setup.business"
 tier = "T2"
@@ -8858,7 +8858,7 @@ state = "reviewed"
 
 [setup.business_website_lead]
 en = "Enter your website address and we will draft your hours, address, services and common questions. You review every item in step 4 before your receptionist uses it."
-fr = "Entrez l'adresse de votre site Internet et nous préparerons une ébauche de vos heures, de votre adresse, de vos services et de vos questions fréquentes. Vous vérifiez chaque élément à l'étape 4 avant que votre réceptionniste l'utilise."
+fr = "Entrez l'adresse de votre site Web et nous préparerons une ébauche de vos heures, de votre adresse, de vos services et de vos questions fréquentes. Vous vérifiez chaque élément à l'étape 4 avant que votre réceptionniste l'utilise."
 ctx = "body"
 screen = "setup.business"
 tier = "T2"
@@ -8979,7 +8979,7 @@ state = "reviewed"
 
 [setup.callers_confirm_hours_first]
 en = "Use or discard the hours from your website before you continue."
-fr = "Utilisez ou ignorez les heures de votre site Internet avant de continuer."
+fr = "Utilisez ou ignorez les heures de votre site Web avant de continuer."
 ctx = "error"
 screen = "setup.callers"
 tier = "T2"
@@ -9085,7 +9085,7 @@ fr_variant = "drops the hours read from the website, which were never saved"
 
 [setup.callers_draft_note]
 en = "Items we drafted from your website start switched off. Check each one, fix anything that is wrong, and switch it on."
-fr = "Les éléments tirés de votre site Internet sont désactivés au départ. Vérifiez chacun d'eux, corrigez ce qui est inexact, puis activez-le."
+fr = "Les éléments tirés de votre site Web sont désactivés au départ. Vérifiez chacun d'eux, corrigez ce qui est inexact, puis activez-le."
 ctx = "body"
 screen = "setup.callers"
 tier = "T2"
@@ -9134,7 +9134,7 @@ state = "reviewed"
 
 [setup.callers_fill_from_website]
 en = "Fill from my website"
-fr = "Remplir à partir de mon site Internet"
+fr = "Remplir à partir de mon site Web"
 ctx = "button"
 screen = "setup.callers"
 tier = "T2"
@@ -9158,7 +9158,7 @@ state = "reviewed"
 
 [setup.callers_hours_draft_note]
 en = "These hours come from your website and are not saved yet. Check each day, then use them."
-fr = "Ces heures proviennent de votre site Internet et ne sont pas encore enregistrées. Vérifiez chaque jour, puis utilisez-les."
+fr = "Ces heures proviennent de votre site Web et ne sont pas encore enregistrées. Vérifiez chaque jour, puis utilisez-les."
 ctx = "body"
 screen = "setup.callers"
 tier = "T2"
@@ -9190,7 +9190,7 @@ state = "reviewed"
 
 [setup.callers_no_hours_found]
 en = "We did not find opening hours on that website. Enter them below."
-fr = "Nous n'avons pas trouvé d'heures d'ouverture sur ce site Internet. Entrez-les ci-dessous."
+fr = "Nous n'avons pas trouvé d'heures d'ouverture sur ce site Web. Entrez-les ci-dessous."
 ctx = "body"
 screen = "setup.callers"
 tier = "T2"
@@ -9279,7 +9279,7 @@ state = "reviewed"
 
 [setup.callers_timezone_description]
 en = "Your opening hours are read in this time zone."
-fr = "Vos heures d'ouverture sont lues dans ce fuseau horaire."
+fr = "Vos heures d'ouverture sont interprétées selon ce fuseau horaire."
 ctx = "body"
 screen = "setup.callers"
 tier = "T2"
@@ -9311,7 +9311,7 @@ state = "reviewed"
 
 [setup.callers_use_on_calls]
 en = "Use on calls"
-fr = "Utiliser pendant les appels"
+fr = "Utiliser en appel"
 ctx = "label"
 screen = "setup.callers"
 tier = "T2"
@@ -9335,7 +9335,7 @@ state = "reviewed"
 
 [setup.calls_ai_then_app]
 en = "Receptionist first, then the District app"
-fr = "La réceptionniste d'abord, puis l'app District"
+fr = "La réceptionniste d'abord, puis l'application District"
 ctx = "label"
 screen = "setup.calls"
 tier = "T2"
@@ -9343,7 +9343,7 @@ state = "reviewed"
 
 [setup.calls_ai_then_app_description]
 en = "Chosen earlier in Settings. Your receptionist answers and can pass the call to the app."
-fr = "Choisi plus tôt dans Paramètres. Votre réceptionniste répond et peut passer l'appel à l'app."
+fr = "Choisi plus tôt dans Paramètres. Votre réceptionniste répond et peut passer l'appel à l'application."
 ctx = "body"
 screen = "setup.calls"
 tier = "T2"
@@ -9367,7 +9367,7 @@ state = "reviewed"
 
 [setup.calls_app_first]
 en = "Ring the District app first"
-fr = "Faire sonner l'app District en premier"
+fr = "Faire sonner l'application District en premier"
 ctx = "label"
 screen = "setup.calls"
 tier = "T2"
@@ -9375,7 +9375,7 @@ state = "reviewed"
 
 [setup.calls_app_first_description]
 en = "Your phone rings in the District app first. If nobody picks up, your receptionist answers."
-fr = "Votre téléphone sonne d'abord dans l'app District. Si personne ne répond, votre réceptionniste prend l'appel."
+fr = "Votre téléphone sonne d'abord dans l'application District. Si personne ne répond, votre réceptionniste prend l'appel."
 ctx = "body"
 screen = "setup.calls"
 tier = "T2"
@@ -9383,7 +9383,7 @@ state = "reviewed"
 
 [setup.calls_app_needed]
 en = "This needs the District app installed and signed in on your phone, with Available for calls turned on. When nobody can be rung, your receptionist answers straight away."
-fr = "Il faut que l'app District soit installée et connectée sur votre téléphone, avec Disponible pour les appels activé. Quand personne ne peut être joint, votre réceptionniste répond immédiatement."
+fr = "Il faut que l'application District soit installée et connectée sur votre téléphone, avec Disponible pour les appels activé. Quand personne ne peut être joint, votre réceptionniste répond immédiatement."
 ctx = "body"
 screen = "setup.calls"
 tier = "T2"
@@ -9450,7 +9450,7 @@ note = "⛔ THE WEB'S SENTENCE, NOT SOFTENED: the privacy policy promises enrich
 
 [setup.calls_profiles_header]
 en = "Caller profiles"
-fr = "Profils des appelants"
+fr = "Profils d'appelants"
 ctx = "title"
 screen = "setup.calls"
 tier = "T2"
@@ -9490,7 +9490,7 @@ state = "draft"
 
 [setup.calls_ring_label]
 en = "How long to ring the app"
-fr = "Durée de sonnerie dans l'app"
+fr = "Durée de sonnerie dans l'application"
 ctx = "label"
 screen = "setup.calls"
 tier = "T2"
@@ -9615,7 +9615,7 @@ state = "reviewed"
 
 [setup.golive_answers_ai_then_app]
 en = "Every call, with the District app as backup"
-fr = "Chaque appel, avec l'app District en relève"
+fr = "Chaque appel, avec l'application District en relève"
 ctx = "body"
 screen = "setup.golive"
 tier = "T2"
@@ -9623,7 +9623,7 @@ state = "reviewed"
 
 [setup.golive_answers_app_first]
 en = "After the District app rings for {n} seconds"
-fr = "Après {n} secondes de sonnerie dans l'app District"
+fr = "Après {n} secondes de sonnerie dans l'application District"
 ctx = "body"
 screen = "setup.golive"
 tier = "T2"
@@ -9673,7 +9673,7 @@ state = "reviewed"
 
 [setup.golive_call_me]
 en = "Call my mobile now"
-fr = "Appeler mon cellulaire maintenant"
+fr = "Appeler mon cellulaire"
 ctx = "button"
 screen = "setup.golive"
 tier = "T2"
@@ -9737,7 +9737,7 @@ state = "reviewed"
 
 [setup.golive_check_still_pending]
 en = "The check is still running. Tap the button to look again."
-fr = "La vérification est toujours en cours. Touchez le bouton pour regarder de nouveau."
+fr = "La vérification est toujours en cours. Touchez le bouton pour vérifier de nouveau."
 ctx = "body"
 screen = "setup.golive"
 tier = "T2"
@@ -9746,7 +9746,7 @@ note = "After two minutes of polling a check the service still holds as pending.
 
 [setup.golive_consent_heading]
 en = "By tapping the button you agree to this"
-fr = "En touchant le bouton, vous acceptez ceci"
+fr = "En touchant le bouton, vous acceptez ce qui suit"
 ctx = "label"
 screen = "setup.golive"
 tier = "T2"
@@ -9852,7 +9852,7 @@ state = "reviewed"
 
 [setup.golive_mode_unanswered]
 en = "Only calls I don't pick up"
-fr = "Seulement les appels auxquels je ne réponds pas"
+fr = "Seulement les appels sans réponse"
 ctx = "label"
 screen = "setup.golive"
 tier = "T2"
@@ -9949,7 +9949,7 @@ state = "reviewed"
 
 [setup.not_owner_title]
 en = "Only the owner can do setup"
-fr = "Seul le propriétaire peut faire la configuration"
+fr = "Réservé à la personne propriétaire"
 ctx = "title"
 screen = "setup"
 tier = "T2"

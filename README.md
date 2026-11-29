@@ -71,7 +71,7 @@ use them with, so we are asking before we build anything:
 
 - **JDK 21.** AGP 9 needs at least JDK 17 to run; 21 is what the build is developed and
   verified on. The modules compile to Java 11 bytecode.
-- **Android SDK** with platform `android-37.0` (compileSdk 37) and build tools `37.0.0`.
+- **Android SDK** with platform `android-37.1` (compileSdk 37.1) and build tools `37.0.0`.
   `targetSdk` is 36 and `minSdk` is 26. Point the build at the SDK with `ANDROID_HOME` or a
   `local.properties` file containing `sdk.dir=...` (it is gitignored).
 - Nothing else. The Gradle wrapper (9.8.1, checksum-pinned) downloads Gradle itself; Android

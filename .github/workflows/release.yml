@@ -135,8 +135,8 @@ jobs:
       - name: Android SDK platform and build tools
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
-            "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
-          test -d "$ANDROID_HOME/platforms/android-37.0"
+            "platforms;android-37.1" "build-tools;37.0.0" > /dev/null
+          test -d "$ANDROID_HOME/platforms/android-37.1"
           test -d "$ANDROID_HOME/build-tools/37.0.0"
 
       # An access token only: no credentials file in the workspace and nothing exported to the

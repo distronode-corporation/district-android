@@ -41,7 +41,7 @@ scripts/                 verify-release-minification.sh (CI), the release script
 
 ## Setup
 
-JDK 21 and an Android SDK with platform `android-37.0` and build tools `37.0.0`. Set
+JDK 21 and an Android SDK with platform `android-37.1` and build tools `37.0.0`. Set
 `ANDROID_HOME`, or put `sdk.dir=/path/to/sdk` in `local.properties` (gitignored). Android
 Studio works but is not required; everything below is plain Gradle.
 

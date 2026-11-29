@@ -105,7 +105,7 @@ jobs:
         with:
           cache-provider: basic
 
-      # compileSdk is 37 (gradle/libs.versions.toml). Installed explicitly rather than left to
+      # compileSdk is 37.1 (gradle/libs.versions.toml). Installed explicitly rather than left to
       # AGP's on-demand download so that a missing package fails here, by name, instead of midway
       # through configuration. The package id carries the minor version: there is no
       # `platforms;android-37`. The `test -d` lines are there because sdkmanager has been seen to
@@ -113,8 +113,8 @@ jobs:
       - name: Android SDK platform and build tools
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
-            "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
-          test -d "$ANDROID_HOME/platforms/android-37.0"
+            "platforms;android-37.1" "build-tools;37.0.0" > /dev/null
+          test -d "$ANDROID_HOME/platforms/android-37.1"
           test -d "$ANDROID_HOME/build-tools/37.0.0"
 
       # detekt (with ktlint's rules through detekt-formatting), Android Lint on the debug variant,
@@ -238,8 +238,8 @@ jobs:
       - name: Android SDK platform and build tools
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
-            "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
-          test -d "$ANDROID_HOME/platforms/android-37.0"
+            "platforms;android-37.1" "build-tools;37.0.0" > /dev/null
+          test -d "$ANDROID_HOME/platforms/android-37.1"
           test -d "$ANDROID_HOME/build-tools/37.0.0"
 
       - name: Debug APK with French and the pseudolocales
@@ -288,8 +288,8 @@ jobs:
       - name: Android SDK platform and build tools
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
-            "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
-          test -d "$ANDROID_HOME/platforms/android-37.0"
+            "platforms;android-37.1" "build-tools;37.0.0" > /dev/null
+          test -d "$ANDROID_HOME/platforms/android-37.1"
           test -d "$ANDROID_HOME/build-tools/37.0.0"
 
       - name: diffoscope

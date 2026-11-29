@@ -98,8 +98,8 @@ jobs:
       - name: Android SDK platform and build tools
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
-            "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
-          test -d "$ANDROID_HOME/platforms/android-37.0"
+            "platforms;android-37.1" "build-tools;37.0.0" > /dev/null
+          test -d "$ANDROID_HOME/platforms/android-37.1"
           test -d "$ANDROID_HOME/build-tools/37.0.0"
 
       # The same gradle/actions release as ci.yml's setup-gradle. This action does the

@@ -92,8 +92,8 @@ jobs:
         if: matrix.build-mode == 'manual'
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
-            "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
-          test -d "$ANDROID_HOME/platforms/android-37.0"
+            "platforms;android-37.1" "build-tools;37.0.0" > /dev/null
+          test -d "$ANDROID_HOME/platforms/android-37.1"
           test -d "$ANDROID_HOME/build-tools/37.0.0"
 
       - uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4

@@ -91,6 +91,18 @@
 -keepclassmembers class kotlinx.coroutines.** { volatile <fields>; }
 -dontwarn kotlinx.coroutines.debug.**
 
+# ⛔ REPEATABLE BUILD (#199): R8 DOES NOT ALWAYS GIVE `emitAbort` THE SAME SIGNATURE. Its last
+# parameter, the suspend function's completion, came out as `ContinuationImpl` in one clean build
+# and `Continuation` in the next (parameter type strengthening), with identical inputs and identical
+# code, so the two APKs differed in classes.dex and in everything derived from it (baseline.prof's
+# dex checksum, the map id, Sentry's mapping UUID). It is the only member that ever differed. Keeping
+# it without `allowoptimization` stops R8 changing its signature; it can still be renamed, and
+# removed if unused. scripts/verify-repeatable-build.sh is the check: if another member starts to
+# differ, its mapping diff names it.
+-keepclassmembers,allowobfuscation,allowshrinking class kotlinx.coroutines.flow.FlowKt__LimitKt {
+    *** emitAbort*(kotlinx.coroutines.flow.FlowCollector, java.lang.Object, java.lang.Object, kotlin.coroutines.Continuation);
+}
+
 # ── LiveKit ───────────────────────────────────────────────────────────────────
 #
 # ⚠️ NOTHING IS NEEDED HERE, AND THE REASON IS WORTH RECORDING RATHER THAN LEAVING TO LOOK

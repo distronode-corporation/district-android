@@ -5,6 +5,7 @@
     <string name="api_error_already_cancelled">Ce rendez-vous a déjà été annulé.</string>
     <string name="api_error_assignee_is_viewer">Un Lecteur peut consulter les conversations, mais aucune ne peut lui être assignée. Choisissez un membre qui a un autre rôle.</string>
     <string name="api_error_assignee_not_member">Cette personne n\'est pas membre de cet espace de travail. Ajoutez-la d\'abord à l\'équipe.</string>
+    <string name="api_error_assurance_config_stale">Quelqu\'un d\'autre a enregistré la configuration de District Assurance en premier. Passez ses modifications en revue et réessayez.</string>
     <string name="api_error_attachment_unsupported">Ce type de pièce jointe ne peut pas être envoyé sur ce canal.</string>
     <string name="api_error_audition_busy">Deux auditions sont déjà en cours pour cet espace de travail. Terminez-en une et réessayez.</string>
     <string name="api_error_audition_daily_cap">Cet espace de travail a utilisé toutes ses auditions pour aujourd\'hui. Vous pourrez faire de nouvelles auditions demain.</string>

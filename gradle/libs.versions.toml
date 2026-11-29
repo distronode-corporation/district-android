@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: Distronode Corporation
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Version catalog — the single source of truth for every dependency version.
 #
 # ⛔ EXACT VERSIONS ONLY. No ranges, no `+`, no `latest.release`. A range makes the
@@ -147,7 +151,7 @@ androidxNavigation = "2.10.2"
 
 # ── Test ─────────────────────────────────────────────────────────────────────
 junit = "4.13.2"
-robolectric = "4.18"
+robolectric = "4.18.1"
 androidxTestExtJunit = "1.3.0"
 # ⛔ MUST match kotlinxCoroutines above.
 coroutinesTest = "1.11.0"

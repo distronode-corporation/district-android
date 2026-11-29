@@ -30,6 +30,38 @@ kotlinx.serialization in use and nothing will say so until `assembleRelease` is 
 Static only. A full decode under R8 needs a signed-in device, and the login leg needs a browser the
 emulator does not have.
 
+## `verify-repeatable-build.sh`
+
+Builds the unsigned release APK (`:app:assembleRelease` with no signing variables) twice, each time
+from `clean` with the Gradle build cache off and every task rerun, and checks that the two APKs are
+byte for byte identical with `cmp`. CI's `repeatable` job runs it on every pull request and every
+push to `main`.
+
+What a pass shows: two clean builds of the same commit, on one machine and toolchain, gave
+identical bytes. It says nothing about a later build, or one on another machine.
+
+```bash
+scripts/verify-repeatable-build.sh
+```
+
+It needs a JDK 21 and the Android SDK; `JAVA_HOME` defaults to `/usr/lib/jvm/java-21-openjdk-amd64`
+and `ANDROID_HOME` to `$HOME/Android/Sdk`. Everything it writes goes under `build/repeatable/`: each
+build's log (`build-1.log`, `build-2.log`) and the two APKs (`app-release-1.apk`, `app-release-2.apk`),
+whose SHA-256 it prints.
+
+A failure is one of:
+
+- **`build <n> FAILED`**: Gradle failed; the last lines of that build's log follow.
+- **no unsigned release APK, or `build <n> is signed`**: a signing variable is set in the
+  environment. The check needs an unsigned build so the two files can be compared whole.
+- **`FAIL: the two unsigned release APKs differ`**: the build is not repeatable. With `diffoscope`
+  installed (CI installs it) the script writes `build/repeatable/diffoscope.txt` and prints its
+  first 200 lines; without it, the first differing bytes. In CI the job uploads `build/repeatable/`
+  as the `repeatable-build` artifact.
+
+No difference is allowlisted. If one must ever be accepted, it is listed in the script with its
+reason, and the comparison changes to entry by entry.
+
 ## `l10n-contracts.py`
 
 Generates `l10n/api_errors.toml` and `l10n/wire_labels.toml`, with their Kotlin lookup tables under
@@ -105,7 +137,37 @@ defect they catch:
 
 Run one after regenerating any fixture, and write a new one for each new screen. They need a
 local copy of the District AI server with a test database, and the server is not public, so these
-three are maintainer tools; CI runs only `verify-release-minification.sh`.
+three are maintainer tools; of the verification scripts, CI runs only
+`verify-release-minification.sh` and `verify-repeatable-build.sh`.
+
+### What each one checks
+
+- **`verify-overview-against-db.sh`** calls `GET /api/district/workspace/list`, takes the first
+  workspace it returns, and calls `GET /api/district/overview` for it. It compares both responses
+  with `contracts/district-workspace-list.json` and `contracts/district-overview.json`, keys and
+  value types, nested objects included, and every row of `recentCalls`, not only the first. It also
+  prints the real `subscriptionTier`, `role` and `region` values, fails on a `role` outside
+  `agency`, `client` and `viewer`, and notes a `subscriptionTier` that is not lowercase. It seeds
+  nothing, so it needs no `DISTRICT_PSQL`; `DISTRICT_WS` is used only to warm the overview route.
+- **`verify-calls-against-db.sh`** seeds calls and checks the calls feed against its fixtures,
+  including the paging case in the table above (a call inserted between two pages).
+- **`verify-contacts-against-db.sh`** seeds 40 contacts that share one `createdAt` (as a bulk import
+  writes them) and walks every page of `GET /api/district/contacts`, 10 at a time. Its headline
+  check is the `id desc` tie-break: no row on two pages, all 40 reachable, and a stable order. It
+  also checks the `limit` clamp (100000 becomes 100, `abc` the default 10), that a negative
+  `offset` becomes 0, that an unknown `contactId` is a 404, that phone-less contacts and a null
+  `dgiStatus` decode, the shapes of the JSON columns (`socialHandles` an object, `visualMemory` an
+  array), every row's keys and types against `contracts/district-contacts.json`, and that
+  `GET /api/district/contacts/get` returns exactly the row the list did, in the envelope of
+  `contracts/district-contact-detail.json`.
+
+### Reading the output
+
+Each check prints one line: `PASS`, `FAIL` (counted), or `NOTE` (worth a look, not a failure: for
+example a fixture key that the real response does not carry, or a value whose case differs from
+what a document claims). A run ends with `ALL CHECKS PASSED`, or with `FAILURES:` and the counts,
+and exits non-zero when anything failed. A `FAIL` that names unmodelled keys is the dangerous
+direction: the real response carries a field the fixture, and so the app's model, does not.
 
 The warm-up, the PKCE sign-in and the PASS/FAIL/NOTE helpers live once, in `lib/district-auth.sh`,
 which all three source. A change to the native sign-in flow is one edit there.
@@ -148,3 +210,39 @@ Kover's `unit` report (`build/reports/kover/reportUnit.xml`, written by `./gradl
 :koverXmlReportUnit`). CI runs it right after `:koverVerifyUnit`, which holds the floors in
 `build.gradle.kts` but prints neither figure. It reads only the report-level counters, and fails
 rather than print a figure it cannot read.
+
+## Release scripts
+
+`release.yml` and `submit.yml` call these four; none of them is meant to be run by hand against the
+real store. Credentials and tokens come only from the workflow's environment, never from arguments.
+
+- **`release-version.sh`** prints the `version_code` and `version_name` a release build of the
+  checkout carries, in the shape `$GITHUB_OUTPUT` takes. The versionCode is `BUILD_NUMBER_OFFSET`
+  (default 4101) plus the commit count of `HEAD`, the same arithmetic as `app/build.gradle.kts`.
+  It refuses a shallow clone, and with `--tag <tag>` also refuses a tag whose version differs
+  from versionName, a `HEAD` that is not the tagged commit, or a tagged commit that is not on
+  `main`.
+- **`release-notes.sh <version>`** prints the Google Play release notes for one version: en-US from
+  that version's `CHANGELOG.md` section, flattened to plain text, and any other language from
+  `release-notes/<language>/<version>.txt`. `--dir <out>` writes every language as
+  `<out>/<language>.txt`. It fails, rather than truncating or falling back to English, when a
+  section or file is missing, empty, or over Play's 500 characters.
+- **`play-publish.sh`** makes the Google Play Developer API calls: `upload` sends the bundle and its
+  R8 mapping to the internal track, `submit` releases an uploaded bundle to production with
+  per-language notes (each listing language needs its own file), and `status` prints every track
+  that holds a versionCode. It is safe to re-run: a bundle Play already holds is not uploaded
+  again, and a build already in production is never sent for review twice.
+- **`github-release.sh`** builds and publishes the GitHub Release for a tag that has just been
+  submitted for review. `print` writes the body to stdout and touches nothing, `publish` creates
+  the release, marked Latest, in one call and never as a draft (releases here are immutable), and
+  `build-run` prints the id of the release.yml run that built the tag. A release that already
+  exists is left as it is.
+
+Their tests are in `scripts/release-scripts.test.sh`, which CI runs on every pull request. They
+also cover `gsm-secret.sh`, `release-build.sh` and `french-guard.sh`, and need no network: `curl`,
+`gh`, Gradle, `keytool` and `aapt2` are stubs that answer from fixtures and record every call. Run
+them locally with:
+
+```bash
+scripts/release-scripts.test.sh
+```

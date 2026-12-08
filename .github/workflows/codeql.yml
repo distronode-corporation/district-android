@@ -25,6 +25,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  merge_group:
+    types: [checks_requested]
   schedule:
     # Weekly, so new queries in a CodeQL release are run against code that has not changed.
     - cron: "23 5 * * 1"
@@ -33,10 +35,12 @@ on:
 # starts with no token scope at all instead of inheriting one.
 permissions: {}
 
-# Same rule as ci.yml: a superseded pull request run is cancelled, a run on main finishes.
+# Same rule as ci.yml: a superseded pull request or merge-queue run is cancelled, a run on
+# main finishes. A re-queued entry reuses its queue ref, so without this its new run waits
+# behind the dead run of the removed entry.
 concurrency:
   group: codeql-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 jobs:
   analyze:

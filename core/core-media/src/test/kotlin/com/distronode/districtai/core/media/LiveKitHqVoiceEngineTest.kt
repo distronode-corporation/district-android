@@ -82,7 +82,9 @@ class LiveKitHqVoiceEngineTest {
         // The native key provider is the one piece that needs libwebrtc.
         mockkStatic(FrameCryptorFactory::class)
         every {
-            FrameCryptorFactory.createFrameCryptorKeyProvider(any(), any(), any(), any(), any(), any(), any(), any())
+            FrameCryptorFactory.createFrameCryptorKeyProvider(
+                any(), any(), any(), any(), any(), any(), any(), any(), any(),
+            )
         } returns mockk<FrameCryptorKeyProvider>(relaxed = true)
     }
 

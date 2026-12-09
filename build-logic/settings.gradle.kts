@@ -9,6 +9,22 @@
 // reads the SAME version catalog as the main build, so a version bump happens in
 // exactly one file.
 
+// ⚠️ PLUGIN RESOLUTION NEEDS ITS OWN LIST HERE. Without this block this build resolves its
+// plugins (`kotlin-dsl`, and the Kotlin Gradle plugin artifacts it pulls in) from the default,
+// the Gradle Plugin Portal, which redirects Maven Central artifacts to repo.maven.apache.org:
+// the 429 path the mirror exists to avoid (Dependency submission on #211). The mirror answers
+// those; the portal keeps the plugin markers that exist only there. No mavenCentral() between
+// them: a portal-only marker would ask Central first, and a 429 there fails the resolution.
+pluginManagement {
+    repositories {
+        maven {
+            name = "MavenCentralGcsMirror"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
+        gradlePluginPortal()
+    }
+}
+
 dependencyResolutionManagement {
     repositories {
         google()

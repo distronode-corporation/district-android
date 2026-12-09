@@ -171,7 +171,7 @@ class LiveKitCallEngineTest {
             mockkStatic(FrameCryptorFactory::class)
             every {
                 FrameCryptorFactory.createFrameCryptorKeyProvider(
-                    any(), any(), any(), any(), any(), any(), any(), any(),
+                    any(), any(), any(), any(), any(), any(), any(), any(), any(),
                 )
             } returns rtcProvider
             val installed = slot<E2EEOptions>()

@@ -108,6 +108,9 @@ same change as AGP. See `.github/dependabot.yml`.
 
 New dependencies are a supply-chain decision. `settings.gradle.kts` restricts where
 dependencies may resolve from, and JitPack is admitted for one module only; do not widen that.
+Google's Maven Central mirror on Cloud Storage is on that list as a copy of Maven Central, not
+a new source: it is asked before `mavenCentral()` because Central throttles CI with 429, and
+the comment above it in `settings.gradle.kts` says why it goes first.
 
 ## Strings
 

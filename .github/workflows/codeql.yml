@@ -25,6 +25,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  merge_group:
+    types: [checks_requested]
   schedule:
     # Weekly, so new queries in a CodeQL release are run against code that has not changed.
     - cron: "23 5 * * 1"
@@ -33,10 +35,12 @@ on:
 # starts with no token scope at all instead of inheriting one.
 permissions: {}
 
-# Same rule as ci.yml: a superseded pull request run is cancelled, a run on main finishes.
+# Same rule as ci.yml: a superseded pull request or merge-queue run is cancelled, a run on
+# main finishes. A re-queued entry reuses its queue ref, so without this its new run waits
+# behind the dead run of the removed entry.
 concurrency:
   group: codeql-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 jobs:
   analyze:
@@ -72,7 +76,7 @@ jobs:
           # so the token is not left behind for the build and every Gradle plugin to read.
           persist-credentials: false
 
-      # The next three steps are ci.yml's, unchanged, and run only for the leg that compiles.
+      # The next four steps are ci.yml's, unchanged, and run only for the leg that compiles.
       # They come BEFORE the CodeQL init step on purpose: init starts the tracer, and nothing
       # that is not the build itself should run under it.
 
@@ -83,10 +87,23 @@ jobs:
           java-version: "21"
           problem-matcher: true
 
+      # Restore only, with ci.yml's key (see the note on verify's restore step there); this
+      # workflow never saves the cache.
+      - if: matrix.build-mode == 'manual'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-home-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', '**/gradle.lockfile', 'settings-gradle.lockfile', 'gradle.properties') }}-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-home-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', '**/gradle.lockfile', 'settings-gradle.lockfile', 'gradle.properties') }}-
+            gradle-home-v1-${{ runner.os }}-
+
       - if: matrix.build-mode == 'manual'
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          cache-provider: basic
+          cache-provider: external
 
       - name: Android SDK platform and build tools
         if: matrix.build-mode == 'manual'
@@ -107,9 +124,9 @@ jobs:
       # The debug APK, as CI's `assembleDebug` builds it: every module's main sources, compiled
       # for real, which is what the Kotlin extractor has to see.
       #
-      # ⛔ `--no-build-cache` IS LOAD-BEARING. gradle.properties turns the build cache on, and
-      # setup-gradle restores the Gradle user home, build cache included, from earlier runs. A
-      # compile task served FROM-CACHE never starts the compiler, so the extractor sees nothing
+      # ⛔ `--no-build-cache` IS LOAD-BEARING. gradle.properties turns the build cache on, and the
+      # restore step above brings back the Gradle user home, build cache included, from earlier
+      # runs. A compile task served FROM-CACHE never starts the compiler, so the extractor sees nothing
       # and the analysis fails with "detected code written in Java/Kotlin but could not process
       # any of it". `--no-daemon` is for the same reason: a build handed to a daemon started
       # before the tracer is invisible to it.

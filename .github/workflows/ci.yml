@@ -24,17 +24,21 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
+    types: [checks_requested]
 
 # Least privilege at the top level, so a job added later starts read-only instead of inheriting
 # the repository's default token scope. Nothing here writes.
 permissions:
   contents: read
 
-# Per event and ref. Only pull requests cancel a run in flight: a superseded pull request run is
-# waste, but a superseded run on main is the record of that commit, so it finishes.
+# Per event and ref. Pull requests and merge-queue runs cancel a run in flight: a superseded
+# pull request run is waste, but a superseded run on main is the record of that commit, so
+# it finishes. A re-queued entry reuses its queue ref, so without this its new run waits
+# behind the dead run of the removed entry.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 jobs:
   verify:
@@ -95,15 +99,44 @@ jobs:
           java-version: "21"
           problem-matcher: true
 
-      # Caches the Gradle user home between runs and validates gradle/wrapper/gradle-wrapper.jar
-      # against Gradle's published checksums before anything executes it.
+      # The Gradle user home (downloaded dependencies, wrapper distributions, the build cache),
+      # restored by actions/cache rather than by setup-gradle, because of how the key behaves.
       #
-      # ⚠️ `cache-provider: basic`, not the action's default. The default ("enhanced") is a
-      # proprietary caching library with its own terms for private repositories; `basic` is the
-      # MIT-licensed wrapper over the standard Actions cache, which is all this build needs.
+      # ⛔ A WRAPPER OR DEPENDENCY BUMP MUST NOT START FROM AN EMPTY CACHE. setup-gradle's `basic`
+      # provider keys on every build file AND gradle-wrapper.properties and has no restore-keys, so
+      # any such bump downloaded the whole graph from Maven Central, which throttles GitHub's
+      # shared runner IPs with 429 (#191; three merge-queue runs of #207, the 9.9.2 to 9.9.3
+      # wrapper bump). Here the key is <dependency files>-<wrapper properties>, and the
+      # restore-keys fall back first to the same dependency files under any wrapper (a wrapper
+      # bump then downloads only the new distribution), then to any entry at all (a dependency
+      # bump downloads only what changed). The same key appears in every job in this file and in
+      # codeql.yml; keep them identical. `v1` is the manual reset: bump it to start clean.
+      #
+      # ⚠️ RESTORED EVERYWHERE, SAVED ONCE: only this job, only on a push to main, and only when
+      # the key has no exact entry yet (the save step at the end of the job). A pull request or
+      # merge-queue run reads main's entries and writes nothing, so nothing a pull request builds
+      # can land in a cache that main restores.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: gradle-home
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-home-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', '**/gradle.lockfile', 'settings-gradle.lockfile', 'gradle.properties') }}-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-home-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', '**/gradle.lockfile', 'settings-gradle.lockfile', 'gradle.properties') }}-
+            gradle-home-v1-${{ runner.os }}-
+
+      # Validates gradle/wrapper/gradle-wrapper.jar against Gradle's published checksums before
+      # anything executes it, and sets up Gradle for the steps below.
+      #
+      # ⚠️ `cache-provider: external`: the step above restores the Gradle user home and the last
+      # step saves it, so setup-gradle must neither restore nor save it. Its own providers are
+      # not used: the default ("enhanced") is a proprietary caching library with its own terms
+      # for private repositories, and `basic` has the key described above.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          cache-provider: basic
+          cache-provider: external
 
       # compileSdk is 37.1 (gradle/libs.versions.toml). Installed explicitly rather than left to
       # AGP's on-demand download so that a missing package fails here, by name, instead of midway
@@ -187,6 +220,17 @@ jobs:
       - name: Release minification
         run: scripts/verify-release-minification.sh
 
+      # The one writer of the Gradle user home cache (see the restore step above): main only, and
+      # only for a key that has no entry yet, so an unchanged build does not try to save again.
+      - name: Save the Gradle user home
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.gradle-home.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-home.outputs.cache-primary-key }}
+
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -231,9 +275,20 @@ jobs:
           java-version: "21"
           problem-matcher: true
 
+      # Restore only, with verify's key; see the note there.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-home-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', '**/gradle.lockfile', 'settings-gradle.lockfile', 'gradle.properties') }}-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-home-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', '**/gradle.lockfile', 'settings-gradle.lockfile', 'gradle.properties') }}-
+            gradle-home-v1-${{ runner.os }}-
+
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          cache-provider: basic
+          cache-provider: external
 
       - name: Android SDK platform and build tools
         run: |
@@ -281,9 +336,20 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      # Restore only, with verify's key; see the note there.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-home-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', '**/gradle.lockfile', 'settings-gradle.lockfile', 'gradle.properties') }}-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-home-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', '**/gradle.lockfile', 'settings-gradle.lockfile', 'gradle.properties') }}-
+            gradle-home-v1-${{ runner.os }}-
+
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          cache-provider: basic
+          cache-provider: external
 
       - name: Android SDK platform and build tools
         run: |

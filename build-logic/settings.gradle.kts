@@ -12,6 +12,12 @@
 dependencyResolutionManagement {
     repositories {
         google()
+        // Google's Maven Central mirror before mavenCentral(), as in the root settings.gradle.kts
+        // (which explains why it goes first).
+        maven {
+            name = "MavenCentralGcsMirror"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
         mavenCentral()
     }
     versionCatalogs {

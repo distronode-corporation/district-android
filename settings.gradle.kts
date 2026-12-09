@@ -14,6 +14,11 @@ pluginManagement {
     includeBuild("build-logic")
     repositories {
         google()
+        // The mirror before mavenCentral(): see the note in dependencyResolutionManagement below.
+        maven {
+            name = "MavenCentralGcsMirror"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -27,6 +32,18 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        // ⚠️ GOOGLE'S MAVEN CENTRAL MIRROR GOES BEFORE mavenCentral(), NOT AFTER IT. Maven Central
+        // throttles GitHub's shared runner IPs with 429 when a cold cache downloads the whole graph
+        // (#191, and #207's merge-queue runs). Gradle falls through to the next repository only on a
+        // 404: a 429 that outlasts the retries in gradle.properties fails the resolution and never
+        // reaches a repository listed after it (reproduced against Gradle 9.9.1). So the mirror
+        // (https://storage-download.googleapis.com/maven-central/index.html, a byte-for-byte copy
+        // of Central on Google Cloud Storage) answers first, and mavenCentral() stays behind it for
+        // an artifact the mirror has not synced yet, which the mirror answers with a 404.
+        maven {
+            name = "MavenCentralGcsMirror"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
         mavenCentral()
         // ⛔ JITPACK IS MODULE-FILTERED, AND THE FILTER IS THE POINT. JitPack builds
         // arbitrary GitHub repositories on demand, so an unfiltered entry would let ANY

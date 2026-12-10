@@ -95,12 +95,20 @@
 # parameter, the suspend function's completion, came out as `ContinuationImpl` in one clean build
 # and `Continuation` in the next (parameter type strengthening), with identical inputs and identical
 # code, so the two APKs differed in classes.dex and in everything derived from it (baseline.prof's
-# dex checksum, the map id, Sentry's mapping UUID). It is the only member that ever differed. Keeping
-# it without `allowoptimization` stops R8 changing its signature; it can still be renamed, and
-# removed if unused. scripts/verify-repeatable-build.sh is the check: if another member starts to
-# differ, its mapping diff names it.
+# dex checksum, the map id, Sentry's mapping UUID). Keeping it without `allowoptimization` stops R8
+# changing its signature; it can still be renamed, and removed if unused.
+#
+# The pattern starts with `*` so that it also holds the synthetic accessor Kotlin generates for it,
+# `access$emitAbort$FlowKt__LimitKt`, which has the same parameters. Both callers of `emitAbort` go
+# through that accessor (the `take` collector and emitAbort's own continuation), and both pass a
+# `ContinuationImpl` subclass. With only `emitAbort` held, the accessor became the method R8 could
+# not decide about: every `repeatable` failure after #202 differed in the accessor's last
+# parameter and in nothing else in classes.dex.
+# Holding both closes the chain, because the accessor's two callers implement `invokeSuspend` and
+# `emit`, whose signatures R8 cannot change. scripts/verify-repeatable-build.sh is the check: if
+# another member starts to differ, its mapping diff names it.
 -keepclassmembers,allowobfuscation,allowshrinking class kotlinx.coroutines.flow.FlowKt__LimitKt {
-    *** emitAbort*(kotlinx.coroutines.flow.FlowCollector, java.lang.Object, java.lang.Object, kotlin.coroutines.Continuation);
+    *** *emitAbort*(kotlinx.coroutines.flow.FlowCollector, java.lang.Object, java.lang.Object, kotlin.coroutines.Continuation);
 }
 
 # ── LiveKit ───────────────────────────────────────────────────────────────────

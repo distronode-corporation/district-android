@@ -61,7 +61,8 @@ A failure is one of:
   that differ (none: the project's compiled classes were the same in both builds) and the mapping
   lines that differ, which name the original member behind a differing dex entry. In CI the job uploads
   `build/repeatable/` as the `repeatable-build` artifact. A member R8 does not always optimise the
-  same way is pinned in `app/proguard-rules.pro` (#199: `emitAbort`'s signature).
+  same way is pinned in `app/proguard-rules.pro` (#199: the signatures of `emitAbort` and of its
+  synthetic accessor, `access$emitAbort$FlowKt__LimitKt`).
 
 No difference is allowlisted. If one must ever be accepted, it is listed in the script with its
 reason, and the comparison changes to entry by entry.

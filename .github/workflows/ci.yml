@@ -366,11 +366,13 @@ jobs:
       - name: Build the unsigned release APK twice and compare
         run: scripts/verify-repeatable-build.sh
 
+      # TEMPORARY (#213, removed before merge): upload on success too, one artifact per attempt,
+      # so the APK hashes and R8 mappings can be compared ACROSS runs while the R8 pin is proved.
       - name: Upload both APKs and the diffoscope report
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: repeatable-build
+          name: repeatable-build-attempt-${{ github.run_attempt }}
           path: build/repeatable/
           if-no-files-found: warn
           retention-days: 14

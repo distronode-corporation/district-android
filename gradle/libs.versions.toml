@@ -40,6 +40,8 @@
 
 [versions]
 # ── Build tooling ────────────────────────────────────────────────────────────
+# ⚠️ R8 is pinned separately, in settings.gradle.kts (#199). When `agp` moves, compare the R8
+# it embeds with that pin and drop the pin once AGP's own R8 is the same or newer.
 agp = "9.5.0"
 
 # ⛔ KOTLIN IS ABOVE THE KGP AGP BUNDLES, ON PURPOSE, AND THROUGH ONE ROUTE ONLY.

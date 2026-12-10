@@ -62,7 +62,9 @@ A failure is one of:
   lines that differ, which name the original member behind a differing dex entry. In CI the job uploads
   `build/repeatable/` as the `repeatable-build` artifact. A member R8 does not always optimise the
   same way is pinned in `app/proguard-rules.pro` (#199: the signatures of `emitAbort` and of its
-  synthetic accessor, `access$emitAbort$FlowKt__LimitKt`).
+  synthetic accessor, `access$emitAbort$FlowKt__LimitKt`). R8 itself is pinned above the version
+  AGP bundles (`settings.gradle.kts`), because the R8 that AGP 9.5.0 embeds did not always type that
+  member the same way; the mapping's `# compiler_version:` line shows which R8 ran.
 
 No difference is allowlisted. If one must ever be accepted, it is listed in the script with its
 reason, and the comparison changes to entry by entry.

@@ -105,8 +105,9 @@
 # not decide about: every `repeatable` failure after #202 differed in the accessor's last
 # parameter and in nothing else in classes.dex.
 # Holding both closes the chain, because the accessor's two callers implement `invokeSuspend` and
-# `emit`, whose signatures R8 cannot change. scripts/verify-repeatable-build.sh is the check: if
-# another member starts to differ, its mapping diff names it.
+# `emit`, whose signatures R8 cannot change. R8 itself is also pinned to a release with upstream
+# fixes for this kind of nondeterminism (settings.gradle.kts). scripts/verify-repeatable-build.sh
+# is the check: if another member starts to differ, its mapping diff names it.
 -keepclassmembers,allowobfuscation,allowshrinking class kotlinx.coroutines.flow.FlowKt__LimitKt {
     *** *emitAbort*(kotlinx.coroutines.flow.FlowCollector, java.lang.Object, java.lang.Object, kotlin.coroutines.Continuation);
 }

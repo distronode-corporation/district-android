@@ -34,11 +34,38 @@ emulator does not have.
 
 Builds the unsigned release APK (`:app:assembleRelease` with no signing variables) twice, each time
 from `clean` with the Gradle build cache off and every task rerun, and checks that the two APKs are
-byte for byte identical with `cmp`. CI's `repeatable` job runs it on every pull request and every
-push to `main`.
+byte for byte identical apart from one documented difference (below). CI's `repeatable` job runs it
+on every pull request and every push to `main`, after `verify-repeatable-build.test.sh`, which tests
+the comparison itself against small zips and mappings.
 
 What a pass shows: two clean builds of the same commit, on one machine and toolchain, gave
-identical bytes. It says nothing about a later build, or one on another machine.
+identical bytes, apart from that one difference. It says nothing about a later build, or one on
+another machine.
+
+### The one allowed difference
+
+Exactly one APK entry may differ, and only in one line: `assets/sentry-debug-meta.properties`, its
+`io.sentry.ProguardUuids=` line. Alongside it, the R8 mapping (not shipped, but compared) may differ
+only inside its `ComposeStackTrace -> $$compose:` section and on its `# pg_map_hash:` line.
+
+Why: R8 (9.6.1) does not write the mapping's `ComposeStackTrace` section the same way in two clean
+builds of the same input. Its lines come out in a different order, and where two inlined lambdas
+share one Compose group key, which of them the key names varies. The dex files are unaffected (the
+mapping's `pg_map_id` is the same), but the mapping's `pg_map_hash` changes, and the Sentry Gradle
+plugin derives the debug-meta UUID from the mapping, so that one line of that one asset changes with
+it. This is an upstream R8 nondeterminism; upstream report pending. When R8 writes the section
+deterministically, remove the allowance (`ALLOWED_ENTRY` and `compare_mappings` in the script).
+
+How it is compared: if the two APKs are identical with `cmp`, the run passes and logs
+`allowed entry ...: did not differ`. Otherwise the allowed entry must be in both APKs and differ only
+on its UUID line; both APKs are copied with that one entry deleted (`zip -d`, which copies every other
+entry's bytes unchanged), and the copies must be identical with `cmp`. Only when the entry's deflated
+size also differs, which moves the offsets and the alignment padding of later entries, does the check
+fall back to entry by entry: `zipinfo -v` with those offsets masked (names, order, methods, sizes,
+CRCs, times, attributes) and every entry's unpacked bytes must match. A pass on either path logs
+`allowed entry ...: DIFFERED, only in its UUID line` with both UUIDs. The APKs are unsigned, so there
+is no v1 digest list (`META-INF/*.SF`, `MANIFEST.MF`) and no v2/v3 signing block that could differ
+because of that entry. These two steps need Info-ZIP's `zip`, `unzip` and `zipinfo`.
 
 ```bash
 scripts/verify-repeatable-build.sh
@@ -55,7 +82,8 @@ A failure is one of:
 - **`build <n> FAILED`**: Gradle failed; the last lines of that build's log follow.
 - **no unsigned release APK, or `build <n> is signed`**: a signing variable is set in the
   environment. The check needs an unsigned build so the two files can be compared whole.
-- **`FAIL: the two unsigned release APKs differ`**: the build is not repeatable. With `diffoscope`
+- **`FAIL: the two unsigned release APKs or R8 mappings differ beyond the allowed difference`**,
+  after a line naming what differed: the build is not repeatable. With `diffoscope`
   installed (CI installs it) the script writes `build/repeatable/diffoscope.txt` and prints its
   first 200 lines; without it, the first differing bytes. It then prints the project class hashes
   that differ (none: the project's compiled classes were the same in both builds) and the mapping
@@ -66,8 +94,8 @@ A failure is one of:
   AGP bundles (`settings.gradle.kts`), because the R8 that AGP 9.5.0 embeds did not always type that
   member the same way; the mapping's `# compiler_version:` line shows which R8 ran.
 
-No difference is allowlisted. If one must ever be accepted, it is listed in the script with its
-reason, and the comparison changes to entry by entry.
+Nothing else is allowlisted. Another accepted difference would need the maintainer's decision,
+an entry in the script with its reason, and a test in `verify-repeatable-build.test.sh`.
 
 ## `l10n-contracts.py`
 

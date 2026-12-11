@@ -317,9 +317,12 @@ jobs:
           retention-days: 14
 
   # Repeatable build: the UNSIGNED release APK built twice from clean on one runner must be
-  # byte for byte identical (scripts/verify-repeatable-build.sh, which also documents the
-  # expected-difference allowlist; it is empty). diffoscope explains a difference if one appears,
-  # and both APKs are uploaded. No secret, no signing key, nothing that ships.
+  # identical (scripts/verify-repeatable-build.sh). One difference is allowed and documented
+  # there: the Sentry debug-meta UUID line, which follows R8's nondeterministic mapping. Only that
+  # entry's content may differ, plus, when it changes the entry's deflated size, the zip offsets
+  # and alignment padding that size moves; every other entry's records and bytes must match.
+  # diffoscope explains a difference if one appears, and both APKs are uploaded. No secret, no
+  # signing key, nothing that ships.
   repeatable:
     name: repeatable
     runs-on: ubuntu-24.04
@@ -362,6 +365,9 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends diffoscope-minimal > /dev/null
+
+      - name: Test the comparison (the one allowed difference, and nothing else)
+        run: scripts/verify-repeatable-build.test.sh
 
       - name: Build the unsigned release APK twice and compare
         run: scripts/verify-repeatable-build.sh

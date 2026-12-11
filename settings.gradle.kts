@@ -22,6 +22,23 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
     }
+    // ⛔ R8 IS PINNED HERE, ABOVE THE VERSION AGP BUNDLES. AGP 9.5.0 embeds R8 9.5.28, whose
+    // argument propagation did not always give the same parameter type to the same method in
+    // two clean builds of one commit, so the `repeatable` job failed intermittently (#199; the
+    // keep rule for `emitAbort` in app/proguard-rules.pro is the other half). 9.6.x carries the
+    // upstream nondeterminism fixes in that analysis. This block is the route R8's own README
+    // gives for replacing the R8 embedded in AGP ("Replacing R8 in Android Gradle plugin"): the
+    // settings classpath is the parent of every build script's, so AGP loads these classes in
+    // place of its own. The mapping header (`# compiler_version:`) shows which R8 ran. Remove
+    // the pin, and keep the rule's check green, once AGP bundles 9.6.1 or later.
+    buildscript {
+        repositories {
+            google()
+        }
+        dependencies {
+            classpath("com.android.tools:r8:9.6.1")
+        }
+    }
 }
 
 dependencyResolutionManagement {

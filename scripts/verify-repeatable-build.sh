@@ -50,7 +50,7 @@
 # without building; scripts/verify-repeatable-build.test.sh uses them.
 #
 # POSIX shell, no Python, for the reason given in verify-release-minification.sh. Step 1 needs only
-# `cmp`; steps 2 and 3 also need `zip`, `unzip` and `zipinfo` (Info-ZIP).
+# `cmp`; steps 2 and 3 also need `zip`, `unzip` and `zipinfo` (Info-ZIP), and `sha256sum`.
 #
 # Usage:  scripts/verify-repeatable-build.sh
 #         scripts/verify-repeatable-build.sh --compare <apk-1> <apk-2> <work dir>
@@ -89,7 +89,8 @@ le16() {
 # One line per entry, numbered as `zipinfo -v` numbers them: the SHA-256 of the entry's local
 # header without its extra field length (bytes 0 to 27), its name, and its compressed bytes. What
 # it leaves out is exactly what alignment moves: the extra field, where the padding sits, and the
-# offsets.
+# offsets. Fails when sha256sum fails: it is the last command of its pipeline, so its exit status
+# is the pipeline's (POSIX sh has no pipefail). The caller refuses an empty or malformed hash.
 raw_entries() {
   zipinfo -v "$1" | sed -n \
     -e 's/^  offset of local header from start of archive: *\([0-9]*\)$/o \1/p' \
@@ -103,11 +104,12 @@ raw_entries() {
       fi
       name_len=$(le16 "$1" $((off + 26))) || return 1
       extra_len=$(le16 "$1" $((off + 28))) || return 1
-      {
+      hash=$({
         tail -c +$((off + 1)) "$1" | head -c 28
         tail -c +$((off + 31)) "$1" | head -c "$name_len"
         tail -c +$((off + 31 + name_len + extra_len)) "$1" | head -c "$value"
-      } | sha256sum | sed "s/ .*/ central directory entry #$n/"
+      } | sha256sum) || return 1
+      echo "${hash%% *} central directory entry #$n"
     done
   }
 }
@@ -131,7 +133,7 @@ compare_apks_keeping_copies() {
     echo "allowed entry $ALLOWED_ENTRY: did not differ"
     return 0
   fi
-  for tool in zip unzip zipinfo; do
+  for tool in zip unzip zipinfo sha256sum; do
     if ! command -v "$tool" >/dev/null 2>&1; then
       echo "FAIL: the APKs differ, and $tool (needed to compare them entry by entry) is not installed"
       return 1
@@ -203,9 +205,17 @@ compare_apks_keeping_copies() {
     fi
     if ! raw_entries "$work/stripped-1.apk" >"$work/raw-1.sha256" ||
        ! raw_entries "$work/stripped-2.apk" >"$work/raw-2.sha256"; then
-      echo "FAIL: could not read the APKs' local headers"
+      echo "FAIL: could not read or hash the APKs' local headers and compressed bytes"
       return 1
     fi
+    # Never a match on nothing: each list must be non-empty and every line a well-formed hash.
+    for n in 1 2; do
+      if [ ! -s "$work/raw-$n.sha256" ] ||
+         grep -qvE '^[0-9a-f]{64} central directory entry #[0-9]+$' "$work/raw-$n.sha256"; then
+        echo "FAIL: the entry hashes of build $n are empty or malformed, so the APKs' entries cannot be compared"
+        return 1
+      fi
+    done
     if ! cmp -s "$work/raw-1.sha256" "$work/raw-2.sha256"; then
       echo "FAIL: the APKs' entries differ outside $ALLOWED_ENTRY (local header or compressed bytes):"
       diff "$work/raw-1.sha256" "$work/raw-2.sha256" | head -20

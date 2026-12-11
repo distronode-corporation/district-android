@@ -67,7 +67,7 @@ CRCs, times, attributes) must match, and so must every entry's local header (apa
 field, where the padding sits), name and compressed bytes. A pass on either path logs
 `allowed entry ...: DIFFERED, only in its UUID line` with both UUIDs. The APKs are unsigned, so there
 is no v1 digest list (`META-INF/*.SF`, `MANIFEST.MF`) and no v2/v3 signing block that could differ
-because of that entry. These two steps need Info-ZIP's `zip`, `unzip` and `zipinfo`.
+because of that entry. These two steps need Info-ZIP's `zip`, `unzip` and `zipinfo`, and `sha256sum`.
 
 ```bash
 scripts/verify-repeatable-build.sh

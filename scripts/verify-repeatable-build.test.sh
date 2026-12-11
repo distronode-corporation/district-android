@@ -127,6 +127,23 @@ refuses "the allowed entry with two UUID lines fails" \
 refuses "another entry's compressed bytes differing fails when the UUID's size differs too" \
     "(local header or compressed bytes)" \
     sh "$script" --compare "$work/one.apk" "$work/short-uuid-raw.apk" "$work/w"
+# The same comparison with sha256sum broken: it must fail, never match two empty hash lists.
+mkdir -p "$work/bin-empty" "$work/bin-fails" "$work/bin-none"
+printf '#!/bin/sh\ncat > /dev/null\n' > "$work/bin-empty/sha256sum"
+printf '#!/bin/sh\ncat > /dev/null\nexit 1\n' > "$work/bin-fails/sha256sum"
+chmod +x "$work/bin-empty/sha256sum" "$work/bin-fails/sha256sum"
+for tool in sh cmp zip unzip zipinfo grep sed awk od tail head cp rm diff cat tr; do
+    ln -s "$(command -v "$tool")" "$work/bin-none/$tool"
+done
+refuses "a sha256sum that prints no hash fails instead of matching empty hashes" \
+    "entry hashes of build 1 are empty or malformed" \
+    env PATH="$work/bin-empty:$PATH" sh "$script" --compare "$work/one.apk" "$work/short-uuid-raw.apk" "$work/w"
+refuses "a failing sha256sum fails" \
+    "could not read or hash the APKs' local headers" \
+    env PATH="$work/bin-fails:$PATH" sh "$script" --compare "$work/one.apk" "$work/short-uuid-raw.apk" "$work/w"
+refuses "a missing sha256sum fails" \
+    "sha256sum (needed to compare them entry by entry) is not installed" \
+    env PATH="$work/bin-none" sh "$script" --compare "$work/one.apk" "$work/short-uuid-raw.apk" "$work/w"
 refuses "an APK without the allowed entry fails" \
     "has no assets/sentry-debug-meta.properties" \
     sh "$script" --compare "$work/one.apk" "$work/missing.apk" "$work/w"

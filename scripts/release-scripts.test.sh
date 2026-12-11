@@ -117,6 +117,14 @@ printf '## [3.1] - 2026-12-01\n\n- %s\n' "$(printf 'é%.0s' $(seq 1 480))" > "$w
 check "characters are counted, not bytes (482 characters, 963 bytes)" \
     bash -c "CHANGELOG='$work/UTF.md' '$root/scripts/release-notes.sh' 3.1 > /dev/null"
 check "the real CHANGELOG's 1.0 section fits" bash -c "'$root/scripts/release-notes.sh' 1.0 > /dev/null"
+{
+    printf '## [3.2] - 2026-12-01\n\n### Fixed\n\n- Shown.\n\n### Detail\n\n'
+    for _ in $(seq 1 60); do printf -- '- Not sent: the detail.\n'; done
+} > "$work/DETAIL.md"
+out=$(CHANGELOG="$work/DETAIL.md" "$root/scripts/release-notes.sh" 3.2)
+check "a ### Detail part is not sent" test "$out" = "• Shown."
+check "the real CHANGELOG's 3.3.1 section fits, its detail left out" \
+    bash -c "'$root/scripts/release-notes.sh' 3.3.1 > /dev/null"
 
 # Other languages: release-notes/<language>/<version>.txt, never filled in from English.
 notes_root="$work/release-notes"

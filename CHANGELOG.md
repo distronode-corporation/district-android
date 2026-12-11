@@ -9,7 +9,8 @@ the app's `versionName`; the `versionCode` Google Play sees is derived from the 
 ## [Unreleased]
 
 The `[3.4.0]` section below is the text Google Play shows (`scripts/release-notes.sh`), so the
-3.4.0 detail stays here and moves under it once 3.4.0 is on sale.
+3.4.0 detail stays here and moves under it once 3.4.0 is on sale, as a `### Detail` part, which
+`release-notes.sh` does not read.
 
 ### Added
 
@@ -49,10 +50,11 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   from the reads it already makes, and tapping it opens the app.
 - Works offline, read-only, as in the iOS app: when the service cannot be reached, the workspace
   list, the Overview, the Inbox, the call log and the contacts show the copy they last loaded,
-  under a banner that says when it was saved. An answer from the service is never covered over,
-  and nothing is written offline. The saved copies belong to one account: another account never
-  sees them, every sign-in starts from none, and a newer copy is told from an older one by its
-  order, not the clock.
+  under a banner that says when it was saved, if it is at most seven days old; an older copy is
+  not shown, and the screen says it cannot reach the service. An answer from the service is never
+  covered over, and nothing is written offline. The saved copies belong to one account: another
+  account never sees them, every sign-in starts from none, and a newer copy is told from an older
+  one by its order, not the clock.
 - Contracts: the server's two HQ voice session endings (`district-hq-voice-end.json`, the
   member's Stop, and `district-hq-voice-discard.json`, a session that never started), decoded by
   HQ by voice (above) with the other HQ voice fixtures, which leave `NOT_ON_ANDROID`.
@@ -92,7 +94,7 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 - Finish setting up your workspace in the app.
 - Turn two-step verification on or off, and delete your account, in the app.
 - A home-screen widget, At a glance: unread messages and the last 7 days of calls.
-- Offline, the first screens show what they last loaded.
+- Offline, the first screens show what they last loaded, up to 7 days old.
 
 ### Changed
 

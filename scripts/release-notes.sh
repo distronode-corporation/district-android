@@ -12,7 +12,8 @@
 #   scripts/release-notes.sh 2.1 --dir <out>   # every language, as <out>/<language>.txt
 #
 # en-US is the version's CHANGELOG.md section, everything under `## [<version>] - <date>` up to the
-# next `## ` heading. Markdown is flattened because Play shows release notes as plain text: `### `
+# next `## ` heading, or up to a `### Detail` heading: a released version keeps its full detail
+# there, below the notes the store showed, and that part is never sent. Markdown is flattened because Play shows release notes as plain text: `### `
 # headings and link reference lines are dropped, wrapped bullet lines are joined, `- ` bullets
 # become `• `, and backticks and link targets are removed.
 #
@@ -51,6 +52,7 @@ changelog_notes() {
     # The version heading starts the section; any later level-2 heading ends it.
     index($0, want) == 1 { inside = 1; next }
     inside && /^## / { exit }
+    inside && /^### Detail[[:space:]]*$/ { exit }
     inside && /^### / { next }
     inside && /^\[[^]]*\]: / { next }
     inside {

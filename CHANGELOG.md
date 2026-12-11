@@ -8,8 +8,8 @@ the app's `versionName`; the `versionCode` Google Play sees is derived from the 
 
 ## [Unreleased]
 
-The `[3.3.1]` section below is the text Google Play shows (`scripts/release-notes.sh`), so the
-3.3.1 detail stays here and moves under it once 3.3.1 is on sale.
+The `[3.4.0]` section below is the text Google Play shows (`scripts/release-notes.sh`), so the
+3.4.0 detail stays here and moves under it once 3.4.0 is on sale.
 
 ### Added
 
@@ -44,37 +44,67 @@ The `[3.3.1]` section below is the text Google Play shows (`scripts/release-note
 - Contracts: the setup wizard's fixtures (the facts PATCH, the website lookup and its refusal,
   the test call, the forwarding check and its start, and the integrations read) are decoded and
   leave `NOT_ON_ANDROID`.
-
-### Changed
-
-- Components: LiveKit 2.29.1 to 2.30.0 and Sentry 8.61.1 to 8.63.0 (its Gradle plugin 6.24.0 to
-  6.26.0), and the Gradle wrapper 9.8.2 to 9.9.0.
-- Contracts: the error catalog's Microsoft Marketplace codes and `marketplace_cancel_refused`,
-  in English and French, as the server sends them.
-- Contracts: `district-calls-outbound.json` carries the dialer's three real skip reasons, and
-  `district-campaign-settings.json` is new (in `NOT_ON_ANDROID`: neither route is called here).
-
-- Contracts: the server's 20 new fixtures (for features this app does not have, recorded in
-  `NOT_ON_ANDROID`), and the error and wire catalogs regenerated: three error codes for
-  re-authentication and account deletion, four number registration categories.
+- A home-screen widget, At a glance, as in the iOS app: the selected workspace's name, its unread
+  messages and its calls in the last 7 days. It makes no request of its own; the app updates it
+  from the reads it already makes, and tapping it opens the app.
+- Works offline, read-only, as in the iOS app: when the service cannot be reached, the workspace
+  list, the Overview, the Inbox, the call log and the contacts show the copy they last loaded,
+  under a banner that says when it was saved. An answer from the service is never covered over,
+  and nothing is written offline. The saved copies belong to one account: another account never
+  sees them, every sign-in starts from none, and a newer copy is told from an older one by its
+  order, not the clock.
 - Contracts: the server's two HQ voice session endings (`district-hq-voice-end.json`, the
   member's Stop, and `district-hq-voice-discard.json`, a session that never started), decoded by
   HQ by voice (above) with the other HQ voice fixtures, which leave `NOT_ON_ANDROID`.
-- Contracts: the server's call handling, email identity, two-factor status, sending domain,
-  settings calendar disconnect and agent picture library fixtures. Call handling is decoded;
-  the other nine are in `NOT_ON_ANDROID`. The timeline fixtures now carry each attachment's
-  type and file name, which the timeline decodes.
+
+### Changed
+
+- Components: LiveKit 2.30.0 to 2.31.0, Sentry 8.63.0 to 8.66.0 (its Gradle plugin 6.26.0 to
+  6.28.0), Firebase Messaging 26.0.1 to 26.0.2, kotlinx-serialization 1.12.0 to 1.13.0 and the
+  Compose BOM 2026.09.00 to 2026.11.01; the build compiles against Android 37.1, and the Gradle
+  wrapper is 9.9.0 to 9.9.3.
+- HQ voice bar: Hold to talk, Mute and End voice share one button treatment and one height, and
+  grow together when a French label or a large font wraps.
+- Contracts: the app's copies of the server's contracts are current. The error catalog has the
+  server's new and reworded codes in English and French (the contact email codes, the two bridge
+  refusals, `registration_on_own_account`, `tfv_filed_by_distronode`,
+  `member_phone_business_number` and `assurance_config_stale`), and the persona options and
+  Voice Studio fixtures are updated.
+- French: the strings changed since the 3.3.1 sign-off and the 30 remaining draft strings are
+  reviewed, and `i18n/fr-CA/signoff.json` signs them off for this release.
 
 ### Fixed
 
-- Threads: a PDF or other file attached to a message shows as a tile with its file name and
-  opens in the browser, instead of being downloaded whole for a thumbnail and then shown as
-  "Image unavailable".
-- Live calls: a busy workspace's calls past the newest 100 are listed, and listening to or taking
-  over one of them no longer ends when newer calls push it down the list.
-- TalkBack: the unread count, the assign picker, the reply channel and template choices, the
-  Messenger and Instagram reply window, the live call cards and the dialler's country list read
-  what they show and announce what changes; country rows are a full 48dp touch target.
+- Signing out is final even while the app is refreshing your sign-in: a refresh that finishes
+  afterwards no longer signs you back in or saves anything for an account that has gone.
+
+### Security
+
+- An incoming call is answered only from its own ringing notification: the notification's
+  Answer action carries a single-use token for that call, and any other request to answer only
+  brings the ringing screen forward.
+
+## [3.4.0] - 2026-12-10
+
+### Added
+
+- Talk to District HQ by voice.
+- Finish setting up your workspace in the app.
+- Turn two-step verification on or off, and delete your account, in the app.
+- A home-screen widget, At a glance: unread messages and the last 7 days of calls.
+- Offline, the first screens show what they last loaded.
+
+### Changed
+
+- The app's components are updated.
+
+### Fixed
+
+- Signing out is final, even while the app is refreshing your sign-in.
+
+### Security
+
+- Answering a call from its notification is now more secure.
 
 ## [3.3.1] - 2026-11-15
 
@@ -90,6 +120,35 @@ The `[3.3.1]` section below is the text Google Play shows (`scripts/release-note
 ### Changed
 
 - The app's components are updated.
+
+### Detail
+
+Google Play showed the notes above; this is what they cover.
+
+- Components: LiveKit 2.29.1 to 2.30.0 and Sentry 8.61.1 to 8.63.0 (its Gradle plugin 6.24.0 to
+  6.26.0), and the Gradle wrapper 9.8.2 to 9.9.0.
+- Contracts: the error catalog's Microsoft Marketplace codes and `marketplace_cancel_refused`,
+  in English and French, as the server sends them.
+- Contracts: `district-calls-outbound.json` carries the dialer's three real skip reasons, and
+  `district-campaign-settings.json` is new (in `NOT_ON_ANDROID`: neither route is called here).
+- Contracts: the server's 20 new fixtures (for features this app does not have, recorded in
+  `NOT_ON_ANDROID`), and the error and wire catalogs regenerated: three error codes for
+  re-authentication and account deletion, four number registration categories.
+- Contracts: the server's two HQ voice session endings (`district-hq-voice-end.json`, the
+  member's Stop, and `district-hq-voice-discard.json`, a session that never started), also in
+  `NOT_ON_ANDROID`: HQ by voice is not on Android.
+- Contracts: the server's call handling, email identity, two-factor status, sending domain,
+  settings calendar disconnect and agent picture library fixtures. Call handling is decoded;
+  the other nine are in `NOT_ON_ANDROID`. The timeline fixtures now carry each attachment's
+  type and file name, which the timeline decodes.
+- Threads: a PDF or other file attached to a message shows as a tile with its file name and
+  opens in the browser, instead of being downloaded whole for a thumbnail and then shown as
+  "Image unavailable".
+- Live calls: a busy workspace's calls past the newest 100 are listed, and listening to or taking
+  over one of them no longer ends when newer calls push it down the list.
+- TalkBack: the unread count, the assign picker, the reply channel and template choices, the
+  Messenger and Instagram reply window, the live call cards and the dialler's country list read
+  what they show and announce what changes; country rows are a full 48dp touch target.
 
 ## [3.3.0] - 2026-11-06
 
@@ -258,7 +317,8 @@ It covers sign-in through the service's own login page (PKCE), calls and transcr
 shared inbox, contacts and their intelligence dossiers, multi-party rooms, the self-managed
 softphone for outbound and inbound calls, push notifications, and workspace settings.
 
-[Unreleased]: https://github.com/distronode-corporation/district-android/compare/v3.3.1...HEAD
+[Unreleased]: https://github.com/distronode-corporation/district-android/compare/v3.4.0...HEAD
+[3.4.0]: https://github.com/distronode-corporation/district-android/compare/v3.3.1...v3.4.0
 [3.3.1]: https://github.com/distronode-corporation/district-android/compare/v3.3.0...v3.3.1
 [3.3.0]: https://github.com/distronode-corporation/district-android/compare/v3.1.0...v3.3.0
 [3.1.0]: https://github.com/distronode-corporation/district-android/compare/v3.0.3...v3.1.0

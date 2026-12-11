@@ -245,9 +245,8 @@ adb uninstall com.distronode.districtai.debug    # a debug build from this repos
 Uninstalling removes everything the app keeps on the device: the encrypted tokens and their
 Keystore key, the settings, and the saved copies of screens. Your District AI account and
 workspace are on the service and are not touched. Deleting the account is a separate step:
-the "Delete account" row on the Account screen (the in-app flow is on `main` and listed under
-`[Unreleased]` in [CHANGELOG.md](CHANGELOG.md); in 3.3.1 the row opens the deletion page in the
-browser).
+the "Delete account" row on the Account screen (the in-app flow is new in 3.4.0, listed in
+[CHANGELOG.md](CHANGELOG.md); in 3.3.1 the row opens the deletion page in the browser).
 
 ## Contributing, security and conduct
 

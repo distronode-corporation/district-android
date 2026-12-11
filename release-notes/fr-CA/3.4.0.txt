@@ -1,0 +1,7 @@
+• Parlez à District HQ de vive voix.
+• Dans l'application : configurez votre espace de travail, gérez la vérification en deux étapes et supprimez votre compte.
+• Widget « En un coup d'œil » : messages non lus et appels des 7 derniers jours.
+• Hors ligne, les premiers écrans affichent leurs dernières données d'au plus 7 jours.
+• Les composants sont à jour.
+• La déconnexion est définitive, même en plein renouvellement de connexion.
+• Répondre à un appel depuis sa notification est plus sûr.

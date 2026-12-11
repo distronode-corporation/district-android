@@ -86,7 +86,7 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   Answer action carries a single-use token for that call, and any other request to answer only
   brings the ringing screen forward.
 
-## [3.4.0] - 2026-12-10
+## [3.4.0] - 2026-12-11
 
 ### Added
 

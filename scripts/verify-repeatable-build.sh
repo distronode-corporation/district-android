@@ -34,14 +34,16 @@
 #
 # How the APKs are compared:
 #   1. Whole file with `cmp`. Identical: PASS, and the log says the allowed entry did not differ.
-#   2. Otherwise the allowed entry must be in both APKs and differ only on its UUID line. Both APKs
-#      are copied with that one entry deleted (`zip -d` copies every other entry's bytes as they
-#      are), and the copies must be identical with `cmp`.
+#   2. Otherwise the allowed entry must be in both APKs, have exactly one UUID line, and differ only
+#      on that line and in its zip record's CRC and deflated size. Both APKs are copied with that
+#      one entry deleted (`zip -d` copies every other entry's bytes as they are), and the copies
+#      must be identical with `cmp`.
 #   3. The deflated size of that entry depends on the UUID, so when it differs every later entry's
 #      offset and the alignment padding in the local headers of later stored entries move with it.
 #      Only in that case, and only those, are excluded: `zipinfo -v` of the two copies, with the
 #      offsets masked, must be identical (every entry's name, order, method, sizes, CRC, times,
-#      attributes and central extra fields), and every entry's unpacked bytes must be identical.
+#      attributes and central extra fields), and so must every entry's local header (apart from
+#      its extra field, where the padding sits), name and compressed bytes.
 #   Anything else fails, and the log says which allowed path, if any, was taken.
 #
 # `--compare` (two APKs) and `--compare-mappings` (two R8 mappings) run only that comparison,
@@ -78,13 +80,44 @@ zipinfo_without_offsets() {
     -e '/^  is [0-9]+ \([0-9A-F]+h\)\.$/d'
 }
 
+# An unsigned 16-bit little-endian number at a byte offset of a file.
+le16() {
+  od -An -tu1 -j "$2" -N2 "$1" | awk '{ print $1 + 256 * $2 }'
+}
+
+# One line per entry, numbered as `zipinfo -v` numbers them: the SHA-256 of the entry's local
+# header without its extra field length (bytes 0 to 27), its name, and its compressed bytes. What
+# it leaves out is exactly what alignment moves: the extra field, where the padding sits, and the
+# offsets.
+raw_entries() {
+  zipinfo -v "$1" | sed -n \
+    -e 's/^  offset of local header from start of archive: *\([0-9]*\)$/o \1/p' \
+    -e 's/^  compressed size: *\([0-9]*\) bytes$/c \1/p' | {
+    n=0
+    while read -r kind value; do
+      if [ "$kind" = o ]; then
+        n=$((n + 1))
+        off=$value
+        continue
+      fi
+      name_len=$(le16 "$1" $((off + 26))) || return 1
+      extra_len=$(le16 "$1" $((off + 28))) || return 1
+      {
+        tail -c +$((off + 1)) "$1" | head -c 28
+        tail -c +$((off + 31)) "$1" | head -c "$name_len"
+        tail -c +$((off + 31 + name_len + extra_len)) "$1" | head -c "$value"
+      } | sha256sum | sed "s/ .*/ central directory entry #$n/"
+    done
+  }
+}
+
 # Compare two unsigned APKs, allowing only the difference documented at the top of this file.
 # Returns 0 on a pass, 1 on a failure; each outcome prints one line saying what was found. The
 # working copies are deleted either way, so a failed job's artifact holds the two APKs once.
 compare_apks() {
   compare_apks_keeping_copies "$@"
   result=$?
-  rm -rf "$3/stripped-1.apk" "$3/stripped-2.apk" "$3/entries-1" "$3/entries-2"
+  rm -f "$3/stripped-1.apk" "$3/stripped-2.apk"
   return "$result"
 }
 
@@ -109,12 +142,21 @@ compare_apks_keeping_copies() {
       return 1
     fi
   done
-  unzip -p "$a" "$ALLOWED_ENTRY" >"$work/allowed-1"
-  unzip -p "$b" "$ALLOWED_ENTRY" >"$work/allowed-2"
+  if ! unzip -p "$a" "$ALLOWED_ENTRY" >"$work/allowed-1" ||
+     ! unzip -p "$b" "$ALLOWED_ENTRY" >"$work/allowed-2"; then
+    echo "FAIL: could not read $ALLOWED_ENTRY from the APKs into $work"
+    return 1
+  fi
   if cmp -s "$work/allowed-1" "$work/allowed-2"; then
     echo "FAIL: the APKs differ, but not in $ALLOWED_ENTRY, whose content is identical in both"
     return 1
   fi
+  for n in 1 2; do
+    if [ "$(grep -c -e "$ALLOWED_LINE" "$work/allowed-$n")" -ne 1 ]; then
+      echo "FAIL: $ALLOWED_ENTRY in build $n does not have exactly one io.sentry.ProguardUuids line"
+      return 1
+    fi
+  done
   grep -v -e "$ALLOWED_LINE" "$work/allowed-1" >"$work/allowed-1.rest"
   grep -v -e "$ALLOWED_LINE" "$work/allowed-2" >"$work/allowed-2.rest"
   if ! cmp -s "$work/allowed-1.rest" "$work/allowed-2.rest"; then
@@ -154,17 +196,21 @@ compare_apks_keeping_copies() {
       diff "$work/zipinfo-1.txt" "$work/zipinfo-2.txt" | head -40
       return 1
     fi
-    rm -rf "$work/entries-1" "$work/entries-2"
-    if ! unzip -qq "$work/stripped-1.apk" -d "$work/entries-1" ||
-       ! unzip -qq "$work/stripped-2.apk" -d "$work/entries-2"; then
-      echo "FAIL: could not unpack the APKs to compare them entry by entry"
+    if grep -q 'extended local header: *yes' "$work/zipinfo-1.txt"; then
+      echo "FAIL: an entry has a data descriptor, which the entry by entry comparison does not cover"
       return 1
     fi
-    if ! diff -r -q "$work/entries-1" "$work/entries-2"; then
-      echo "FAIL: the APKs' entries differ outside $ALLOWED_ENTRY (unpacked content)"
+    if ! raw_entries "$work/stripped-1.apk" >"$work/raw-1.sha256" ||
+       ! raw_entries "$work/stripped-2.apk" >"$work/raw-2.sha256"; then
+      echo "FAIL: could not read the APKs' local headers"
       return 1
     fi
-    how="its deflated size differs ($size1 vs $size2 bytes), which moves later entries' offsets and alignment padding; every other entry's name, order, metadata, CRC and unpacked bytes are identical"
+    if ! cmp -s "$work/raw-1.sha256" "$work/raw-2.sha256"; then
+      echo "FAIL: the APKs' entries differ outside $ALLOWED_ENTRY (local header or compressed bytes):"
+      diff "$work/raw-1.sha256" "$work/raw-2.sha256" | head -20
+      return 1
+    fi
+    how="its deflated size differs ($size1 vs $size2 bytes), which moves later entries' offsets and alignment padding; every other entry's central record, local header and compressed bytes are identical"
   fi
   echo "PASS: the two unsigned release APKs are identical apart from the allowed entry"
   echo "allowed entry $ALLOWED_ENTRY: DIFFERED, only in its UUID line ($how):"

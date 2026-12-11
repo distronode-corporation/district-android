@@ -318,9 +318,11 @@ jobs:
 
   # Repeatable build: the UNSIGNED release APK built twice from clean on one runner must be
   # identical (scripts/verify-repeatable-build.sh). One difference is allowed and documented
-  # there: the Sentry debug-meta UUID line, which follows R8's nondeterministic mapping. Everything
-  # else in the APK must be byte for byte identical. diffoscope explains a difference if one
-  # appears, and both APKs are uploaded. No secret, no signing key, nothing that ships.
+  # there: the Sentry debug-meta UUID line, which follows R8's nondeterministic mapping. Only that
+  # entry's content may differ, plus, when it changes the entry's deflated size, the zip offsets
+  # and alignment padding that size moves; every other entry's records and bytes must match.
+  # diffoscope explains a difference if one appears, and both APKs are uploaded. No secret, no
+  # signing key, nothing that ships.
   repeatable:
     name: repeatable
     runs-on: ubuntu-24.04

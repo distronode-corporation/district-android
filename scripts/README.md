@@ -57,12 +57,14 @@ it. This is an upstream R8 nondeterminism; upstream report pending. When R8 writ
 deterministically, remove the allowance (`ALLOWED_ENTRY` and `compare_mappings` in the script).
 
 How it is compared: if the two APKs are identical with `cmp`, the run passes and logs
-`allowed entry ...: did not differ`. Otherwise the allowed entry must be in both APKs and differ only
-on its UUID line; both APKs are copied with that one entry deleted (`zip -d`, which copies every other
+`allowed entry ...: did not differ`. Otherwise the allowed entry must be in both APKs, have exactly
+one UUID line, and differ only on that line (and, in its zip record, only in CRC and deflated size);
+both APKs are copied with that one entry deleted (`zip -d`, which copies every other
 entry's bytes unchanged), and the copies must be identical with `cmp`. Only when the entry's deflated
 size also differs, which moves the offsets and the alignment padding of later entries, does the check
 fall back to entry by entry: `zipinfo -v` with those offsets masked (names, order, methods, sizes,
-CRCs, times, attributes) and every entry's unpacked bytes must match. A pass on either path logs
+CRCs, times, attributes) must match, and so must every entry's local header (apart from its extra
+field, where the padding sits), name and compressed bytes. A pass on either path logs
 `allowed entry ...: DIFFERED, only in its UUID line` with both UUIDs. The APKs are unsigned, so there
 is no v1 digest list (`META-INF/*.SF`, `MANIFEST.MF`) and no v2/v3 signing block that could differ
 because of that entry. These two steps need Info-ZIP's `zip`, `unzip` and `zipinfo`.
@@ -173,7 +175,8 @@ defect they catch:
 Run one after regenerating any fixture, and write a new one for each new screen. They need a
 local copy of the District AI server with a test database, and the server is not public, so these
 three are maintainer tools; of the verification scripts, CI runs only
-`verify-release-minification.sh` and `verify-repeatable-build.sh`.
+`verify-release-minification.sh`, `verify-repeatable-build.sh` and its test,
+`verify-repeatable-build.test.sh`.
 
 ### What each one checks
 

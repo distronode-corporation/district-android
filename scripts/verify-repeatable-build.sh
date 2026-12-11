@@ -80,9 +80,10 @@ zipinfo_without_offsets() {
     -e '/^  is [0-9]+ \([0-9A-F]+h\)\.$/d'
 }
 
-# An unsigned 16-bit little-endian number at a byte offset of a file.
+# An unsigned 16-bit little-endian number at a byte offset of a file. Fails when the two bytes
+# are not there (od prints fewer than two), so a caller's `|| return 1` holds.
 le16() {
-  od -An -tu1 -j "$2" -N2 "$1" | awk '{ print $1 + 256 * $2 }'
+  od -An -tu1 -j "$2" -N2 "$1" | awk 'NF == 2 { print $1 + 256 * $2; ok = 1 } END { exit !ok }'
 }
 
 # One line per entry, numbered as `zipinfo -v` numbers them: the SHA-256 of the entry's local

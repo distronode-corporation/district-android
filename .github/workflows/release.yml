@@ -18,7 +18,7 @@ name: Release
 #
 # ⛔ NO SIGNING KEY OR STORE CREDENTIAL LIVES IN THIS REPOSITORY OR IN GITHUB. Every job that needs
 # one runs in the `release` environment (deployment policy: main and v* tags only) and borrows it
-# from Distronode's Google Cloud through workload identity federation, in the restricted secrets
+# from Distronode's Google Cloud through workload identity federation, in a separate secrets
 # project (distronode-vault). The provider admits only this organisation's `release` environment
 # (whose policy admits only those refs), only this repository may use the service account, and
 # that account can read exactly the secrets scripts/release-build.sh names (the upload keystore

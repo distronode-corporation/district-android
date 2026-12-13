@@ -21,9 +21,9 @@
 #   ANDROID_SENTRY_DSN                the DSN baked into the app (public client configuration)
 #   SENTRY_EU_AUTH_TOKEN              SENTRY_AUTH_TOKEN, so the Sentry plugin uploads the mapping
 #                                     and the source bundle, and sentry-cli creates the release
-# ⛔ TWO PROJECTS. The keystore and its password are owner-grade and live in the restricted
-# secrets project (distronode-vault); the other three stay in distronode. Each read names its
-# project; the release service account can read only these five, each in its own project.
+# ⛔ TWO PROJECTS. The keystore and its password are read from one project, the other three
+# from distronode. Each read names its project; the release service account can read only
+# these five, each in its own project.
 # Each value is masked in the job log before anything else can print it, and GCP_TOKEN is dropped
 # from the environment before Gradle starts, so no build plugin can see the credential that
 # reads these.

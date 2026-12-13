@@ -534,7 +534,7 @@ check "  (Gradle got -Pdistrict.l10n.fr=false)" grep -qx -- '-Pdistrict.l10n.fr=
 check "  (and the version code)" grep -qx -- '-PdistrictVersionCode=4242' "$work/rblog/gradle-args"
 passes "DISTRICT_FRENCH=true builds" rbrun true
 check "  (Gradle got -Pdistrict.l10n.fr=true)" grep -qx -- '-Pdistrict.l10n.fr=true' "$work/rblog/gradle-args"
-# The keystore and its password from the restricted project, the rest from distronode: a name read
+# The keystore and its password from one project, the rest from distronode: a name read
 # from the wrong project is a 403 at release time, which no other test would see.
 check "  (each secret is read from its own project, in order)" test "$(cat "$work/rblog/gsm-calls")" = \
     "$(printf '%s\n' 'distronode-vault ANDROID_UPLOAD_KEYSTORE' \

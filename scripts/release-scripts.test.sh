@@ -186,7 +186,7 @@ if [ -n "$data" ]; then printf '%s' "$data" > "$STUB_DIR/body-$method-$seg"; fi
 code=200 body='{}'
 case "$method /$path" in
     "POST /v1/projects/-/serviceAccounts/"*":generateAccessToken") body='{"accessToken":"play-token-XYZ"}' ;;
-    "GET /v1/projects/distronode/secrets/"*) body=$(cat "$STUB_DIR/gsm" 2> /dev/null || echo '{}') ; code=$(cat "$STUB_DIR/gsm-code" 2> /dev/null || echo 200) ;;
+    "GET /v1/projects/"*"/secrets/"*) body=$(cat "$STUB_DIR/gsm" 2> /dev/null || echo '{}') ; code=$(cat "$STUB_DIR/gsm-code" 2> /dev/null || echo 200) ;;
     "POST /androidpublisher/v3/applications/"*"/edits") body='{"id":"E1"}' ;;
     "POST /upload/"*"/bundles") body="{\"versionCode\": $(cat "$STUB_DIR/uploaded-vc")}" ;;
     *"/edits/E1/bundles") body=$(cat "$STUB_DIR/bundles"); code=$(cat "$STUB_DIR/bundles-code" 2> /dev/null || echo 200) ;;
@@ -231,6 +231,11 @@ check "decodes the payload" test "$out" = "hunter2"
 check "reads the latest version of the named secret" \
     called "GET /v1/projects/distronode/secrets/SOME_SECRET/versions/latest:access"
 check "the token is never in curl's argv" bash -c "! grep -q gcp-token-ABC '$STUB_DIR/argv'"
+reset_stub
+printf '{"payload":{"data":"%s"}}' "$(printf 'hunter2' | base64)" > "$STUB_DIR/gsm"
+PATH="$stubbin:$PATH" GCP_TOKEN=t GSM_PROJECT=distronode-vault "$root/scripts/gsm-secret.sh" SOME_SECRET > /dev/null
+check "GSM_PROJECT names the project read from" \
+    called "GET /v1/projects/distronode-vault/secrets/SOME_SECRET/versions/latest:access"
 echo 403 > "$STUB_DIR/gsm-code"
 refuses "a non-200 answer" env PATH="$stubbin:$PATH" GCP_TOKEN=t "$root/scripts/gsm-secret.sh" SOME_SECRET
 
@@ -493,7 +498,7 @@ mkdir -p "$rb/scripts" "$rbbin" "$work/rbtmp"
 cp "$root/scripts/release-build.sh" "$rb/scripts/"
 cat > "$rb/scripts/gsm-secret.sh" << 'EOF'
 #!/usr/bin/env bash
-echo "$1" >> "$RB_LOG/gsm-calls"
+echo "${GSM_PROJECT:-unset} $1" >> "$RB_LOG/gsm-calls"
 case "$1" in
 ANDROID_UPLOAD_KEYSTORE) printf 'stub-keystore' | base64 ;;
 *) printf 'stub-%s' "$1" ;;
@@ -529,6 +534,12 @@ check "  (Gradle got -Pdistrict.l10n.fr=false)" grep -qx -- '-Pdistrict.l10n.fr=
 check "  (and the version code)" grep -qx -- '-PdistrictVersionCode=4242' "$work/rblog/gradle-args"
 passes "DISTRICT_FRENCH=true builds" rbrun true
 check "  (Gradle got -Pdistrict.l10n.fr=true)" grep -qx -- '-Pdistrict.l10n.fr=true' "$work/rblog/gradle-args"
+# The keystore and its password from one project, the rest from distronode: a name read
+# from the wrong project is a 403 at release time, which no other test would see.
+check "  (each secret is read from its own project, in order)" test "$(cat "$work/rblog/gsm-calls")" = \
+    "$(printf '%s\n' 'distronode-vault ANDROID_UPLOAD_KEYSTORE' \
+        'distronode-vault ANDROID_UPLOAD_KEYSTORE_PASSWORD' 'distronode ANDROID_UPLOAD_KEY_ALIAS' \
+        'distronode ANDROID_SENTRY_DSN' 'distronode SENTRY_EU_AUTH_TOKEN')"
 refuses "DISTRICT_FRENCH unset is refused" rbrun unset
 check "  (the message names the variable)" grep -q "DISTRICT_FRENCH is '', not true or false" "$work/out"
 check "  (no secret was read)" test ! -e "$work/rblog/gsm-calls"

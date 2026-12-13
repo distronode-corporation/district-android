@@ -18,10 +18,13 @@ name: Release
 #
 # ⛔ NO SIGNING KEY OR STORE CREDENTIAL LIVES IN THIS REPOSITORY OR IN GITHUB. Every job that needs
 # one runs in the `release` environment (deployment policy: main and v* tags only) and borrows it
-# from Distronode's Google Cloud through workload identity federation. The provider admits only
-# this repository, that environment and those refs, and the service account it maps to can read
-# exactly the secrets scripts/release-build.sh names and mint a token for the Play publishing
-# account. Nothing is stored; the tokens expire within the hour.
+# from Distronode's Google Cloud through workload identity federation, in a separate secrets
+# project (distronode-vault). The provider admits only this organisation's `release` environment
+# (whose policy admits only those refs), only this repository may use the service account, and
+# that account can read exactly the secrets scripts/release-build.sh names (the upload keystore
+# and its password in distronode-vault, the rest in distronode) and mint a token for the Play
+# publishing account. ⛔ So every job that authenticates declares `environment: release`, or the
+# token exchange is refused. Nothing is stored; the tokens expire within the hour.
 #
 # ⛔ `fetch-depth: 0` IS LOAD-BEARING. versionCode is 4101 plus the commit count, and a shallow
 # clone answers its depth instead (a one-commit checkout gives 4102, a number Play already holds).
@@ -58,8 +61,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  WORKLOAD_IDENTITY_PROVIDER: projects/409911651910/locations/global/workloadIdentityPools/github-pool/providers/github-actions
-  RELEASE_SERVICE_ACCOUNT: gh-android-release@distronode.iam.gserviceaccount.com
+  WORKLOAD_IDENTITY_PROVIDER: projects/808398126859/locations/global/workloadIdentityPools/github-release/providers/github-actions
+  RELEASE_SERVICE_ACCOUNT: vault-android-release@distronode-vault.iam.gserviceaccount.com
 
 jobs:
   build:

@@ -50,8 +50,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  WORKLOAD_IDENTITY_PROVIDER: projects/409911651910/locations/global/workloadIdentityPools/github-pool/providers/github-actions
-  RELEASE_SERVICE_ACCOUNT: gh-android-release@distronode.iam.gserviceaccount.com
+  WORKLOAD_IDENTITY_PROVIDER: projects/808398126859/locations/global/workloadIdentityPools/github-release/providers/github-actions
+  RELEASE_SERVICE_ACCOUNT: vault-android-release@distronode-vault.iam.gserviceaccount.com
 
 jobs:
   submit:

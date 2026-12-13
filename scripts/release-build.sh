@@ -21,6 +21,9 @@
 #   ANDROID_SENTRY_DSN                the DSN baked into the app (public client configuration)
 #   SENTRY_EU_AUTH_TOKEN              SENTRY_AUTH_TOKEN, so the Sentry plugin uploads the mapping
 #                                     and the source bundle, and sentry-cli creates the release
+# ⛔ TWO PROJECTS. The keystore and its password are read from one project, the other three
+# from distronode. Each read names its project; the release service account can read only
+# these five, each in its own project.
 # Each value is masked in the job log before anything else can print it, and GCP_TOKEN is dropped
 # from the environment before Gradle starts, so no build plugin can see the credential that
 # reads these.
@@ -64,9 +67,12 @@ false) french=(-Pdistrict.l10n.fr=false) ;;
 *) fail "DISTRICT_FRENCH is '${DISTRICT_FRENCH:-}', not true or false." ;;
 esac
 
-secret() {
+vault=distronode-vault
+shared=distronode
+
+secret() { # secret name, project
     local value
-    value=$(scripts/gsm-secret.sh "$1") || exit 1
+    value=$(GSM_PROJECT=$2 scripts/gsm-secret.sh "$1") || exit 1
     [ -n "$value" ] || fail "$1 is empty."
     printf '%s' "$value"
 }
@@ -82,11 +88,11 @@ tmp=${RUNNER_TEMP:-$(mktemp -d)}
 keystore="$tmp/upload-keystore.p12"
 trap 'rm -f "$keystore"' EXIT
 
-keystore_b64=$(secret ANDROID_UPLOAD_KEYSTORE)
-ANDROID_UPLOAD_KEYSTORE_PASSWORD=$(secret ANDROID_UPLOAD_KEYSTORE_PASSWORD)
-ANDROID_UPLOAD_KEY_ALIAS=$(secret ANDROID_UPLOAD_KEY_ALIAS)
-DISTRICT_SENTRY_DSN=$(secret ANDROID_SENTRY_DSN)
-SENTRY_AUTH_TOKEN=$(secret SENTRY_EU_AUTH_TOKEN)
+keystore_b64=$(secret ANDROID_UPLOAD_KEYSTORE "$vault")
+ANDROID_UPLOAD_KEYSTORE_PASSWORD=$(secret ANDROID_UPLOAD_KEYSTORE_PASSWORD "$vault")
+ANDROID_UPLOAD_KEY_ALIAS=$(secret ANDROID_UPLOAD_KEY_ALIAS "$shared")
+DISTRICT_SENTRY_DSN=$(secret ANDROID_SENTRY_DSN "$shared")
+SENTRY_AUTH_TOKEN=$(secret SENTRY_EU_AUTH_TOKEN "$shared")
 unset GCP_TOKEN
 for value in "$keystore_b64" "$ANDROID_UPLOAD_KEYSTORE_PASSWORD" "$ANDROID_UPLOAD_KEY_ALIAS" \
     "$DISTRICT_SENTRY_DSN" "$SENTRY_AUTH_TOKEN"; do

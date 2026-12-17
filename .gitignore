@@ -31,3 +31,7 @@ google-services.json
 
 # Python bytecode (scripts/l10n-contracts.py imports the vendored tools/l10n/l10n.py).
 __pycache__/
+
+# The Gradle wrapper jar. Not committed (no generated binary in the tree): gradlew takes it from
+# the Gradle distribution and checks it against gradle/wrapper/gradle-wrapper.jar.sha256.
+/gradle/wrapper/gradle-wrapper.jar

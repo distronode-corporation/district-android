@@ -54,9 +54,17 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "Google LLC"
 SPDX-License-Identifier = "Apache-2.0"
 
-# The Gradle Wrapper, copied unchanged.
+# The Gradle Wrapper. The two scripts carry a block that is not Gradle's: the wrapper jar is not
+# committed, and gradlew fetches and checks it against gradle/wrapper/gradle-wrapper.jar.sha256,
+# which carries its own header.
 [[annotations]]
-path = ["gradlew", "gradlew.bat", "gradle/wrapper/**"]
+path = ["gradlew", "gradlew.bat"]
+precedence = "override"
+SPDX-FileCopyrightText = ["2015 the original authors", "Distronode Corporation"]
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "gradle/wrapper/gradle-wrapper.properties"
 precedence = "override"
 SPDX-FileCopyrightText = "2015 the original authors"
 SPDX-License-Identifier = "Apache-2.0"

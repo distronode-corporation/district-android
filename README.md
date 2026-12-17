@@ -74,8 +74,11 @@ use them with, so we are asking before we build anything:
 - **Android SDK** with platform `android-37.1` (compileSdk 37.1) and build tools `37.0.0`.
   `targetSdk` is 36 and `minSdk` is 26. Point the build at the SDK with `ANDROID_HOME` or a
   `local.properties` file containing `sdk.dir=...` (it is gitignored).
-- Nothing else. The Gradle wrapper (9.8.1, checksum-pinned) downloads Gradle itself; Android
-  Studio is optional.
+- Nothing else. The Gradle wrapper (9.9.3, checksum-pinned) downloads Gradle itself; Android
+  Studio is optional. The wrapper jar is not in the repository: the first `./gradlew` takes it
+  from the Gradle distribution and checks it against `gradle/wrapper/gradle-wrapper.jar.sha256`
+  (it needs `curl` or `wget`, and `unzip` or the JDK's `jar`). On Windows, run `./gradlew` once
+  from Git Bash or WSL, or build from Android Studio, which needs no jar.
 
 ## Build and test
 

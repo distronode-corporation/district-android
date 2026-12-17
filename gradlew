@@ -115,6 +115,142 @@ case "$( uname )" in                #(
 esac
 
 
+# The wrapper jar is not committed to this repository (it would be a generated binary in the
+# tree). The block below, which is not part of Gradle's template, provides and checks it:
+#
+#   * gradle/wrapper/gradle-wrapper.jar.sha256 pins the jar to Gradle's own published SHA-256
+#     for the version gradle-wrapper.properties names, and names that version;
+#   * a jar already present is run only if it matches that SHA-256;
+#   * a missing jar is taken from the Gradle distribution of that version, which Gradle ships
+#     it in (lib/plugins/gradle-wrapper-main-<version>.jar holds it): from a distribution the
+#     wrapper has already unpacked under the Gradle user home, or else from the distribution
+#     ZIP, downloaded from distributionUrl and checked against distributionSha256Sum first.
+#
+# Gradle publishes the jar's checksum but not the jar itself, which is why it comes out of the
+# distribution. Anything that does not match is refused, never run. A Gradle upgrade regenerates
+# this script without this block: CONTRIBUTING.md, "Upgrading the Gradle wrapper".
+wrapper_jar=$APP_HOME/gradle/wrapper/gradle-wrapper.jar
+wrapper_pin=$APP_HOME/gradle/wrapper/gradle-wrapper.jar.sha256
+wrapper_properties=$APP_HOME/gradle/wrapper/gradle-wrapper.properties
+
+wrapper_sha256 () {
+    if command -v sha256sum >/dev/null 2>&1 ; then
+        sha256sum "$1" | cut -d ' ' -f 1
+    elif command -v shasum >/dev/null 2>&1 ; then
+        shasum -a 256 "$1" | cut -d ' ' -f 1
+    else
+        die "ERROR: neither sha256sum nor shasum is available to check $1."
+    fi
+}
+
+# Reads one key of gradle-wrapper.properties, undoing the properties format's \: escape.
+wrapper_property () {
+    sed -n "s/^$1=//p" "$wrapper_properties" | sed 's/\\:/:/g' | tr -d '\r'
+}
+
+[ -f "$wrapper_pin" ] || die "ERROR: $wrapper_pin is missing. It pins the Gradle wrapper jar; see CONTRIBUTING.md, \"Upgrading the Gradle wrapper\"."
+pinned_line=$( grep -v '^#' "$wrapper_pin" | tr -d '\r' | sed -n '/./{p;q;}' )
+pinned_sha256=${pinned_line%% *}
+pinned_version=${pinned_line##* gradle-}
+pinned_version=${pinned_version%-wrapper.jar}
+distribution_url=$( wrapper_property distributionUrl )
+distribution_sha256=$( wrapper_property distributionSha256Sum )
+distribution_file=${distribution_url##*/}
+distribution_version=${distribution_file#gradle-}
+distribution_version=${distribution_version%-*.zip}
+
+case $pinned_sha256 in
+  *[!0-9a-f]* | '') die "ERROR: $wrapper_pin does not hold a SHA-256." ;;
+esac
+[ "${#pinned_sha256}" -eq 64 ] || die "ERROR: $wrapper_pin does not hold a SHA-256."
+if [ "$pinned_version" != "$distribution_version" ] ; then
+    die "ERROR: gradle-wrapper.properties names Gradle $distribution_version, but $wrapper_pin pins the wrapper jar of Gradle $pinned_version.
+
+The pin is stale. Replace it with Gradle's published checksum for $distribution_version:
+  https://services.gradle.org/distributions/gradle-$distribution_version-wrapper.jar.sha256
+See CONTRIBUTING.md, \"Upgrading the Gradle wrapper\"."
+fi
+
+if [ ! -f "$wrapper_jar" ] ; then
+    case $distribution_url in
+      https://*) : ;;
+      *) die "ERROR: distributionUrl must be an https URL, not '$distribution_url'." ;;
+    esac
+    [ -n "$distribution_sha256" ] || die "ERROR: gradle-wrapper.properties has no distributionSha256Sum, so the Gradle distribution cannot be checked."
+    wrapper_entry=lib/plugins/gradle-wrapper-main-$distribution_version.jar
+    wrapper_tmp=$( mktemp -d "${TMPDIR:-/tmp}/gradle-wrapper.XXXXXX" ) || die "ERROR: could not create a temporary directory."
+
+    # Extracts entry $2 of the archive $1 to the file $3, with unzip or else the JDK's jar tool.
+    wrapper_unzip () {
+        if command -v unzip >/dev/null 2>&1 ; then
+            unzip -p "$1" "$2" > "$3" && [ -s "$3" ]
+        else
+            wrapper_jar_tool=jar
+            [ -n "$JAVA_HOME" ] && [ -x "$JAVA_HOME/bin/jar" ] && wrapper_jar_tool=$JAVA_HOME/bin/jar
+            command -v "$wrapper_jar_tool" >/dev/null 2>&1 ||
+                die "ERROR: neither unzip nor the JDK's jar tool is available to unpack the Gradle wrapper."
+            mkdir "$wrapper_tmp/x" &&
+                ( cd "$wrapper_tmp/x" && "$wrapper_jar_tool" xf "$1" "$2" ) &&
+                mv "$wrapper_tmp/x/$2" "$3" && rm -rf "$wrapper_tmp/x"
+        fi
+    }
+
+    # The wrapper unpacks distributions under <Gradle user home>/wrapper/dists (distributionBase
+    # and distributionPath), one directory per distribution URL.
+    wrapper_main=
+    for candidate in "${GRADLE_USER_HOME:-$HOME/.gradle}/wrapper/dists/${distribution_file%.zip}"/*/"gradle-$distribution_version/$wrapper_entry"
+    do
+        [ -f "$candidate" ] && wrapper_main=$candidate && break
+    done
+    if [ -z "$wrapper_main" ] ; then
+        echo "Fetching the Gradle wrapper from $distribution_url" >&2
+        if command -v curl >/dev/null 2>&1 ; then
+            curl -fsSL --retry 3 -o "$wrapper_tmp/$distribution_file" "$distribution_url"
+        elif command -v wget >/dev/null 2>&1 ; then
+            wget -q -O "$wrapper_tmp/$distribution_file" "$distribution_url"
+        else
+            rm -rf "$wrapper_tmp"
+            die "ERROR: neither curl nor wget is available to download $distribution_url."
+        fi || {
+            rm -rf "$wrapper_tmp"
+            die "ERROR: could not download $distribution_url."
+        }
+        actual=$( wrapper_sha256 "$wrapper_tmp/$distribution_file" )
+        if [ "$actual" != "$distribution_sha256" ] ; then
+            rm -rf "$wrapper_tmp"
+            die "ERROR: $distribution_file has SHA-256 $actual, but distributionSha256Sum is $distribution_sha256. Refusing to use it."
+        fi
+        wrapper_unzip "$wrapper_tmp/$distribution_file" "gradle-$distribution_version/$wrapper_entry" "$wrapper_tmp/main.jar" || {
+            rm -rf "$wrapper_tmp"
+            die "ERROR: $distribution_file holds no gradle-$distribution_version/$wrapper_entry."
+        }
+        wrapper_main=$wrapper_tmp/main.jar
+    fi
+    wrapper_unzip "$wrapper_main" gradle-wrapper.jar "$wrapper_tmp/gradle-wrapper.jar" || {
+        rm -rf "$wrapper_tmp"
+        die "ERROR: $wrapper_main holds no gradle-wrapper.jar."
+    }
+    actual=$( wrapper_sha256 "$wrapper_tmp/gradle-wrapper.jar" )
+    if [ "$actual" != "$pinned_sha256" ] ; then
+        rm -rf "$wrapper_tmp"
+        die "ERROR: the Gradle $distribution_version wrapper jar has SHA-256 $actual, but $wrapper_pin pins $pinned_sha256. Refusing to install it."
+    fi
+    mv "$wrapper_tmp/gradle-wrapper.jar" "$wrapper_jar" || {
+        rm -rf "$wrapper_tmp"
+        die "ERROR: could not write $wrapper_jar."
+    }
+    rm -rf "$wrapper_tmp"
+    echo "Installed the Gradle $distribution_version wrapper jar (SHA-256 $pinned_sha256)." >&2
+fi
+
+actual=$( wrapper_sha256 "$wrapper_jar" )
+if [ "$actual" != "$pinned_sha256" ] ; then
+    die "ERROR: $wrapper_jar has SHA-256 $actual, but $wrapper_pin pins $pinned_sha256. Refusing to run it.
+
+If the pin was just changed for a Gradle upgrade, delete the jar and run this again to fetch
+the new one. Otherwise the jar is not the one Gradle published: delete it, and find out how it
+got there."
+fi
 
 # Determine the Java command to use to start the JVM.
 if [ -n "$JAVA_HOME" ] ; then

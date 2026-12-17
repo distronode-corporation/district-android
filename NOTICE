@@ -23,8 +23,11 @@ projects intend:
     (https://github.com/google/material-design-icons), licensed under the
     Apache License, Version 2.0.
 
-  - The Gradle Wrapper (gradlew, gradlew.bat and gradle/wrapper/), Copyright
-    2015 the original authors, licensed under the Apache License, Version 2.0.
+  - The Gradle Wrapper scripts and properties (gradlew, gradlew.bat and
+    gradle/wrapper/gradle-wrapper.properties), Copyright 2015 the original
+    authors, licensed under the Apache License, Version 2.0. Both scripts are
+    modified: the wrapper jar is not in this repository, and gradlew takes it
+    from the Gradle distribution and checks its checksum.
 
 The app depends on a number of third-party libraries, resolved at build time
 from Maven repositories. They keep their own licences, which are declared by

@@ -107,7 +107,7 @@ if exist "%APP_HOME%\gradle\wrapper\gradle-wrapper.jar" goto wrapperJarPresent
 1>&2 echo ERROR: gradle\wrapper\gradle-wrapper.jar is missing. It is not committed to this repository.
 1>&2 echo.
 1>&2 echo Run ./gradlew once from Git Bash or WSL, which fetches the jar and checks it against
-1>&2 echo gradle\wrapper\gradle-wrapper.jar.sha256, or build from Android Studio, which needs no jar.
+1>&2 echo gradle\wrapper\gradle-wrapper.jar.sha256. After that, this script works.
 
 "%COMSPEC%" /c exit 1
 goto exitWithErrorLevel

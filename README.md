@@ -79,7 +79,7 @@ use them with, so we are asking before we build anything:
   Studio is optional. The wrapper jar is not in the repository: the first `./gradlew` takes it
   from the Gradle distribution and checks it against `gradle/wrapper/gradle-wrapper.jar.sha256`
   (it needs `curl` or `wget`, and `unzip` or the JDK's `jar`). On Windows, run `./gradlew` once
-  from Git Bash or WSL, or build from Android Studio, which needs no jar.
+  from Git Bash or WSL to install the jar; after that `gradlew.bat` works.
 
 ## Build and test
 

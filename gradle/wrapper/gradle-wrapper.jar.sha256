@@ -5,7 +5,7 @@
 # The Gradle wrapper jar, pinned. gradle-wrapper.jar is not committed: gradlew takes it from the
 # Gradle distribution and runs it only if it has this SHA-256. The line below is Gradle's own
 # published checksum for the version gradle-wrapper.properties names, copied from
-#   https://services.gradle.org/distributions/gradle-9.9.3-wrapper.jar.sha256
+#   https://services.gradle.org/distributions/gradle-9.9.4-wrapper.jar.sha256
 # followed by that file's name, which gradlew reads the version from. A Gradle upgrade replaces
 # both: CONTRIBUTING.md, "Upgrading the Gradle wrapper".
-621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle-9.9.3-wrapper.jar
+621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle-9.9.4-wrapper.jar

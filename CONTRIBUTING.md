@@ -236,12 +236,14 @@ runs the same CI job: it uses no secrets.
 
 ## Releases
 
-Maintainers release by pushing a `v*` tag that equals `versionName`, on a commit on `main`,
-with a `CHANGELOG.md` section for that version and its French notes in
+Maintainers release by running [`release-tag.yml`](.github/workflows/release-tag.yml) from
+`main`, which creates and pushes a signed `v*` tag that equals `versionName`, with a
+`CHANGELOG.md` section for that version and its French notes in
 `release-notes/fr-CA/<version>.txt` (Google Play takes at most 500 characters of release notes
 per language, and the workflow refuses a longer or missing one rather than cut it or fall back
-to English; `scripts/release-notes.sh <version> --dir <out>` checks them all).
-`.github/workflows/release.yml` builds, signs and uploads it to the internal testing track;
+to English; `scripts/release-notes.sh <version> --dir <out>` checks them all),
+and starts `.github/workflows/release.yml`, which builds, signs and uploads it to the internal
+testing track;
 submission for store review runs only with the maintainers' explicit approval, and publishes
 the tag's GitHub Release once it has succeeded. No signing key or store credential is stored
 in this repository or in GitHub: the `release` environment borrows them from Distronode's

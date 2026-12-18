@@ -143,6 +143,11 @@ new pin against Gradle's published checksum for that version without running any
 before the first `./gradlew` (it is in the local gate above), and afterwards checks the installed
 jar against Gradle's published checksums as well (`gradle/actions/wrapper-validation`).
 
+`dependency-submission.yml` submits the resolved Gradle dependencies to GitHub's dependency graph,
+and GitHub's dependency review runs on pull requests. Choosing, pinning and tracking a dependency
+follows the organization's
+[dependency policy](https://github.com/distronode-corporation/.github/blob/main/GOVERNANCE.md#dependencies).
+
 ## Strings
 
 Every user-visible string lives in `l10n/android.toml` (the native scheduling admin's in
@@ -261,4 +266,14 @@ For anything security-relevant, do not open an issue. See [SECURITY.md](SECURITY
 ## Licence of contributions
 
 By contributing you agree that your contribution is licensed under the Apache License 2.0, as
-section 5 of [the licence](LICENSE) provides. There is no CLA and no sign-off requirement.
+section 5 of [the licence](LICENSE) provides. There is no CLA.
+
+Every commit carries a [Developer Certificate of Origin](https://developercertificate.org/)
+sign-off: a `Signed-off-by:` line naming the commit's author, which `git commit -s` adds. It
+certifies that you wrote the change, or otherwise have the right to submit it under the project's
+licence. The `dco` check fails a pull request with a commit that lacks one; add it with
+`git commit --amend --no-edit -s` for the last commit, or `git rebase --signoff origin/main` for
+several, then `git push --force-with-lease`. Dependabot's commits in its own pull requests are
+exempt. The organization's
+[CONTRIBUTING.md](https://github.com/distronode-corporation/.github/blob/main/CONTRIBUTING.md#sign-off-developer-certificate-of-origin)
+has the details.

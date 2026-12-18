@@ -69,7 +69,8 @@ defined.
   (`API_BASE_URL` in `app/build.gradle.kts`), over OkHttp. The endpoints are the API
   interfaces in `core/core-network` (`DistrictApi` and its siblings, the reference list the
   desktop cores hold their own to), and the bodies are the `core-model` types, held to the service's recorded responses by the contract gate
-  (README.md).
+  (README.md). Sign-in's token exchange, refresh and revocation (`/api/auth/native/*`) are
+  separate, in `NativeAuthApi` in `core/core-auth`, because they run before there is a session.
 - **Live telemetry**: a WebSocket at the address that `POST /api/district/telemetry/token`
   names, for live call events and transcripts.
 - **Sign-in and the `districtai://` scheme**: the service's login page in a Custom Tab
@@ -80,17 +81,21 @@ defined.
   `/dashboard/district` open the matching screen (`applinks/`); any other link opens in the
   browser.
 - **Push**: Firebase Cloud Messaging (`DistrictFirebaseMessagingService`). The app registers
-  its FCM token with the service, and a message carries ids only.
+  its FCM token with the service, and a message carries identifiers and control fields only
+  (its type, a priority flag, a ring's cancellation reason), never message content.
 - **Calls**: a self-managed `PhoneAccount` and `ConnectionService` (`DistrictConnectionService`),
-  which the system binds; a foreground service of type `phoneCall|microphone` while a call is
-  live; LiveKit's WebRTC signalling and media to the room the API hands out; and the ringing
-  notification's Decline action (`IncomingCallActionReceiver`, not exported).
+  which the system binds; while an answered inbound call is live, a foreground service
+  (`CallForegroundService`) of type `phoneCall`, plus `microphone` when that permission is
+  granted (an outbound call is placed from the screen and needs none); LiveKit's WebRTC
+  signalling and media to the room the API hands out; and the ringing notification's Decline
+  action (`IncomingCallActionReceiver`, not exported).
 - **Home-screen widget**: `HomeWidgetProvider`, updated by the launcher
   (`res/xml/home_widget_info.xml`).
 - **Crash reports**: crash and ANR reports to Sentry, only in a build that carries a DSN
   (README.md, "Releases").
-- **Device storage**: the app's private storage only. `android:allowBackup="false"`, so
-  nothing goes to Android backup.
+- **Device storage**: the app's private storage only. `android:allowBackup="false"` turns off
+  cloud backup; the manifest sets no `dataExtractionRules`, so on Android 12 and later a
+  device-to-device transfer may still copy the app's data.
 
 ## Tests
 

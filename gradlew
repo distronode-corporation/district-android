@@ -245,7 +245,14 @@ if [ ! -f "$wrapper_jar" ] ; then
         rm -rf "$wrapper_tmp"
         die "ERROR: the Gradle $distribution_version wrapper jar has SHA-256 $actual, but $wrapper_pin pins $pinned_sha256. Refusing to install it."
     fi
-    mv "$wrapper_tmp/gradle-wrapper.jar" "$wrapper_jar" || {
+    # Staged beside the destination, then renamed into place: the temporary directory may be on
+    # another filesystem, where mv copies, and a copy cut short must never be left as the jar.
+    wrapper_stage=$( mktemp "$wrapper_jar.XXXXXX" ) || {
+        rm -rf "$wrapper_tmp"
+        die "ERROR: could not create a file beside $wrapper_jar."
+    }
+    { mv -f "$wrapper_tmp/gradle-wrapper.jar" "$wrapper_stage" && mv -f "$wrapper_stage" "$wrapper_jar" ; } || {
+        rm -f "$wrapper_stage"
         rm -rf "$wrapper_tmp"
         die "ERROR: could not write $wrapper_jar."
     }

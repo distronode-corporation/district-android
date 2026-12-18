@@ -135,12 +135,16 @@ jobs:
         with:
           cache-disabled: true
 
-      # The wrapper jar is not committed. gradlew takes it from the Gradle distribution (checked
-      # against distributionSha256Sum) and runs it only if it has the SHA-256 that
-      # gradle/wrapper/gradle-wrapper.jar.sha256 pins; then the installed jar is checked against
-      # Gradle's own published checksums. Both before any secret is read. See verify in ci.yml.
-      - name: Gradle wrapper jar (fetched, checked against its pin)
-        run: ./gradlew --version --no-daemon
+      # The wrapper jar is not committed. scripts/check-wrapper-pin.sh first checks the pin in
+      # gradle/wrapper/gradle-wrapper.jar.sha256 against Gradle's published checksum for that
+      # version, before anything runs the jar; gradlew then takes the jar from the Gradle
+      # distribution (checked against distributionSha256Sum) and runs it only if it has the pinned
+      # SHA-256; then the installed jar is checked against Gradle's own published checksums. All
+      # before any secret is read. See verify in ci.yml.
+      - name: Gradle wrapper jar (pin checked, fetched, checked against its pin)
+        run: |
+          scripts/check-wrapper-pin.sh
+          ./gradlew --version --no-daemon
 
       - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 

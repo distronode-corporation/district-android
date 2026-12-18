@@ -102,6 +102,11 @@ jobs:
           test -d "$ANDROID_HOME/platforms/android-37.1"
           test -d "$ANDROID_HOME/build-tools/37.0.0"
 
+      # The wrapper pin against Gradle's published checksum, before the action below runs the
+      # jar; see verify in ci.yml.
+      - name: Gradle wrapper pin (checked against Gradle's published checksum)
+        run: scripts/check-wrapper-pin.sh
+
       # The same gradle/actions release as ci.yml's setup-gradle. This action does the
       # setup-gradle work itself, so the two inputs that ci.yml relies on are spelled out:
       #

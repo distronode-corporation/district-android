@@ -189,8 +189,15 @@ if [ ! -f "$wrapper_jar" ] ; then
             [ -n "$JAVA_HOME" ] && [ -x "$JAVA_HOME/bin/jar" ] && wrapper_jar_tool=$JAVA_HOME/bin/jar
             command -v "$wrapper_jar_tool" >/dev/null 2>&1 ||
                 die "ERROR: neither unzip nor the JDK's jar tool is available to unpack the Gradle wrapper."
+            # jar takes the archive relative to the directory it extracts into, so a relative
+            # path (a relative TMPDIR or GRADLE_USER_HOME) is made absolute first.
+            wrapper_archive=$1
+            case $wrapper_archive in
+              /*) : ;;
+              *) wrapper_archive=$PWD/$wrapper_archive ;;
+            esac
             mkdir "$wrapper_tmp/x" &&
-                ( cd "$wrapper_tmp/x" && "$wrapper_jar_tool" xf "$1" "$2" ) &&
+                ( cd "$wrapper_tmp/x" && "$wrapper_jar_tool" xf "$wrapper_archive" "$2" ) &&
                 mv "$wrapper_tmp/x/$2" "$3" && rm -rf "$wrapper_tmp/x"
         fi
     }
@@ -204,10 +211,13 @@ if [ ! -f "$wrapper_jar" ] ; then
     done
     if [ -z "$wrapper_main" ] ; then
         echo "Fetching the Gradle wrapper from $distribution_url" >&2
+        # Bounded without a total time limit, which would refuse a slow but progressing download:
+        # give up on a connection that takes 30 seconds, or a transfer stalled for 60.
         if command -v curl >/dev/null 2>&1 ; then
-            curl -fsSL --retry 3 -o "$wrapper_tmp/$distribution_file" "$distribution_url"
+            curl -fsSL --retry 3 --connect-timeout 30 --speed-limit 1 --speed-time 60 \
+                -o "$wrapper_tmp/$distribution_file" "$distribution_url"
         elif command -v wget >/dev/null 2>&1 ; then
-            wget -q -O "$wrapper_tmp/$distribution_file" "$distribution_url"
+            wget -q --tries=3 --timeout=60 -O "$wrapper_tmp/$distribution_file" "$distribution_url"
         else
             rm -rf "$wrapper_tmp"
             die "ERROR: neither curl nor wget is available to download $distribution_url."

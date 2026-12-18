@@ -71,6 +71,7 @@ python3 tools/l10n/l10n.py check l10n/wire_labels.toml --gen android:l10n/res --
 python3 tools/l10n/l10n.py check l10n/scheduling.toml --gen android:l10n/res --opt name=scheduling
 python3 tools/l10n/frcheck.py all --termbase '' --tm '' .
 python3 scripts/check-fr-signoff.py --self-test
+scripts/check-wrapper-pin.sh         # the wrapper pin against Gradle's published checksum
 ./gradlew detekt lintDebug testDebugUnitTest assembleDebug
 # then: at least one test result must exist (CI sums every module's result XMLs)
 ./gradlew :koverLogUnit :koverVerifyUnit
@@ -137,8 +138,10 @@ changes three things that must all land together:
    comment above it. Until then `gradlew` stops with "The pin is stale".
 
 Do not commit the regenerated `gradle-wrapper.jar` (it is ignored). Delete your local copy after
-the upgrade; the next `./gradlew` fetches the new one. CI checks the installed jar against
-Gradle's published checksums as well (`gradle/actions/wrapper-validation`).
+the upgrade; the next `./gradlew` fetches the new one. `scripts/check-wrapper-pin.sh` checks the
+new pin against Gradle's published checksum for that version without running anything; CI runs it
+before the first `./gradlew` (it is in the local gate above), and afterwards checks the installed
+jar against Gradle's published checksums as well (`gradle/actions/wrapper-validation`).
 
 ## Strings
 

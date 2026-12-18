@@ -308,6 +308,11 @@ jobs:
         with:
           cache-provider: external
 
+      # The wrapper pin against Gradle's published checksum, before this job first runs the jar;
+      # see verify.
+      - name: Gradle wrapper pin (checked against Gradle's published checksum)
+        run: scripts/check-wrapper-pin.sh
+
       - name: Android SDK platform and build tools
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \

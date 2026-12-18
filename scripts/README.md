@@ -11,7 +11,9 @@ reusable when the app gains a new screen.
 Checks the Gradle wrapper pin (`gradle/wrapper/gradle-wrapper.jar.sha256`) against the checksum
 Gradle publishes for that version, without running anything. `gradlew` runs the wrapper jar only if
 it has the pinned SHA-256, so this proves the pin is a jar Gradle released before anything runs it.
-CI runs it before the first `./gradlew` in every workflow that builds. Needs `curl` or `wget`.
+CI runs it before the first `./gradlew` in every job that runs one: `ci.yml` (`verify`, `french`,
+`repeatable`), `codeql.yml` (the manual build), `release.yml` and `dependency-submission.yml`. Needs
+`curl` or `wget`.
 
 ## `verify-release-minification.sh`
 

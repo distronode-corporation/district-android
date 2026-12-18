@@ -97,6 +97,22 @@ if exist "%JAVA_EXE%" goto execute
 goto exitWithErrorLevel
 
 :execute
+@rem The wrapper jar is not committed to this repository. gradlew (the POSIX script) takes it
+@rem from the Gradle distribution and checks it against gradle\wrapper\gradle-wrapper.jar.sha256;
+@rem this script does neither, and runs only a jar that is already there. Not part of Gradle's
+@rem template: CONTRIBUTING.md, "Upgrading the Gradle wrapper".
+if exist "%APP_HOME%\gradle\wrapper\gradle-wrapper.jar" goto wrapperJarPresent
+
+1>&2 echo.
+1>&2 echo ERROR: gradle\wrapper\gradle-wrapper.jar is missing. It is not committed to this repository.
+1>&2 echo.
+1>&2 echo Run ./gradlew once from Git Bash or WSL, which fetches the jar and checks it against
+1>&2 echo gradle\wrapper\gradle-wrapper.jar.sha256. After that, this script works.
+
+"%COMSPEC%" /c exit 1
+goto exitWithErrorLevel
+
+:wrapperJarPresent
 @rem Setup the command line
 
 

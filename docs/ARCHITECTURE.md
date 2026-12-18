@@ -70,7 +70,9 @@ defined.
   interfaces in `core/core-network` (`DistrictApi` and its siblings, the reference list the
   desktop cores hold their own to), and the bodies are the `core-model` types, held to the service's recorded responses by the contract gate
   (README.md). Sign-in's token exchange, refresh and revocation (`/api/auth/native/*`) are
-  separate, in `NativeAuthApi` in `core/core-auth`, because they run before there is a session.
+  separate, in `NativeAuthApi` in `core/core-auth`, because they do not use the bearer session:
+  the exchange sends the sign-in code with its PKCE verifier, and refresh and revocation send
+  the refresh token.
 - **Live telemetry**: a WebSocket at the address that `POST /api/district/telemetry/token`
   names, for live call events and transcripts.
 - **Sign-in and the `districtai://` scheme**: the service's login page in a Custom Tab

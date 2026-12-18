@@ -179,6 +179,11 @@ if [ ! -f "$wrapper_jar" ] ; then
     [ -n "$distribution_sha256" ] || die "ERROR: gradle-wrapper.properties has no distributionSha256Sum, so the Gradle distribution cannot be checked."
     wrapper_entry=lib/plugins/gradle-wrapper-main-$distribution_version.jar
     wrapper_tmp=$( mktemp -d "${TMPDIR:-/tmp}/gradle-wrapper.XXXXXX" ) || die "ERROR: could not create a temporary directory."
+    # An interrupted install leaves neither the temporary directory nor a staging file behind.
+    wrapper_stage=
+    trap 'rm -rf "$wrapper_tmp" ; [ -z "$wrapper_stage" ] || rm -f "$wrapper_stage" ; exit 129' HUP
+    trap 'rm -rf "$wrapper_tmp" ; [ -z "$wrapper_stage" ] || rm -f "$wrapper_stage" ; exit 130' INT
+    trap 'rm -rf "$wrapper_tmp" ; [ -z "$wrapper_stage" ] || rm -f "$wrapper_stage" ; exit 143' TERM
 
     # Extracts entry $2 of the archive $1 to the file $3, with unzip or else the JDK's jar tool.
     wrapper_unzip () {
@@ -257,6 +262,7 @@ if [ ! -f "$wrapper_jar" ] ; then
         die "ERROR: could not write $wrapper_jar."
     }
     rm -rf "$wrapper_tmp"
+    trap - HUP INT TERM
     echo "Installed the Gradle $distribution_version wrapper jar (SHA-256 $pinned_sha256)." >&2
 fi
 

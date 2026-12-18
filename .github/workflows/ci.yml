@@ -51,12 +51,6 @@ jobs:
           # every later step (and every Gradle plugin) to read.
           persist-credentials: false
 
-      # Checks every gradle/wrapper/gradle-wrapper.jar in the tree against Gradle's published
-      # checksums, as its own named step and before anything runs ./gradlew. setup-gradle below
-      # does the same check implicitly; this makes it explicit and visible in the run. Same
-      # repository and commit as the setup-gradle pin.
-      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-
       # The release scripts, against a stub of the Google APIs: seconds, and no network. First,
       # so a broken release script fails before the Gradle build spends its time.
       - name: Release script tests
@@ -127,8 +121,9 @@ jobs:
             gradle-home-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', '**/gradle.lockfile', 'settings-gradle.lockfile', 'gradle.properties') }}-
             gradle-home-v1-${{ runner.os }}-
 
-      # Validates gradle/wrapper/gradle-wrapper.jar against Gradle's published checksums before
-      # anything executes it, and sets up Gradle for the steps below.
+      # Sets up Gradle for the steps below. Its implicit wrapper validation finds no jar at this
+      # point (none is committed) and passes; the two steps after it do that job, the pin first,
+      # before anything runs the jar.
       #
       # ⚠️ `cache-provider: external`: the step above restores the Gradle user home and the last
       # step saves it, so setup-gradle must neither restore nor save it. Its own providers are
@@ -137,6 +132,29 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-provider: external
+
+      # ⛔ THE WRAPPER JAR IS NOT COMMITTED. gradlew takes it from the Gradle distribution (from
+      # the restored Gradle user home when it is there) and runs it only if its SHA-256 is the one
+      # gradle/wrapper/gradle-wrapper.jar.sha256 pins; anything else is refused. Before anything
+      # runs the jar, scripts/check-wrapper-pin.sh checks that pin against the checksum Gradle
+      # publishes for that version: proof that the pin is a jar Gradle released, independent of
+      # whoever last edited it. Then gradlew installs and runs the jar, by itself, so a wrapper
+      # problem fails here by name. A Gradle upgrade regenerates gradlew as Gradle's stock
+      # script, which cannot fetch the jar: the grep says so instead of leaving it to "Unable to
+      # access jarfile". CONTRIBUTING.md, "Upgrading the Gradle wrapper".
+      - name: Gradle wrapper jar (pin checked, fetched, checked against its pin)
+        run: |
+          grep -q 'gradle-wrapper.jar.sha256' gradlew || {
+            echo "::error file=gradlew::gradlew is Gradle's stock script, which cannot fetch the uncommitted wrapper jar. Restore the bootstrap block (CONTRIBUTING.md, \"Upgrading the Gradle wrapper\")."
+            exit 1
+          }
+          scripts/check-wrapper-pin.sh
+          ./gradlew --version --no-daemon
+
+      # Then the jar gradlew installed, against Gradle's own list of published wrapper checksums,
+      # a second, independent check of the same thing. Same repository and commit as the
+      # setup-gradle pin.
+      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       # compileSdk is 37.1 (gradle/libs.versions.toml). Installed explicitly rather than left to
       # AGP's on-demand download so that a missing package fails here, by name, instead of midway
@@ -290,6 +308,11 @@ jobs:
         with:
           cache-provider: external
 
+      # The wrapper pin against Gradle's published checksum, before this job first runs the jar;
+      # see verify.
+      - name: Gradle wrapper pin (checked against Gradle's published checksum)
+        run: scripts/check-wrapper-pin.sh
+
       - name: Android SDK platform and build tools
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
@@ -332,8 +355,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -353,6 +374,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-provider: external
+
+      # The pin checked against Gradle's published checksum, then the wrapper jar fetched and
+      # checked against its pin, then against Gradle's published checksums; see the same two
+      # steps in verify.
+      - name: Gradle wrapper jar (pin checked, fetched, checked against its pin)
+        run: |
+          scripts/check-wrapper-pin.sh
+          ./gradlew --version --no-daemon
+
+      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       - name: Android SDK platform and build tools
         run: |

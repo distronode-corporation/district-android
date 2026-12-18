@@ -68,6 +68,8 @@ updates:
           - "com.android*"
           - "org.jetbrains.kotlin*"
           - "org.robolectric*"
+          # Its pull request needs a hand-made follow-up commit (gradlew's bootstrap block and
+          # the jar pin): CONTRIBUTING.md, "Upgrading the Gradle wrapper".
           - "gradle-wrapper"
     ignore:
       # ⛔ KOTLIN FOLLOWS THE VERSION AGP BUNDLES, AND IS BUMPED BY HAND TOGETHER WITH AGP.

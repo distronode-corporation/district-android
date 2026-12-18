@@ -71,6 +71,7 @@ python3 tools/l10n/l10n.py check l10n/wire_labels.toml --gen android:l10n/res --
 python3 tools/l10n/l10n.py check l10n/scheduling.toml --gen android:l10n/res --opt name=scheduling
 python3 tools/l10n/frcheck.py all --termbase '' --tm '' .
 python3 scripts/check-fr-signoff.py --self-test
+scripts/check-wrapper-pin.sh         # the wrapper pin against Gradle's published checksum
 ./gradlew detekt lintDebug testDebugUnitTest assembleDebug
 # then: at least one test result must exist (CI sums every module's result XMLs)
 ./gradlew :koverLogUnit :koverVerifyUnit
@@ -111,6 +112,36 @@ dependencies may resolve from, and JitPack is admitted for one module only; do n
 Google's Maven Central mirror on Cloud Storage is on that list as a copy of Maven Central, not
 a new source: it is asked before `mavenCentral()` because Central throttles CI with 429, and
 the comment above it in `settings.gradle.kts` says why it goes first.
+
+### Upgrading the Gradle wrapper
+
+The wrapper jar (`gradle/wrapper/gradle-wrapper.jar`) is not committed, so the repository holds
+no generated binary. `gradlew` takes the jar out of the Gradle distribution that
+`gradle-wrapper.properties` names (checked against `distributionSha256Sum`) and runs it only if
+it has the SHA-256 pinned in `gradle/wrapper/gradle-wrapper.jar.sha256`, which is Gradle's own
+published checksum for that version. It refuses a jar that does not match, and a pin whose
+version is not the one the properties name. `gradlew.bat` does not fetch: on Windows, run
+`./gradlew` once from Git Bash or WSL, or use Android Studio, which reads the properties and
+needs no jar.
+
+A wrapper upgrade (Dependabot's pull request, or `./gradlew wrapper --gradle-version <v>`)
+changes three things that must all land together:
+
+1. `gradle-wrapper.properties`: `distributionUrl` and `distributionSha256Sum`, as usual.
+2. `gradlew` and `gradlew.bat`: Gradle regenerates both from its template, which drops the
+   block that fetches and checks the jar (CI's "Gradle wrapper jar" step fails by name when
+   `gradlew` is the stock script). Take Gradle's new scripts and put the block back: it is the
+   part between the OS detection and "Determine the Java command" in `gradlew`, and the part
+   after `:execute` in `gradlew.bat`. `git diff` against the previous version shows both.
+3. `gradle-wrapper.jar.sha256`: the new version's checksum and file name, from
+   `https://services.gradle.org/distributions/gradle-<v>-wrapper.jar.sha256`, and the URL in the
+   comment above it. Until then `gradlew` stops with "The pin is stale".
+
+Do not commit the regenerated `gradle-wrapper.jar` (it is ignored). Delete your local copy after
+the upgrade; the next `./gradlew` fetches the new one. `scripts/check-wrapper-pin.sh` checks the
+new pin against Gradle's published checksum for that version without running anything; CI runs it
+before the first `./gradlew` (it is in the local gate above), and afterwards checks the installed
+jar against Gradle's published checksums as well (`gradle/actions/wrapper-validation`).
 
 ## Strings
 

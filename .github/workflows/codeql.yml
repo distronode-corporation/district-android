@@ -105,6 +105,12 @@ jobs:
         with:
           cache-provider: external
 
+      # The wrapper pin against Gradle's published checksum, before the build below first runs
+      # the jar; see verify in ci.yml.
+      - name: Gradle wrapper pin (checked against Gradle's published checksum)
+        if: matrix.build-mode == 'manual'
+        run: scripts/check-wrapper-pin.sh
+
       - name: Android SDK platform and build tools
         if: matrix.build-mode == 'manual'
         run: |

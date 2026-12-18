@@ -102,13 +102,21 @@ jobs:
           test -d "$ANDROID_HOME/platforms/android-37.1"
           test -d "$ANDROID_HOME/build-tools/37.0.0"
 
+      # The wrapper pin against Gradle's published checksum, before the action below runs the
+      # jar; see verify in ci.yml.
+      - name: Gradle wrapper pin (checked against Gradle's published checksum)
+        run: scripts/check-wrapper-pin.sh
+
       # The same gradle/actions release as ci.yml's setup-gradle. This action does the
       # setup-gradle work itself, so the two inputs that ci.yml relies on are spelled out:
       #
       # ⚠️ `cache-provider: basic`, for the licensing reason given in ci.yml.
-      # ⚠️ `validate-wrappers: true`. setup-gradle checks gradle-wrapper.jar against Gradle's
-      #   published checksums by default; this action does NOT (its default is false), and it
-      #   executes the wrapper, so the check is turned on here.
+      # ⚠️ `validate-wrappers: true`. setup-gradle checks any gradle-wrapper.jar in the tree
+      #   against Gradle's published checksums by default; this action does NOT (its default is
+      #   false), so the check is turned on here. None is committed, so it finds none; the action
+      #   runs ./gradlew, which fetches the jar and runs it only if it matches
+      #   gradle/wrapper/gradle-wrapper.jar.sha256 (CONTRIBUTING.md, "Upgrading the Gradle
+      #   wrapper"). The check stays on for a jar that is ever committed again.
       #
       # `generate-and-submit` sends the graph to the API and skips the default extra copy as a
       # workflow artifact, which nothing reads.

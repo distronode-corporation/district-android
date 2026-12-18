@@ -7,6 +7,7 @@
 # District AI for Android
 
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15873/badge)](https://www.bestpractices.dev/projects/15873)
+[![OpenSSF Baseline](https://www.bestpractices.dev/projects/15873/baseline)](https://www.bestpractices.dev/projects/15873)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/distronode-corporation/district-android/badge)](https://scorecard.dev/viewer/?uri=github.com/distronode-corporation/district-android)
 [![Latest release](https://img.shields.io/github/v/release/distronode-corporation/district-android?label=release)](https://github.com/distronode-corporation/district-android/releases/latest)
 [![License: Apache-2.0](https://img.shields.io/github/license/distronode-corporation/district-android)](LICENSE)
@@ -74,8 +75,12 @@ use them with, so we are asking before we build anything:
 - **Android SDK** with platform `android-37.1` (compileSdk 37.1) and build tools `37.0.0`.
   `targetSdk` is 36 and `minSdk` is 26. Point the build at the SDK with `ANDROID_HOME` or a
   `local.properties` file containing `sdk.dir=...` (it is gitignored).
-- Nothing else. The Gradle wrapper (9.8.1, checksum-pinned) downloads Gradle itself; Android
-  Studio is optional.
+- Nothing else. The Gradle wrapper (9.9.3, checksum-pinned) downloads Gradle itself; Android
+  Studio is optional. The wrapper jar is not in the repository: the first `./gradlew` takes it
+  from the Gradle distribution and checks it against `gradle/wrapper/gradle-wrapper.jar.sha256`
+  (it needs `curl` or `wget`, `unzip` or the JDK's `jar`, and `sha256sum` or `shasum`). On
+  Windows, run `./gradlew` once from Git Bash or WSL to install the jar; after that
+  `gradlew.bat` works.
 
 ## Build and test
 

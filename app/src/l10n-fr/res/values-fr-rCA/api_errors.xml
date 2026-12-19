@@ -96,6 +96,11 @@
     <string name="api_error_language_unavailable">Cette langue n\'est pas encore offerte pour cet espace de travail. Choisissez une autre langue.</string>
     <string name="api_error_last_agency_member">Il s\'agit de la dernière personne administratrice de l\'espace de travail, elle ne peut donc être ni retirée ni rétrogradée.</string>
     <string name="api_error_live_changed">Quelqu\'un a modifié ces paramètres depuis la rédaction du brouillon. Mettez le brouillon à jour avec les paramètres en vigueur, relisez-le, puis publiez-le.</string>
+    <string name="api_error_mail_attachment_too_large">Cette pièce jointe est trop volumineuse pour être téléchargée ici. Ouvrez-la plutôt dans votre application de courriel.</string>
+    <string name="api_error_mail_mailbox_not_ready">Cette boîte aux lettres est encore en cours de configuration. Réessayez dans quelques minutes.</string>
+    <string name="api_error_mail_no_mailbox">Vous n\'avez pas de boîte aux lettres hébergée dans cet espace de travail.</string>
+    <string name="api_error_mail_not_available">Le courriel hébergé n\'est pas encore offert dans la région de cet espace de travail.</string>
+    <string name="api_error_mail_not_configured">La lecture des courriels n\'est pas encore configurée sur ce serveur. Réessayez plus tard.</string>
     <string name="api_error_mailbox_not_found">Aucune boîte de réception n\'est connectée à cet espace de travail.</string>
     <string name="api_error_managed_billing_required">La facturation gérée auprès des transporteurs n\'est pas activée pour cet espace de travail. Communiquez avec notre équipe de soutien pour passer à un forfait géré.</string>
     <string name="api_error_marketplace_billed_workspace">Cet espace de travail est facturé par Microsoft Marketplace, qui fixe son forfait et l\'état de son abonnement. Modifiez-les chez Microsoft, ou retirez l\'espace de travail de la facturation Microsoft une fois son abonnement Microsoft annulé.</string>

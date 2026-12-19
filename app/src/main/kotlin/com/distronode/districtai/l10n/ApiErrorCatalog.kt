@@ -266,6 +266,11 @@ internal val API_ERROR_SENTENCES: Map<String, Int> = mapOf(
     "knowledge_file_no_text" to R.string.api_error_knowledge_file_no_text,
     "knowledge_file_unreadable" to R.string.api_error_knowledge_file_unreadable,
     "knowledge_facts_limit" to R.string.api_error_knowledge_facts_limit,
+    "mail_not_available" to R.string.api_error_mail_not_available,
+    "mail_not_configured" to R.string.api_error_mail_not_configured,
+    "mail_no_mailbox" to R.string.api_error_mail_no_mailbox,
+    "mail_mailbox_not_ready" to R.string.api_error_mail_mailbox_not_ready,
+    "mail_attachment_too_large" to R.string.api_error_mail_attachment_too_large,
 )
 
 /** The codes whose sentence names a list, to the sentence used when the response carries none. */

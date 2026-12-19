@@ -1057,6 +1057,26 @@
     "knowledge_facts_limit": {
       "en": "This workspace has reached its limit of 300 facts. Remove some before adding more.",
       "fr": "Cet espace de travail a atteint sa limite de 300 faits. Supprimez-en avant d'en ajouter."
+    },
+    "mail_not_available": {
+      "en": "Hosted email is not available in this workspace's region yet.",
+      "fr": "Le courriel hébergé n'est pas encore offert dans la région de cet espace de travail."
+    },
+    "mail_not_configured": {
+      "en": "Reading email is not set up on this server yet. Try again later.",
+      "fr": "La lecture des courriels n'est pas encore configurée sur ce serveur. Réessayez plus tard."
+    },
+    "mail_no_mailbox": {
+      "en": "You do not have a hosted mailbox in this workspace.",
+      "fr": "Vous n'avez pas de boîte aux lettres hébergée dans cet espace de travail."
+    },
+    "mail_mailbox_not_ready": {
+      "en": "This mailbox is still being set up. Try again in a few minutes.",
+      "fr": "Cette boîte aux lettres est encore en cours de configuration. Réessayez dans quelques minutes."
+    },
+    "mail_attachment_too_large": {
+      "en": "That attachment is too large to download here. Open it in your mail app instead.",
+      "fr": "Cette pièce jointe est trop volumineuse pour être téléchargée ici. Ouvrez-la plutôt dans votre application de courriel."
     }
   }
 }

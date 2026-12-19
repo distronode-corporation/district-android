@@ -129,7 +129,7 @@ jobs:
       # step saves it, so setup-gradle must neither restore nor save it. Its own providers are
       # not used: the default ("enhanced") is a proprietary caching library with its own terms
       # for private repositories, and `basic` has the key described above.
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-provider: external
 
@@ -154,7 +154,7 @@ jobs:
       # Then the jar gradlew installed, against Gradle's own list of published wrapper checksums,
       # a second, independent check of the same thing. Same repository and commit as the
       # setup-gradle pin.
-      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       # compileSdk is 37.1 (gradle/libs.versions.toml). Installed explicitly rather than left to
       # AGP's on-demand download so that a missing package fails here, by name, instead of midway
@@ -304,7 +304,7 @@ jobs:
             gradle-home-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', '**/gradle.lockfile', 'settings-gradle.lockfile', 'gradle.properties') }}-
             gradle-home-v1-${{ runner.os }}-
 
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-provider: external
 
@@ -371,7 +371,7 @@ jobs:
             gradle-home-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', '**/gradle.lockfile', 'settings-gradle.lockfile', 'gradle.properties') }}-
             gradle-home-v1-${{ runner.os }}-
 
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-provider: external
 
@@ -383,7 +383,7 @@ jobs:
           scripts/check-wrapper-pin.sh
           ./gradlew --version --no-daemon
 
-      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Android SDK platform and build tools
         run: |

@@ -60,6 +60,45 @@ module.
   in-app destinations.
 - **Crash reporting.** `DistrictSentry` arms Sentry only when the build carries a DSN.
 
+## External interfaces
+
+Everything the app exchanges with anything outside its own process, and where each is
+defined.
+
+- **The District AI HTTP API**: JSON over HTTPS to the service, at `https://www.distronode.com`
+  (`API_BASE_URL` in `app/build.gradle.kts`), over OkHttp. The endpoints are the API
+  interfaces in `core/core-network` (`DistrictApi` and its siblings, the reference list the
+  desktop cores hold their own to), and the bodies are the `core-model` types, held to the service's recorded responses by the contract gate
+  (README.md). Sign-in's token exchange, refresh and revocation (`/api/auth/native/*`) are
+  separate, in `NativeAuthApi` in `core/core-auth`, because they do not use the bearer session:
+  the exchange sends the sign-in code with its PKCE verifier, and refresh and revocation send
+  the refresh token.
+- **Live telemetry**: a WebSocket at the address that `POST /api/district/telemetry/token`
+  names, for live call events and transcripts.
+- **Sign-in and the `districtai://` scheme**: the service's login page in a Custom Tab
+  (OAuth 2.0 with PKCE), returning on `districtai://auth`; `districtai://handoff` returns a
+  dashboard hand-off started in a Custom Tab (`handoff/`). Both are separate intent filters on `MainActivity`, and each is checked
+  against the state the app has in flight.
+- **App links**: verified `https` links to `distronode.com` and `www.distronode.com` under
+  `/dashboard/district` open the matching screen (`applinks/`); any other link opens in the
+  browser.
+- **Push**: Firebase Cloud Messaging (`DistrictFirebaseMessagingService`). The app registers
+  its FCM token with the service, and a message carries identifiers and control fields only
+  (its type, a priority flag, a ring's cancellation reason), never message content.
+- **Calls**: a self-managed `PhoneAccount` and `ConnectionService` (`DistrictConnectionService`),
+  which the system binds; while an answered inbound call is live, a foreground service
+  (`CallForegroundService`) of type `phoneCall`, plus `microphone` when that permission is
+  granted (an outbound call is placed from the screen and needs none); LiveKit's WebRTC
+  signalling and media to the room the API hands out; and the ringing notification's Decline
+  action (`IncomingCallActionReceiver`, not exported).
+- **Home-screen widget**: `HomeWidgetProvider`, updated by the launcher
+  (`res/xml/home_widget_info.xml`).
+- **Crash reports**: crash and ANR reports to Sentry, only in a build that carries a DSN
+  (README.md, "Releases").
+- **Device storage**: the app's private storage only. `android:allowBackup="false"` turns off
+  cloud backup; the manifest sets no `dataExtractionRules`, so on Android 12 and later a
+  device-to-device transfer may still copy the app's data.
+
 ## Tests
 
 Everything CI runs is a JVM test: plain JUnit for logic, MockWebServer for HTTP mapping,

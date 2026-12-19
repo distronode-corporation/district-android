@@ -14,8 +14,9 @@ device and Android version. A proof of concept is welcome but not required. Neve
 real access token, and never include data from a real workspace; if one is part of the
 problem, say where it appeared, not what it was.
 
-Expect an acknowledgement within a few working days. There is no paid bug bounty; what you
-get is credit in the changelog entry for the fix, if you want it.
+Expect an acknowledgement within 2 working days, an assessment within 7 days, and for a
+confirmed vulnerability a fix or a mitigation within 30 days of the report. There is no paid bug
+bounty; what you get is credit in the changelog entry for the fix, if you want it.
 
 A vulnerability in the District AI service itself (the API, the web app) is in scope for a
 report through the same channels, even though the server code is not in this repository.

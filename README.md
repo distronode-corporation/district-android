@@ -215,6 +215,28 @@ for a fork signed with your own key:
 Keep `app/build/outputs/mapping/release/mapping.txt` from the same build. It is not committed,
 and without it release stack traces cannot be read.
 
+### Signed release tags
+
+From the first release made with it, a release tag is created by
+[`release-tag.yml`](.github/workflows/release-tag.yml), run by hand from `main` once the version
+bump is merged: it checks the version, signs an annotated `vX.Y.Z` tag with
+[gitsign](https://github.com/sigstore/gitsign) (keyless Sigstore signing under the workflow's
+GitHub OIDC identity, so no signing key exists and no secret is used), verifies it, pushes it,
+and starts `release.yml` on it. Earlier tags are annotated but not signed. To verify a tag, with
+gitsign installed:
+
+```sh
+git fetch --tags https://github.com/distronode-corporation/district-android.git
+gitsign verify-tag vX.Y.Z \
+  --certificate-identity https://github.com/distronode-corporation/district-android/.github/workflows/release-tag.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+It succeeds only for a tag that this repository's release tag workflow signed on `main`, with
+the transparency log entry embedded in the signature. GitHub shows such a tag as unverified
+(`bad_cert`), because it does not check Sigstore certificates; `gitsign verify-tag` is the
+check.
+
 ## What is in this repository
 
 There are no release credentials here, and none in GitHub: no signing key, store credential or

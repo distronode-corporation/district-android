@@ -143,6 +143,11 @@ new pin against Gradle's published checksum for that version without running any
 before the first `./gradlew` (it is in the local gate above), and afterwards checks the installed
 jar against Gradle's published checksums as well (`gradle/actions/wrapper-validation`).
 
+`dependency-submission.yml` submits the resolved Gradle dependencies to GitHub's dependency graph,
+and GitHub's dependency review runs on pull requests. Choosing, pinning and tracking a dependency
+follows the organization's
+[dependency policy](https://github.com/distronode-corporation/.github/blob/main/GOVERNANCE.md#dependencies).
+
 ## Strings
 
 Every user-visible string lives in `l10n/android.toml` (the native scheduling admin's in
@@ -231,12 +236,14 @@ runs the same CI job: it uses no secrets.
 
 ## Releases
 
-Maintainers release by pushing a `v*` tag that equals `versionName`, on a commit on `main`,
-with a `CHANGELOG.md` section for that version and its French notes in
+Maintainers release by running [`release-tag.yml`](.github/workflows/release-tag.yml) from
+`main`, which creates and pushes a signed `v*` tag that equals `versionName`, with a
+`CHANGELOG.md` section for that version and its French notes in
 `release-notes/fr-CA/<version>.txt` (Google Play takes at most 500 characters of release notes
 per language, and the workflow refuses a longer or missing one rather than cut it or fall back
-to English; `scripts/release-notes.sh <version> --dir <out>` checks them all).
-`.github/workflows/release.yml` builds, signs and uploads it to the internal testing track;
+to English; `scripts/release-notes.sh <version> --dir <out>` checks them all),
+and starts `.github/workflows/release.yml`, which builds, signs and uploads it to the internal
+testing track;
 submission for store review runs only with the maintainers' explicit approval, and publishes
 the tag's GitHub Release once it has succeeded. No signing key or store credential is stored
 in this repository or in GitHub: the `release` environment borrows them from Distronode's
@@ -261,4 +268,32 @@ For anything security-relevant, do not open an issue. See [SECURITY.md](SECURITY
 ## Licence of contributions
 
 By contributing you agree that your contribution is licensed under the Apache License 2.0, as
-section 5 of [the licence](LICENSE) provides. There is no CLA and no sign-off requirement.
+section 5 of [the licence](LICENSE) provides. There is no CLA.
+
+Every commit carries a [Developer Certificate of Origin](https://developercertificate.org/)
+sign-off: a `Signed-off-by:` line that matches the commit author's name and email exactly,
+apart from letter case. A plain `git commit -s` writes one from your git `user.name` and
+`user.email`, so it matches when those are the author's; when they differ, the `dco` check
+fails. A commit someone else wrote needs their sign-off, not yours. It certifies that you wrote
+the change, or otherwise have the right to submit it under the project's licence. The `dco`
+check fails a pull request with a commit that lacks one; to fix your own commits, set
+`user.name` and `user.email` to yours and run
+`git commit --amend --no-edit --allow-empty -s --reset-author` for the last commit, when it is
+the only one without a sign-off, or, when every commit on the branch is yours and none is a
+merge, fix them all, where `<base>` is the base commit the failed check prints: run,
+if your clone is shallow (`git rev-parse --is-shallow-repository` prints `true`),
+`git fetch --unshallow <fork-url> <branch>` with your fork's URL and the pull request's branch,
+and go on only once the check above prints `false` (unshallowing from this repository cannot
+fetch commits that exist only in your fork), then
+`git fetch https://github.com/distronode-corporation/district-android.git <base>`, then
+`git rebase --reapply-cherry-picks --empty=keep --exec 'git commit --amend --no-edit --allow-empty -s --reset-author' <base>`
+(it keeps a commit even when its patch is already upstream, resets the author of every commit
+it replays, and drops merge commits with any change made inside one), then
+`git push --force-with-lease=<branch>:<head> <remote> HEAD:<branch>`, where `<remote>` is your
+fork's remote and `<head>` the head commit the failed check prints, so the push replaces only
+that commit whatever your local branch is called.
+Dependabot's commits in its own
+pull requests are exempt, and so is a merge commit that only joins its parents, as GitHub's
+"Update branch" makes. The organization's
+[CONTRIBUTING.md](https://github.com/distronode-corporation/.github/blob/main/CONTRIBUTING.md#sign-off-developer-certificate-of-origin)
+has the details.

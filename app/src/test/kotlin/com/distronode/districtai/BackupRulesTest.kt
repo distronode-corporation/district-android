@@ -65,12 +65,12 @@ class BackupRulesTest {
     }
 
     @Test
-    fun `api 31 and higher take nothing to a cloud backup or another device`() {
+    fun `api 31 and higher take nothing to a cloud backup, another device or an ios migration`() {
         val rules = xml("src/main/res/xml/data_extraction_rules.xml")
         assertEquals("data-extraction-rules", rules.tagName)
         val sections = rules.children()
         assertEquals(
-            listOf("cloud-backup", "device-transfer"),
+            listOf("cloud-backup", "device-transfer", "cross-platform-transfer"),
             sections.map { it.tagName },
         )
         sections.forEach { assertExcludesEverything(it) }

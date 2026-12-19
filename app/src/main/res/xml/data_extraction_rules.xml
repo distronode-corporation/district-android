@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!--
+SPDX-FileCopyrightText: Distronode Corporation
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
+<!--
+  Android 12 (API 31) and higher. Nothing the app keeps leaves the device: not in a cloud backup and
+  not in a device-to-device transfer.
+
+  ⛔ THIS FILE AND `allowBackup="false"` ARE BOTH NEEDED. From API 31 the attribute governs cloud
+     backup, while device-to-device transfer follows this file on some manufacturers' devices,
+     and a section left out of it transfers everything but the cache and no-backup directories.
+     So each section excludes every domain.
+  ⚠️ What the app keeps, all of it device-only: the session (`district_native_session`, sealed
+     under a Keystore key that stays on this device), this device's identity
+     (`district_device_identity`), the selected workspace, the widget's snapshot, the setup
+     draft, the language and the dialer's country. Saved reads are in the cache directory.
+  ⚠️ Excluding by domain rather than by file name keeps a file added later on the device too.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+    </device-transfer>
+</data-extraction-rules>

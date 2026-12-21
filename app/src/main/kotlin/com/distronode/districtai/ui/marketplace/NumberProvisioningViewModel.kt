@@ -243,31 +243,42 @@ class NumberProvisioningViewModel(
         }
     }
 
-    /** ⛔ A brand fee, [NumberWriteRepeat.ONCE]. The carrier's status is adopted: there is no read. */
+    /**
+     * ⛔ A brand fee, [NumberWriteRepeat.ONCE]. The carrier's status is adopted: there is no read.
+     * A filed form clears, as the SIP and registration forms do, so the same filing cannot be sent
+     * (and paid for) a second time from it.
+     */
     private fun submitA2P() {
         val draft = _state.value.a2pDraft
         if (!draft.isSubmittable) return dismissConfirmation()
         write(NumberWriteFamily.CARRIER, NumberWriteRepeat.ONCE) {
             when (val result = repository.submitA2P(workspaceId, draft.request)) {
-                is ApiResult.Success ->
+                is ApiResult.Success -> {
+                    // Only the form that was filed: an edit made while it ran is kept.
+                    _state.update { if (it.a2pDraft == draft) it.copy(a2pDraft = A2PDraft()) else it }
                     ApiResult.Success(
                         NumberWriteState.Done(UiText.Resource(R.string.numbers_a2p_submitted, result.value.status))
                     )
+                }
                 is ApiResult.Failure -> result
             }
         }
     }
 
-    /** ⛔ A manual review, [NumberWriteRepeat.ONCE]. */
+    /** ⛔ A manual review, [NumberWriteRepeat.ONCE]. A filed form clears, as [submitA2P]'s does. */
     private fun submitTollFree() {
         val draft = _state.value.tollFreeDraft
         if (!draft.isSubmittable) return dismissConfirmation()
         write(NumberWriteFamily.CARRIER, NumberWriteRepeat.ONCE) {
             when (val result = repository.submitTollFree(workspaceId, draft.request)) {
-                is ApiResult.Success ->
+                is ApiResult.Success -> {
+                    _state.update {
+                        if (it.tollFreeDraft == draft) it.copy(tollFreeDraft = TollFreeDraft()) else it
+                    }
                     ApiResult.Success(
                         NumberWriteState.Done(UiText.Resource(R.string.numbers_tfv_submitted, result.value.status))
                     )
+                }
                 is ApiResult.Failure -> result
             }
         }

@@ -77,6 +77,9 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 
 ### Fixed
 
+- After an A2P 10DLC or toll-free verification filing goes through, its form clears, as the
+  SIP trunk and registration forms already do, so the same once-only filing cannot be sent
+  again from the screen (#232).
 - Signing out is final even while the app is refreshing your sign-in: a refresh that finishes
   afterwards no longer signs you back in or saves anything for an account that has gone.
 

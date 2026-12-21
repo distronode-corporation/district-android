@@ -309,6 +309,9 @@ class NumberProvisioningViewModelTest {
         assertEquals(listOf("https://o"), carrier.tollFreeRequests.single().optInImageUrls)
 
         carrier.tollFreeResult = ApiResult.HttpFailure(503, "down")
+        vm.updateTollFreeDraft(
+            TollFreeDraft(phoneNumber = "+18005550101", businessName = "Acme", optInImageUrl = "https://o")
+        )
         vm.requestConfirmation(NumberConfirmation.TollFree)
         vm.confirm()
         advanceUntilIdle()
@@ -323,6 +326,62 @@ class NumberProvisioningViewModelTest {
         a2pFailing.confirm()
         advanceUntilIdle()
         assertTrue(a2pFailing.now.carrierWrite is NumberWriteState.Failed)
+    }
+
+    @Test
+    fun `a filed A2P or toll-free form clears, so the once-only filing cannot be sent again from it`() = runTest(
+        dispatcher
+    ) {
+        val vm = viewModel()
+        val a2p = A2PDraft(businessName = "Acme", campaignDescription = "d", sampleOne = "1", sampleTwo = "2")
+        vm.updateA2PDraft(a2p)
+        vm.requestConfirmation(NumberConfirmation.A2P)
+        vm.confirm()
+        advanceUntilIdle()
+        assertEquals(A2PDraft(), vm.now.a2pDraft)
+        assertFalse(vm.now.a2pDraft.isSubmittable)
+        // A second confirmation from the same screen files nothing.
+        vm.requestConfirmation(NumberConfirmation.A2P)
+        vm.confirm()
+        advanceUntilIdle()
+        assertEquals(1, carrier.a2pRequests.size)
+
+        val tollFree = TollFreeDraft(phoneNumber = "+18005550100", businessName = "Acme", optInImageUrl = "https://o")
+        vm.updateTollFreeDraft(tollFree)
+        vm.requestConfirmation(NumberConfirmation.TollFree)
+        vm.confirm()
+        advanceUntilIdle()
+        assertEquals(TollFreeDraft(), vm.now.tollFreeDraft)
+        assertFalse(vm.now.tollFreeDraft.isSubmittable)
+        vm.requestConfirmation(NumberConfirmation.TollFree)
+        vm.confirm()
+        advanceUntilIdle()
+        assertEquals(1, carrier.tollFreeRequests.size)
+
+        // An edit made while a filing runs is not the form that was filed, so it is kept.
+        val edited = a2p.copy(businessName = "Acme Two")
+        vm.updateA2PDraft(a2p)
+        vm.requestConfirmation(NumberConfirmation.A2P)
+        vm.confirm()
+        vm.updateA2PDraft(edited)
+        advanceUntilIdle()
+        assertEquals(edited, vm.now.a2pDraft)
+        assertEquals(2, carrier.a2pRequests.size)
+        val editedTollFree = tollFree.copy(businessName = "Acme Two")
+        vm.updateTollFreeDraft(tollFree)
+        vm.requestConfirmation(NumberConfirmation.TollFree)
+        vm.confirm()
+        vm.updateTollFreeDraft(editedTollFree)
+        advanceUntilIdle()
+        assertEquals(editedTollFree, vm.now.tollFreeDraft)
+
+        // A failed filing keeps its form, so it can be corrected and sent.
+        carrier.a2pResult = ApiResult.Forbidden("no")
+        vm.updateA2PDraft(a2p)
+        vm.requestConfirmation(NumberConfirmation.A2P)
+        vm.confirm()
+        advanceUntilIdle()
+        assertEquals(a2p, vm.now.a2pDraft)
     }
 
     @Test

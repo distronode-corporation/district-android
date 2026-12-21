@@ -358,6 +358,23 @@ class NumberProvisioningViewModelTest {
         advanceUntilIdle()
         assertEquals(1, carrier.tollFreeRequests.size)
 
+        // An edit made while a filing runs is not the form that was filed, so it is kept.
+        val edited = a2p.copy(businessName = "Acme Two")
+        vm.updateA2PDraft(a2p)
+        vm.requestConfirmation(NumberConfirmation.A2P)
+        vm.confirm()
+        vm.updateA2PDraft(edited)
+        advanceUntilIdle()
+        assertEquals(edited, vm.now.a2pDraft)
+        assertEquals(2, carrier.a2pRequests.size)
+        val editedTollFree = tollFree.copy(businessName = "Acme Two")
+        vm.updateTollFreeDraft(tollFree)
+        vm.requestConfirmation(NumberConfirmation.TollFree)
+        vm.confirm()
+        vm.updateTollFreeDraft(editedTollFree)
+        advanceUntilIdle()
+        assertEquals(editedTollFree, vm.now.tollFreeDraft)
+
         // A failed filing keeps its form, so it can be corrected and sent.
         carrier.a2pResult = ApiResult.Forbidden("no")
         vm.updateA2PDraft(a2p)

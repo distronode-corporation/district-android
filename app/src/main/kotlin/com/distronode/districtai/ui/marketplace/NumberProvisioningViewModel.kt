@@ -254,7 +254,8 @@ class NumberProvisioningViewModel(
         write(NumberWriteFamily.CARRIER, NumberWriteRepeat.ONCE) {
             when (val result = repository.submitA2P(workspaceId, draft.request)) {
                 is ApiResult.Success -> {
-                    _state.update { it.copy(a2pDraft = A2PDraft()) }
+                    // Only the form that was filed: an edit made while it ran is kept.
+                    _state.update { if (it.a2pDraft == draft) it.copy(a2pDraft = A2PDraft()) else it }
                     ApiResult.Success(
                         NumberWriteState.Done(UiText.Resource(R.string.numbers_a2p_submitted, result.value.status))
                     )
@@ -271,7 +272,9 @@ class NumberProvisioningViewModel(
         write(NumberWriteFamily.CARRIER, NumberWriteRepeat.ONCE) {
             when (val result = repository.submitTollFree(workspaceId, draft.request)) {
                 is ApiResult.Success -> {
-                    _state.update { it.copy(tollFreeDraft = TollFreeDraft()) }
+                    _state.update {
+                        if (it.tollFreeDraft == draft) it.copy(tollFreeDraft = TollFreeDraft()) else it
+                    }
                     ApiResult.Success(
                         NumberWriteState.Done(UiText.Resource(R.string.numbers_tfv_submitted, result.value.status))
                     )

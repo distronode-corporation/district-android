@@ -63,6 +63,9 @@ class DeskTicketViewModel(
 
     private val replyKey = DeskRetryKey<String>()
 
+    /** How many status echoes were adopted: a read that began before one is older than it. */
+    private var statusEchoes = 0
+
     init {
         load()
     }
@@ -133,12 +136,25 @@ class DeskTicketViewModel(
      *
      * ⛔ A FAILED READ LEAVES THE THREAD THAT IS ON SCREEN. A failure in its place would read as if
      * the reply had failed, and it would be typed again under a new key.
+     *
+     * ⛔ A STATUS CHANGED DURING THE READ IS KEPT. The read may be from before it, and only its
+     * messages are news then.
      */
     private suspend fun rereadAfterReply(notified: Boolean?) {
-        val read = repository.ticket(workspaceId, ticketId)
+        val echoesBefore = statusEchoes
+        val read = (repository.ticket(workspaceId, ticketId) as? ApiResult.Success)?.value
         updateContent { latest ->
+            val shown = latest.ticket
             latest.copy(
-                ticket = (read as? ApiResult.Success)?.value ?: latest.ticket,
+                ticket = when {
+                    read == null -> shown
+                    statusEchoes == echoesBefore -> read
+                    else -> read.copy(
+                        status = shown.status,
+                        updatedAt = shown.updatedAt,
+                        resolvedAt = shown.resolvedAt,
+                    )
+                },
                 sending = false,
                 lastNotified = notified,
             )
@@ -159,12 +175,15 @@ class DeskTicketViewModel(
         _state.value = current.copy(statusChanging = true, statusFailure = null)
         viewModelScope.launch {
             when (val result = repository.setStatus(workspaceId, ticketId, status)) {
-                is ApiResult.Success -> updateContent { latest ->
-                    latest.copy(
-                        // ⛔ The echo, never `status`. See the ⛔ on this class.
-                        ticket = latest.ticket.adopting(result.value),
-                        statusChanging = false,
-                    )
+                is ApiResult.Success -> {
+                    statusEchoes++
+                    updateContent { latest ->
+                        latest.copy(
+                            // ⛔ The echo, never `status`. See the ⛔ on this class.
+                            ticket = latest.ticket.adopting(result.value),
+                            statusChanging = false,
+                        )
+                    }
                 }
                 is ApiResult.Failure -> updateContent {
                     it.copy(statusChanging = false, statusFailure = result.toFailureText())

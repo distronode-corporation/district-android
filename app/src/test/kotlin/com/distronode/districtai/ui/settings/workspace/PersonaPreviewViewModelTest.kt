@@ -19,6 +19,7 @@ import com.distronode.districtai.core.network.PersonaApi
 import com.distronode.districtai.ui.rooms.FakeCallEngine
 import com.distronode.districtai.ui.rooms.FakeCallEngineFactory
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -522,6 +523,34 @@ class PersonaPreviewViewModelTest {
         assertEquals(listOf("disconnect", "connect:wss://media:jwt", "disconnect"), engine.calls)
         assertEquals(1, engine.releases)
         assertEquals(PersonaPreviewPhase.Ended(PersonaPreviewEnding.Stopped), vm.state.value.phase)
+    }
+
+    @Test
+    fun `a disconnect that throws still waits for the join before the engine is freed`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val engine = FakeCallEngine()
+        val throwing = CallEngineFactory {
+            object : CallEngine by engine {
+                override suspend fun connect(url: String, token: String, e2eeKeyBase64: String?) {
+                    withContext(NonCancellable) { gate.await() }
+                    engine.connect(url, token, e2eeKeyBase64)
+                }
+
+                override suspend fun disconnect(): Unit = throw CancellationException("the room is gone")
+            }
+        }
+        val vm = viewModel(api(), throwing)
+        advanceUntilIdle()
+        vm.audition()
+        runCurrent()
+
+        vm.stop()
+        runCurrent()
+        assertEquals("not freed under a join still in flight", 0, engine.releases)
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(1, engine.releases)
     }
 
     // ── One session after another ────────────────────────────────────────────

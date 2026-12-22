@@ -175,6 +175,49 @@ class DeskTicketViewModelTest {
     }
 
     @Test
+    fun `a status changed while the thread is read again is kept, with the messages that were read`() = runTest {
+        // ⛔ THE READ MAY BE FROM BEFORE THE STATUS CHANGE. Shown as it came, it would undo on screen
+        // what the operator just did.
+        val api = api().apply {
+            replyResult = ApiResult.Success(DeskReplyResponse(success = true, deduplicated = true))
+            statusResult = ApiResult.Success(
+                DeskTicketStatusResponse(
+                    success = true,
+                    ticket = DeskTicketSummary(
+                        id = "tkt_1",
+                        status = "resolved",
+                        resolvedAt = "2026-09-03T09:00:00.000Z",
+                    ),
+                ),
+            )
+        }
+        var held: CompletableDeferred<Unit>? = null
+        val slowRead = object : DeskApi by api {
+            override suspend fun deskTicket(workspaceId: String, ticketId: String) =
+                api.deskTicket(workspaceId, ticketId).also { held?.await() }
+        }
+        val model = DeskTicketViewModel(DeskRepository(slowRead), "ws-1", "tkt_1", WorkspaceRole.CLIENT)
+        advanceUntilIdle()
+        val posted = DeskMessage(id = "m2", authorType = "team", body = "Done.")
+        api.ticketResult = ApiResult.Success(
+            DeskTicketResponse(success = true, ticket = detail.copy(messages = detail.messages + posted)),
+        )
+        val gate = CompletableDeferred<Unit>().also { held = it }
+
+        reply(model, "Done.")
+        model.setStatus(DeskTicketStatus.RESOLVED)
+        advanceUntilIdle()
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        val state = model.state.value as DeskTicketUiState.Content
+        assertEquals(DeskTicketStatus.RESOLVED, state.ticket.knownStatus)
+        assertEquals("2026-09-03T09:00:00.000Z", state.ticket.resolvedAt)
+        assertEquals(listOf("m1", "m2"), state.messages.map { it.id })
+        assertFalse(state.sending)
+    }
+
+    @Test
     fun `a replayed reply whose thread cannot be read again keeps the thread on screen`() = runTest {
         // ⛔ THE REPLY IS POSTED WHATEVER THE NEXT READ SAYS. A failure screen would read as if it was
         // not, and it would be typed again under a new key.

@@ -368,8 +368,9 @@ private class PersonaPreviewSession(engineFactory: CallEngineFactory, private va
         scope.launch {
             try {
                 engine.disconnect()
-                work?.join()
             } finally {
+                // ⛔ ALSO WHEN THE DISCONNECT THREW: the join it was meant to end may still be running.
+                work?.join()
                 engine.release()
                 scope.cancel()
             }

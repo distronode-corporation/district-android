@@ -160,6 +160,7 @@ internal val API_ERROR_SENTENCES: Map<String, Int> = mapOf(
     "no_sending_number" to R.string.api_error_no_sending_number,
     "sending_domain_missing" to R.string.api_error_sending_domain_missing,
     "sending_domain_provider_changed" to R.string.api_error_sending_domain_provider_changed,
+    "sending_domain_is_hosted_mail" to R.string.api_error_sending_domain_is_hosted_mail,
     "whatsapp_unsupported" to R.string.api_error_whatsapp_unsupported,
     "whatsapp_window_closed" to R.string.api_error_whatsapp_window_closed,
     "whatsapp_template_invalid" to R.string.api_error_whatsapp_template_invalid,

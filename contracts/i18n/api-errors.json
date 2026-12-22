@@ -634,6 +634,10 @@
       "en": "This sending domain was set up with a different email provider. Remove it and connect it again to get the new DNS records.",
       "fr": "Ce domaine d'envoi a été configuré avec un autre fournisseur de courriel. Retirez-le, puis connectez-le de nouveau pour obtenir les nouvelles entrées DNS."
     },
+    "sending_domain_is_hosted_mail": {
+      "en": "This domain is set up for District hosted mail, so it cannot also be connected as a custom sending domain.",
+      "fr": "Ce domaine est configuré pour le courriel hébergé de District. Il ne peut donc pas aussi être connecté comme domaine d'envoi personnalisé."
+    },
     "whatsapp_unsupported": {
       "en": "WhatsApp is not available on this workspace's messaging account.",
       "fr": "WhatsApp n'est pas offert sur le compte de messagerie de cet espace de travail."

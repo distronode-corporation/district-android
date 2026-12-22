@@ -70,8 +70,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 - Contracts: the app's copies of the server's contracts are current. The error catalog has the
   server's new and reworded codes in English and French (the contact email codes, the two bridge
   refusals, `registration_on_own_account`, `tfv_filed_by_distronode`,
-  `member_phone_business_number` and `assurance_config_stale`), and the persona options and
-  Voice Studio fixtures are updated.
+  `member_phone_business_number`, `assurance_config_stale` and `sending_domain_is_hosted_mail`),
+  and the persona options and Voice Studio fixtures are updated.
 - French: the strings changed since the 3.3.1 sign-off and the 30 remaining draft strings are
   reviewed, and `i18n/fr-CA/signoff.json` signs them off for this release.
 

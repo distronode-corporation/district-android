@@ -15,6 +15,7 @@ import com.distronode.districtai.core.model.E2eeInfo
 import com.distronode.districtai.core.model.PersonaPreviewForm
 import com.distronode.districtai.core.model.PersonaPreviewTokenResponse
 import com.distronode.districtai.core.network.ApiResult
+import com.distronode.districtai.core.network.PersonaApi
 import com.distronode.districtai.ui.rooms.FakeCallEngine
 import com.distronode.districtai.ui.rooms.FakeCallEngineFactory
 import java.io.IOException
@@ -23,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -33,7 +35,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import com.distronode.districtai.core.network.testing.FakePersonaApi
 import org.junit.Rule
@@ -60,16 +61,12 @@ class PersonaPreviewViewModelTest {
     @get:Rule
     val mainDispatcher = MainDispatcherRule(dispatcher)
 
-    private lateinit var engineScope: CoroutineScope
-
-    @Before
-    fun setUp() {
-        engineScope = CoroutineScope(dispatcher)
-    }
+    /** Every session's engine scope, in order. */
+    private val engineScopes = mutableListOf<CoroutineScope>()
 
     @After
     fun tearDown() {
-        engineScope.cancel()
+        engineScopes.forEach { it.cancel() }
     }
 
     private val credential = PersonaPreviewTokenResponse(
@@ -83,13 +80,13 @@ class PersonaPreviewViewModelTest {
     private fun api() = FakePersonaApi().apply { previewResult = ApiResult.Success(credential) }
 
     private fun viewModel(
-        api: FakePersonaApi,
+        api: PersonaApi,
         factory: CallEngineFactory = FakeCallEngineFactory(),
     ) = PersonaPreviewViewModel(
         repository = PersonaOptionsRepository(api),
         workspaceId = "ws-1",
         engineFactory = factory,
-        engineScope = engineScope,
+        engineScopeFactory = { CoroutineScope(dispatcher).also { engineScopes += it } },
         cooldownMillis = COOLDOWN,
     )
 
@@ -291,8 +288,7 @@ class PersonaPreviewViewModelTest {
 
     @Test
     fun `a repeated permission answer during the cooldown mints nothing`() = runTest {
-        // ⚠️ THE FORM IS STILL PENDING AFTER A REFUSAL, so a second answer from the OS prompt would
-        // reach the mint if the cooldown did not also gate this entry point.
+        // ⚠️ A second answer from the OS prompt finds the form already spent.
         val api = FakePersonaApi().apply {
             previewResult = ApiResult.NetworkFailure(IOException("down"))
         }
@@ -328,10 +324,10 @@ class PersonaPreviewViewModelTest {
     }
 
     @Test
-    fun `stopping a sheet that never started still tears down, and does not cool down`() =
+    fun `stopping a sheet that never started has nothing to tear down, and does not cool down`() =
         runTest {
-            // ⛔ THE TEARDOWN RUNS FROM EVERY STATE. Only the phase and the cooldown depend on
-            // whether anything was running, and nothing was.
+            // ⚠️ An engine exists only while a session does, so opening and closing the sheet builds
+            // none.
             val factory = FakeCallEngineFactory()
             val vm = viewModel(api(), factory)
             advanceUntilIdle()
@@ -341,7 +337,8 @@ class PersonaPreviewViewModelTest {
 
             assertEquals(PersonaPreviewPhase.Idle, vm.state.value.phase)
             assertFalse(vm.state.value.cooling)
-            assertEquals(listOf("disconnect"), factory.engine.calls)
+            assertTrue(factory.scopes.isEmpty())
+            assertTrue(factory.engine.calls.isEmpty())
         }
 
     @Test
@@ -489,7 +486,7 @@ class PersonaPreviewViewModelTest {
     @Test
     fun `stopping while the join is in flight leaves the room and publishes nothing`() = runTest {
         // ⛔ THE JOIN IS CANCELLED WITH THE MINT, AND A DISCONNECT FOLLOWS IT ANYWAY: nothing orders
-        // `release`'s disconnect against a half-finished join inside the SDK.
+        // the release's disconnect against a half-finished join inside the SDK.
         val gate = CompletableDeferred<Unit>()
         val engine = FakeCallEngine()
         val vm = viewModel(api(), gatedFactory(gate, engine, ignoresCancellation = false))
@@ -523,6 +520,232 @@ class PersonaPreviewViewModelTest {
 
         assertEquals(listOf("disconnect", "connect:wss://media:jwt", "disconnect"), engine.calls)
         assertEquals(PersonaPreviewPhase.Ended(PersonaPreviewEnding.Stopped), vm.state.value.phase)
+    }
+
+    // ── One session after another ────────────────────────────────────────────
+
+    /**
+     * A new engine for every session, as the production factory hands out: a `Room` that was left
+     * is not joined again.
+     *
+     * @param firstJoin holds the FIRST session's join until it completes, whatever happens to the
+     *   coroutine that asked for it, as an SDK that does not stop for a cancellation would.
+     */
+    private class EnginePerSession(private val firstJoin: CompletableDeferred<Unit>? = null) : CallEngineFactory {
+        val engines = mutableListOf<FakeCallEngine>()
+
+        override fun create(scope: CoroutineScope): CallEngine {
+            val engine = FakeCallEngine()
+            engines += engine
+            if (firstJoin == null || engines.size > 1) return engine
+            return object : CallEngine by engine {
+                override suspend fun connect(url: String, token: String, e2eeKeyBase64: String?) {
+                    withContext(NonCancellable) { firstJoin.await() }
+                    engine.connect(url, token, e2eeKeyBase64)
+                }
+            }
+        }
+    }
+
+    private val joined = listOf("connect:wss://media:jwt", "speaker:true", "mic:true")
+
+    @Test
+    fun `an audition can be started again after a stop`() = runTest {
+        // ⛔ THE BUG THIS PINS (#231): the first stop released the ViewModel for good, so every later
+        // audition minted a billed token, joined, was torn down at once and sat on Connecting.
+        val api = api()
+        val factory = EnginePerSession()
+        val vm = viewModel(api, factory)
+        advanceUntilIdle()
+
+        vm.audition()
+        advanceUntilIdle()
+        vm.stop()
+        advanceUntilIdle()
+        vm.audition()
+        advanceUntilIdle()
+
+        assertEquals(PersonaPreviewPhase.Waiting, vm.state.value.phase)
+        assertTrue(vm.state.value.micEnabled)
+        assertEquals("one token per audition", 2, api.previewCalls.size)
+        assertEquals(listOf(joined + "disconnect", joined), factory.engines.map { it.calls })
+        // ⚠️ The ended session's scope went with its disconnect; the running one's is its own.
+        assertEquals(listOf(false, true), engineScopes.map { it.isActive })
+
+        factory.engines.last().emitParticipants(listOf(agent))
+        advanceUntilIdle()
+        assertEquals(PersonaPreviewPhase.Live, vm.state.value.phase)
+    }
+
+    @Test
+    fun `an audition can be started after the sheet was dismissed without one`() = runTest {
+        // ⚠️ Dismissing the dialog stops the ViewModel, whether or not anything ran.
+        val factory = EnginePerSession()
+        val vm = viewModel(api(), factory)
+        advanceUntilIdle()
+
+        vm.stop()
+        vm.audition()
+        advanceUntilIdle()
+
+        assertEquals(PersonaPreviewPhase.Waiting, vm.state.value.phase)
+        assertEquals(joined, factory.engines.last().calls)
+    }
+
+    @Test
+    fun `a stop while connecting does not follow the operator into the next audition`() = runTest {
+        // ⛔ THE FIRST JOIN FINISHES WHILE THE SECOND SESSION IS LIVE. It must leave its own room, open
+        // no microphone there, and leave the second session as it is.
+        val firstJoin = CompletableDeferred<Unit>()
+        val factory = EnginePerSession(firstJoin)
+        val vm = viewModel(api(), factory)
+        advanceUntilIdle()
+
+        vm.audition()
+        advanceUntilIdle()
+        assertEquals(PersonaPreviewPhase.Connecting, vm.state.value.phase)
+        vm.stop()
+        advanceUntilIdle()
+        vm.audition()
+        advanceUntilIdle()
+        assertEquals(PersonaPreviewPhase.Waiting, vm.state.value.phase)
+
+        firstJoin.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(PersonaPreviewPhase.Waiting, vm.state.value.phase)
+        assertTrue(vm.state.value.micEnabled)
+        assertEquals(
+            listOf(listOf("disconnect", "connect:wss://media:jwt", "disconnect"), joined),
+            factory.engines.map { it.calls },
+        )
+    }
+
+    @Test
+    fun `a late event of an ended session does not touch the next one`() = runTest {
+        val factory = EnginePerSession()
+        val vm = viewModel(api(), factory)
+        advanceUntilIdle()
+        vm.audition()
+        advanceUntilIdle()
+        vm.stop()
+        advanceUntilIdle()
+        vm.audition()
+        advanceUntilIdle()
+        val live = vm.state.value
+        assertEquals(PersonaPreviewPhase.Waiting, live.phase)
+
+        val ended = factory.engines.first()
+        ended.emitParticipants(listOf(agent))
+        ended.setMicrophoneEnabled(false)
+        ended.emitConnection(CallConnectionState.Failed("gone"))
+        runCurrent()
+
+        assertEquals(live, vm.state.value)
+    }
+
+    @Test
+    fun `a token that lands after its audition was stopped joins nothing and says nothing`() = runTest {
+        // ⛔ BOTH ANSWERS: a late credential must not join, and a late refusal must not put `Failed`
+        // over the audition that replaced it.
+        for (late in listOf(ApiResult.Success(credential), ApiResult.NetworkFailure(IOException("down")))) {
+            val api = api()
+            val firstMint = CompletableDeferred<Unit>()
+            var mints = 0
+            val slow = object : PersonaApi by api {
+                override suspend fun personaPreviewToken(
+                    workspaceId: String,
+                    form: PersonaPreviewForm,
+                ): ApiResult<PersonaPreviewTokenResponse> {
+                    if (++mints > 1) return api.personaPreviewToken(workspaceId, form)
+                    withContext(NonCancellable) { firstMint.await() }
+                    return late
+                }
+            }
+            val factory = EnginePerSession()
+            val vm = viewModel(slow, factory)
+            advanceUntilIdle()
+            vm.audition()
+            advanceUntilIdle()
+            vm.stop()
+            advanceUntilIdle()
+            vm.audition()
+            advanceUntilIdle()
+            val live = vm.state.value
+            assertEquals(PersonaPreviewPhase.Waiting, live.phase)
+
+            firstMint.complete(Unit)
+            runCurrent()
+
+            assertEquals(live, vm.state.value)
+            assertEquals(listOf(listOf("disconnect"), joined), factory.engines.map { it.calls })
+        }
+    }
+
+    @Test
+    fun `an audition the server dropped is let go when the next one starts`() = runTest {
+        // ⚠️ A dropped session still holds its engine: nobody pressed Stop.
+        val factory = EnginePerSession()
+        val vm = viewModel(api(), factory)
+        advanceUntilIdle()
+        vm.audition()
+        advanceUntilIdle()
+        factory.engines.first().emitParticipants(listOf(agent))
+        factory.engines.first().emitConnection(CallConnectionState.Failed("gone"))
+        advanceUntilIdle()
+        assertEquals(PersonaPreviewPhase.Failed, vm.state.value.phase)
+
+        vm.audition()
+        advanceUntilIdle()
+
+        // ⛔ Waiting, not Live: the agent of the last room is not in this one.
+        assertEquals(PersonaPreviewPhase.Waiting, vm.state.value.phase)
+        assertEquals(listOf(joined + "disconnect", joined), factory.engines.map { it.calls })
+    }
+
+    @Test
+    fun `a permission answer is spent by the audition it starts`() = runTest {
+        // ⛔ THE SCREEN ASKS AGAIN WHENEVER IT IS REBUILT (a rotation), and a permission already held is
+        // answered at once. After a drop that answer would mint a session nobody asked for.
+        val api = api()
+        val factory = EnginePerSession()
+        val vm = viewModel(api, factory)
+        advanceUntilIdle()
+        vm.audition()
+        advanceUntilIdle()
+        factory.engines.first().emitConnection(CallConnectionState.Disconnected("room_deleted"))
+        advanceUntilIdle()
+        assertTrue(vm.state.value.canStart)
+
+        vm.onMicrophonePermissionResult(true)
+        advanceUntilIdle()
+
+        assertEquals("exactly one billed session", 1, api.previewCalls.size)
+    }
+
+    @Test
+    fun `a cleared ViewModel starts nothing`() = runTest {
+        // ⛔ `onCleared` IS THE PERMANENT RELEASE, the one a stop no longer is.
+        val api = api()
+        val factory = EnginePerSession()
+        val store = ViewModelStore()
+        val vm = ViewModelProvider(
+            store,
+            PersonaPreviewViewModel.factory(PersonaOptionsRepository(api), "ws-1", factory),
+        )[PersonaPreviewViewModel::class.java]
+        advanceUntilIdle()
+        vm.start(PersonaPreviewForm(name = "Ada"))
+        val cleared = vm.state.value
+        val engines = factory.engines.size
+
+        store.clear()
+        vm.onMicrophonePermissionResult(true)
+        vm.audition()
+        advanceUntilIdle()
+
+        assertEquals(cleared, vm.state.value)
+        assertTrue(api.previewCalls.isEmpty())
+        assertEquals("no engine is built", engines, factory.engines.size)
     }
 
     private companion object {

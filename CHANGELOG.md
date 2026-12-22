@@ -77,6 +77,9 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 
 ### Fixed
 
+- Studio, Persona: the preview can be run again after it is stopped or its dialog is closed.
+  Until now every later preview joined, was ended at once and stayed on "Connecting", and each
+  try used a preview session (#231).
 - After an A2P 10DLC or toll-free verification filing goes through, its form clears, as the
   SIP trunk and registration forms already do, so the same once-only filing cannot be sent
   again from the screen (#232).

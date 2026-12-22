@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.distronode.districtai.call.newCallScope
 import com.distronode.districtai.core.data.PersonaOptionsRepository
 import com.distronode.districtai.core.media.CallConnectionState
 import com.distronode.districtai.core.media.CallEngine
@@ -20,12 +21,12 @@ import com.distronode.districtai.core.network.ApiResult
 import com.distronode.districtai.ui.toFailureText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -63,17 +64,22 @@ import kotlinx.coroutines.withContext
  * the rooms screen and this one each build their own engine — so the refusal is bounded to this
  * screen's own [PersonaPreviewUiState.canStart]. Adding a process-wide holder is a separate change
  * and is not faked here.
+ *
+ * ⛔ EACH AUDITION IS ITS OWN [PersonaPreviewSession], AND A STOP ENDS THAT ONE ONLY. This object
+ * outlives the dialog (it is keyed on the workspace), so a teardown that belonged to it made every
+ * audition after the first stop a billed session abandoned as it joined. Only [onCleared] is final.
  */
 class PersonaPreviewViewModel(
     private val repository: PersonaOptionsRepository,
     private val workspaceId: String,
-    engineFactory: CallEngineFactory,
-    private val engineScope: CoroutineScope =
-        CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    private val engineFactory: CallEngineFactory,
+    /**
+     * ⛔ NOT `viewModelScope`, which is already cancelled when [onCleared] runs: each session gets a
+     * scope that outlives it by exactly the length of its own disconnect.
+     */
+    private val engineScopeFactory: () -> CoroutineScope = ::newCallScope,
     private val cooldownMillis: Long = COOLDOWN_MILLIS,
 ) : ViewModel() {
-
-    private val engine: CallEngine = engineFactory.create(engineScope)
 
     private val _state = MutableStateFlow(PersonaPreviewUiState())
     val state: StateFlow<PersonaPreviewUiState> = _state.asStateFlow()
@@ -81,38 +87,22 @@ class PersonaPreviewViewModel(
     /** ⚠️ Held rather than detached so the cooldown cannot outlive the object, and a test can await it. */
     private var cooldownJob: Job? = null
 
-    private var released = false
+    /** ⚠️ Kept after a failure or a drop, which still hold an engine, until a stop or the next start. */
+    private var session: PersonaPreviewSession? = null
 
-    /**
-     * The mint and the join that follows it.
-     *
-     * ⛔ HELD SO [release] CAN CANCEL IT. Left running, a sheet stopped or dismissed during the mint
-     * round trip joined a billed agent session afterwards, speaker on and microphone published,
-     * with no UI left to stop it and `onCleared` a no-op on an already-released object.
-     */
-    private var mintJob: Job? = null
+    /** ⛔ ONE-WAY. A session started now would have nothing left to end it. */
+    private var cleared = false
 
     /**
      * ⛔ CAPTURED WHEN THE BUTTON IS PRESSED, NOT WHEN THE SCREEN IS BUILT, and the difference is
      * the whole promise of the feature. The form is edited continuously; an audition is of what was
      * on screen at the tap, and a form supplied at construction would go stale the moment the next
      * character was typed.
+     *
+     * ⛔ SPENT BY THE AUDITION IT STARTS. The screen asks for the microphone again whenever it is
+     * rebuilt, and an answer that still found a form here would mint a session nobody asked for.
      */
     private var pendingForm: PersonaPreviewForm? = null
-
-    init {
-        viewModelScope.launch {
-            engine.connectionState.collect(::applyConnection)
-        }
-        viewModelScope.launch {
-            engine.participants.collect(::applyRoster)
-        }
-        viewModelScope.launch {
-            engine.isMicrophoneEnabled.collect { on ->
-                _state.value = _state.value.copy(micEnabled = on)
-            }
-        }
-    }
 
     /**
      * Ask for the microphone, then start.
@@ -121,7 +111,9 @@ class PersonaPreviewViewModel(
      * screen somebody opened to read.
      */
     fun start(form: PersonaPreviewForm) {
-        if (!_state.value.canStart) return
+        if (cleared || !_state.value.canStart) return
+        // ⚠️ A session that failed or was dropped is still held, and can still report.
+        endSession()
         pendingForm = form
         _state.value = _state.value.copy(
             failure = null,
@@ -140,20 +132,42 @@ class PersonaPreviewViewModel(
         // looking at.
         val form = pendingForm ?: return
         if (!_state.value.canStart) return
+        pendingForm = null
         _state.value = _state.value.copy(
             microphoneDenied = !granted,
             phase = PersonaPreviewPhase.Minting,
+            agentPresent = false,
+            agentSpeaking = false,
         )
-        mintJob = viewModelScope.launch { mintAndConnect(form) }
+        // ⛔ THE ENGINE BEFORE THE TOKEN: a token is spent only on a session that has something to
+        // join with.
+        val started = PersonaPreviewSession(engineFactory, engineScopeFactory())
+        session = started
+        started.own(
+            viewModelScope.launch {
+                launch { started.engine.connectionState.collect(::applyConnection) }
+                launch { started.engine.participants.collect(::applyRoster) }
+                launch {
+                    started.engine.isMicrophoneEnabled.collect { on ->
+                        _state.value = _state.value.copy(micEnabled = on)
+                    }
+                }
+                launch { mintAndConnect(started, form) }
+            },
+        )
     }
 
     /**
      * ⛔ A FAILED MINT IS FINAL. The route is not idempotent and each token starts a billed session,
      * so nothing here retries; the operator is left on a button.
      */
-    private suspend fun mintAndConnect(form: PersonaPreviewForm) {
-        when (val result = repository.previewToken(workspaceId, form)) {
-            is ApiResult.Success -> connect(result.value)
+    private suspend fun mintAndConnect(session: PersonaPreviewSession, form: PersonaPreviewForm) {
+        val result = repository.previewToken(workspaceId, form)
+        // ⛔ STOPPED DURING THE ROUND TRIP: a late token joins nothing, and a late refusal is not
+        // shown over whatever came after it.
+        currentCoroutineContext().ensureActive()
+        when (result) {
+            is ApiResult.Success -> connect(session, result.value)
             is ApiResult.Failure -> {
                 _state.value = _state.value.copy(
                     phase = PersonaPreviewPhase.Failed,
@@ -164,7 +178,8 @@ class PersonaPreviewViewModel(
         }
     }
 
-    private suspend fun connect(credential: PersonaPreviewTokenResponse) {
+    private suspend fun connect(session: PersonaPreviewSession, credential: PersonaPreviewTokenResponse) {
+        val engine = session.engine
         _state.value = _state.value.copy(phase = PersonaPreviewPhase.Connecting)
         val failure = runCatching {
             // ⛔ THE KEY IS PASSED VERBATIM AND IS NEVER BASE64-DECODED. Every LiveKit SDK
@@ -173,17 +188,18 @@ class PersonaPreviewViewModel(
             // sides join and every track is undecryptable noise.
             engine.connect(credential.url, credential.token, credential.e2ee?.key)
         }.exceptionOrNull()
-        // ⛔ STOPPED WHILE THE JOIN WAS IN FLIGHT: [release] already launched its disconnect, and
+        // ⛔ STOPPED WHILE THE JOIN WAS IN FLIGHT: the release already launched its disconnect, and
         // nothing orders it against a join the SDK finishes afterwards, so the room is left again
         // now that the join has resolved, whatever it resolved to. ⚠️ `NonCancellable` and in this
-        // coroutine, because [release] cancelled both it and the engine scope.
-        if (released) withContext(NonCancellable) { engine.disconnect() }
+        // coroutine, because the release cancelled both it and the engine scope. ⛔ THE SESSION'S OWN
+        // FLAG: by now this object may be running the next one.
+        if (session.released) withContext(NonCancellable) { engine.disconnect() }
         // ⛔ CANCELLATION IS NOT A FAILED JOIN, AND IT IS RETHROWN rather than swallowed with it.
         if (failure is CancellationException) throw failure
         // ⚠️ On a failure the engine has already published a Failed connection state; returning
         // records that the throw was seen rather than letting it escape a coroutine with no catch
         // above it.
-        if (released || failure != null) return
+        if (session.released || failure != null) return
         // ⛔ SPEAKER ON AND THE MICROPHONE PUBLISHED, WHICH IS THE OPPOSITE OF A MEETING AND RIGHT
         // HERE. An audition is held at arm's length while somebody watches the form, and one joined
         // muted is an audition of nothing.
@@ -198,11 +214,14 @@ class PersonaPreviewViewModel(
      * mid-call, or was dropped by the server, still holds an engine and a socket, so guarding the
      * whole method on `isRunning` would leave a dismissed sheet with a live room publishing a
      * microphone and nothing able to reach it.
+     *
+     * ⛔ IT ENDS THE SESSION, NOT THIS OBJECT: dismissing the dialog comes through here too, and the
+     * next audition is started on the same ViewModel.
      */
     fun stop() {
         val wasRunning = _state.value.phase.isRunning
         pendingForm = null
-        release()
+        endSession()
         if (!wasRunning) return
         _state.value = _state.value.copy(
             phase = PersonaPreviewPhase.Ended(PersonaPreviewEnding.Stopped),
@@ -213,17 +232,21 @@ class PersonaPreviewViewModel(
     }
 
     override fun onCleared() {
-        release()
+        cleared = true
+        pendingForm = null
+        endSession()
     }
 
     /**
-     * ⛔ NEVER REPORTS `Stopped`. [stop] sets its own phase and marks the object released before the
+     * ⛔ NEVER REPORTS `Stopped`. [stop] sets its own phase and stops watching the engine before the
      * disconnect lands, so this branch is reachable only for a disconnect the operator did not
      * cause — a token expiring, the agent's room being torn down, a duplicate identity evicting
      * this session.
+     *
+     * ⚠️ No "is this still the current session" check: [PersonaPreviewSession.release] cancels the
+     * watch before it lets the engine go, so an ended session's late event never arrives here.
      */
     private fun applyConnection(connection: CallConnectionState) {
-        if (released) return
         _state.value = when (connection) {
             // ⚠️ The engine's resting state before a join and after a teardown: nothing to show.
             CallConnectionState.Idle -> return
@@ -259,7 +282,6 @@ class PersonaPreviewViewModel(
      * the same test `ActiveRoomViewModel` applies.
      */
     private fun applyRoster(people: List<MediaParticipant>) {
-        if (released) return
         val agents = people.filter(MediaParticipant::isAgent)
         val present = agents.isNotEmpty()
         _state.value = _state.value.copy(
@@ -273,17 +295,9 @@ class PersonaPreviewViewModel(
         )
     }
 
-    private fun release() {
-        if (released) return
-        released = true
-        mintJob?.cancel()
-        engineScope.launch {
-            try {
-                engine.disconnect()
-            } finally {
-                engineScope.cancel()
-            }
-        }
+    private fun endSession() {
+        session?.release()
+        session = null
         _state.value = _state.value.copy(micEnabled = false)
     }
 
@@ -311,6 +325,47 @@ class PersonaPreviewViewModel(
                     workspaceId = workspaceId,
                     engineFactory = engineFactory,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * ONE audition: its engine, the scope that engine lives in, and the work done for it.
+ *
+ * ⛔ ONE ENGINE PER SESSION, NEVER A REUSED ONE, as `SoftphoneSession` has one per call: the engine
+ * wraps a single `Room`, and joining again on one that was left is not a supported operation.
+ */
+private class PersonaPreviewSession(engineFactory: CallEngineFactory, private val scope: CoroutineScope) {
+
+    val engine: CallEngine = engineFactory.create(scope)
+
+    /** ⛔ ONE-WAY, AND THIS SESSION'S ALONE. A join still in flight reads it when it resolves. */
+    var released = false
+        private set
+
+    private var work: Job? = null
+
+    /**
+     * The mint, the join and the watch on the engine.
+     *
+     * ⛔ HELD SO [release] CAN CANCEL IT. Left running, a sheet stopped or dismissed during the mint
+     * round trip joined a billed agent session afterwards, speaker on and microphone published,
+     * with no UI left to stop it.
+     */
+    fun own(job: Job) {
+        work = job
+    }
+
+    /** ⚠️ Called once: the ViewModel lets go of the session as it releases it. */
+    fun release() {
+        released = true
+        work?.cancel()
+        scope.launch {
+            try {
+                engine.disconnect()
+            } finally {
+                scope.cancel()
             }
         }
     }

@@ -287,6 +287,8 @@
     <string name="desk_notified">Your customer was emailed.</string>
     <string name="desk_open">Open the Desk</string>
     <string name="desk_reply_label">Reply to your customer</string>
+    <string name="desk_reply_not_shown">Your reply was sent. The conversation could not be refreshed, so your reply is not shown yet.</string>
+    <string name="desk_reply_reload">Reload</string>
     <string name="desk_reply_send">Send</string>
     <string name="desk_reply_sending">Sending…</string>
     <string name="desk_settings_brand_name">Public name</string>

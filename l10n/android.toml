@@ -2569,6 +2569,24 @@ tier = "T3"
 state = "reviewed"
 note = "══ District Desk ══════════════════════════════════════════════════════ ⛔ THE DESK AND SUPPORT ARE TWO DIFFERENT PRODUCTS AND THEIR COPY MUST NEVER BORROW FROM EACH OTHER. The desk is the tenant's OWN customers writing to THEM; Support is the tenant writing to US. A bare \"Tickets\" on either surface collapses the distinction, which is why every string here says whose customers it means."
 
+[desk.reply_not_shown]
+en = "Your reply was sent. The conversation could not be refreshed, so your reply is not shown yet."
+fr = "Votre réponse a été envoyée. La conversation n'a pas pu être actualisée; votre réponse n'y figure donc pas encore."
+ctx = "label"
+screen = "customer desk ticket"
+tier = "T3"
+state = "draft"
+note = "══ District Desk ══════════════════════════════════════════════════════ ⛔ THE DESK AND SUPPORT ARE TWO DIFFERENT PRODUCTS AND THEIR COPY MUST NEVER BORROW FROM EACH OTHER. The desk is the tenant's OWN customers writing to THEM; Support is the tenant writing to US. A bare \"Tickets\" on either surface collapses the distinction, which is why every string here says whose customers it means. Not a send failure: the reply is with the customer, and it must not be typed again."
+
+[desk.reply_reload]
+en = "Reload"
+fr = "Actualiser"
+ctx = "button"
+screen = "customer desk ticket"
+tier = "T3"
+state = "draft"
+note = "══ District Desk ══════════════════════════════════════════════════════ ⛔ THE DESK AND SUPPORT ARE TWO DIFFERENT PRODUCTS AND THEIR COPY MUST NEVER BORROW FROM EACH OTHER. The desk is the tenant's OWN customers writing to THEM; Support is the tenant writing to US. A bare \"Tickets\" on either surface collapses the distinction, which is why every string here says whose customers it means. Reads the conversation again and sends nothing."
+
 [desk.reply_send]
 en = "Send"
 fr = "Envoyer"

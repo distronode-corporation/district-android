@@ -84,6 +84,10 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   words keep the idempotency key of their first try. Changed words, and the next reply or ticket
   after one that went through, still get their own, and so does a ticket written after the
   new-ticket dialog was closed. That dialog now stays open until its ticket is answered.
+- A Desk reply that was sent but cannot be shown, because the conversation could not be read
+  again, now says so, with a Reload that reads the conversation and sends nothing.
+- Stopping a persona preview while it is still joining waits for the media library's own join to
+  end before what it uses is freed.
 - After an A2P 10DLC or toll-free verification filing goes through, its form clears, as the
   SIP trunk and registration forms already do, so the same once-only filing cannot be sent
   again from the screen (#232).

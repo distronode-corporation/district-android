@@ -1670,6 +1670,7 @@ fun DistrictNavHost(
                         onDraftChange = viewModel::editDraft,
                         onSend = viewModel::send,
                         onSetStatus = viewModel::setStatus,
+                        onReload = viewModel::reload,
                         onRetry = viewModel::load,
                         onSignIn = onSignIn,
                         onBack = { navController.popBackStack() },

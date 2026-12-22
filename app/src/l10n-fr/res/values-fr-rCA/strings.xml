@@ -287,6 +287,8 @@
     <string name="desk_notified">Courriel envoyé à votre client.</string>
     <string name="desk_open">Ouvrir le comptoir</string>
     <string name="desk_reply_label">Réponse à votre client</string>
+    <string name="desk_reply_not_shown">Votre réponse a été envoyée. La conversation n\'a pas pu être actualisée; votre réponse n\'y figure donc pas encore.</string>
+    <string name="desk_reply_reload">Actualiser</string>
     <string name="desk_reply_send">Envoyer</string>
     <string name="desk_reply_sending">Envoi en cours…</string>
     <string name="desk_settings_brand_name">Nom public</string>

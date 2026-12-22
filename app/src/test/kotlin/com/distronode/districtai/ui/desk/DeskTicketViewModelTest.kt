@@ -376,6 +376,164 @@ class DeskTicketViewModelTest {
         assertEquals(2, api.replyKeys.distinct().size)
     }
 
+    // ── A reply that was sent and is not shown ───────────────────────────────
+
+    private val posted = DeskMessage(id = "m2", authorType = "team", body = "Done.")
+    private val replayed = ApiResult.Success(DeskReplyResponse(success = true, deduplicated = true))
+    private val withReply = ApiResult.Success(
+        DeskTicketResponse(success = true, ticket = detail.copy(messages = detail.messages + posted)),
+    )
+
+    private fun content(model: DeskTicketViewModel) = model.state.value as DeskTicketUiState.Content
+
+    /** A thread whose last reply was sent and could not be read back. Every later read fails too. */
+    private fun TestScope.notShown(api: FakeDeskApi, over: DeskApi = api): DeskTicketViewModel {
+        val model = DeskTicketViewModel(DeskRepository(over), "ws-1", "tkt_1", WorkspaceRole.CLIENT)
+        advanceUntilIdle()
+        api.replyResult = replayed
+        api.ticketResult = lost
+        reply(model, "Done.")
+        return model
+    }
+
+    @Test
+    fun `a sent reply that cannot be read back is said to be sent and not shown`() = runTest {
+        // ⛔ THE DRAFT IS GONE AND THE THREAD DOES NOT HAVE THE REPLY. With nothing said, it is typed
+        // again under a new key and the customer gets it twice.
+        val state = content(notShown(api()))
+
+        assertTrue(state.replyNotShown)
+        assertNull("the send did not fail", state.sendFailure)
+        assertEquals(listOf("m1"), state.messages.map { it.id })
+    }
+
+    @Test
+    fun `a reload shows the reply and sends nothing`() = runTest {
+        val api = api()
+        val model = notShown(api)
+        api.ticketResult = withReply
+
+        model.reload()
+        assertTrue(content(model).reloading)
+        assertEquals("the thread stays on screen", listOf("m1"), content(model).messages.map { it.id })
+        advanceUntilIdle()
+
+        val state = content(model)
+        assertEquals(listOf("m1", "m2"), state.messages.map { it.id })
+        assertFalse(state.replyNotShown)
+        assertFalse(state.reloading)
+        assertEquals(listOf("Done."), api.replyBodies)
+    }
+
+    @Test
+    fun `a reload that fails keeps the thread, the notice and the next draft`() = runTest {
+        val api = api()
+        val model = notShown(api)
+        val reads = api.ticketDetailReads
+        model.editDraft("Anything else?")
+
+        model.reload()
+        advanceUntilIdle()
+
+        val state = content(model)
+        assertEquals(reads + 1, api.ticketDetailReads)
+        assertTrue(state.replyNotShown)
+        assertFalse(state.reloading)
+        assertNull(state.sendFailure)
+        assertEquals(listOf("m1"), state.messages.map { it.id })
+        assertEquals("Anything else?", model.draft.value)
+    }
+
+    @Test
+    fun `a second reload while the first is in flight reads nothing more, and nothing is sent under it`() = runTest {
+        // ⛔ A REPLY SENT UNDER THE READ would be dropped from the thread by an answer older than it.
+        val api = api()
+        val model = notShown(api)
+        val reads = api.ticketDetailReads
+        model.editDraft("Anything else?")
+
+        model.reload()
+        model.reload()
+        model.send()
+        advanceUntilIdle()
+
+        assertEquals(reads + 1, api.ticketDetailReads)
+        assertEquals(listOf("Done."), api.replyBodies)
+        assertEquals("Anything else?", model.draft.value)
+    }
+
+    @Test
+    fun `there is nothing to reload before the thread loads, while it shows every reply or during a send`() =
+        runTest {
+            val api = api()
+            val model = viewModel(api)
+            model.reload()
+            advanceUntilIdle()
+            assertEquals("the first load only", 1, api.ticketDetailReads)
+
+            model.reload()
+            advanceUntilIdle()
+            assertEquals(1, api.ticketDetailReads)
+
+            val stuck = notShown(api)
+            val reads = api.ticketDetailReads
+            api.replyResult = lost
+            stuck.editDraft("Anything else?")
+            stuck.send()
+            stuck.reload()
+            advanceUntilIdle()
+            assertEquals(reads, api.ticketDetailReads)
+        }
+
+    @Test
+    fun `a status changed during a reload is kept, and does not clear the notice`() = runTest {
+        val api = api().apply {
+            statusResult = ApiResult.Success(
+                DeskTicketStatusResponse(success = true, ticket = DeskTicketSummary(id = "tkt_1", status = "resolved")),
+            )
+        }
+        var held: CompletableDeferred<Unit>? = null
+        val slowRead = object : DeskApi by api {
+            override suspend fun deskTicket(workspaceId: String, ticketId: String) =
+                api.deskTicket(workspaceId, ticketId).also { held?.await() }
+        }
+        val model = notShown(api, over = slowRead)
+        api.ticketResult = withReply
+        val gate = CompletableDeferred<Unit>().also { held = it }
+
+        model.reload()
+        model.setStatus(DeskTicketStatus.RESOLVED)
+        advanceUntilIdle()
+        // ⚠️ The echo carries no messages, so the reply is still missing from the thread.
+        assertTrue(content(model).replyNotShown)
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(DeskTicketStatus.RESOLVED, content(model).ticket.knownStatus)
+        assertEquals(listOf("m1", "m2"), content(model).messages.map { it.id })
+        assertFalse(content(model).replyNotShown)
+    }
+
+    @Test
+    fun `the next successful reply clears the notice, and a failed one does not`() = runTest {
+        val api = api()
+        val model = notShown(api)
+
+        api.replyResult = lost
+        reply(model, "Anything else?")
+        assertTrue(content(model).replyNotShown)
+
+        api.replyResult = ApiResult.Success(
+            DeskReplyResponse(
+                success = true,
+                ticket = DeskTicketSummary(id = "tkt_1", status = "waiting"),
+                message = DeskMessage(id = "m3", authorType = "team", body = "Anything else?"),
+            ),
+        )
+        reply(model, "Anything else?")
+        assertFalse(content(model).replyNotShown)
+    }
+
     // ── The status change ────────────────────────────────────────────────────
 
     @Test

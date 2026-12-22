@@ -60,6 +60,7 @@ fun DeskTicketScreen(
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
     onSetStatus: (DeskTicketStatus) -> Unit,
+    onReload: () -> Unit,
     onRetry: () -> Unit,
     onSignIn: () -> Unit,
     onBack: () -> Unit,
@@ -90,7 +91,7 @@ fun DeskTicketScreen(
                         description = DESK_TICKET_FAILURE_DESCRIPTION,
                     )
                     is DeskTicketUiState.Content ->
-                        TicketLoaded(state, draft, onDraftChange, onSend, onSetStatus)
+                        TicketLoaded(state, draft, onDraftChange, onSend, onSetStatus, onReload)
                 }
             }
         }
@@ -104,6 +105,7 @@ private fun TicketLoaded(
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
     onSetStatus: (DeskTicketStatus) -> Unit,
+    onReload: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         LazyColumn(modifier = Modifier.weight(1f)) {
@@ -125,7 +127,7 @@ private fun TicketLoaded(
             }
         }
 
-        ReplyBox(state, draft, onDraftChange, onSend)
+        ReplyBox(state, draft, onDraftChange, onSend, onReload)
     }
 }
 
@@ -222,6 +224,7 @@ private fun ReplyBox(
     draft: String,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
+    onReload: () -> Unit,
 ) {
     ContentContainer {
         Column(modifier = Modifier.padding(DistrictTheme.spacing.gutter)) {
@@ -244,6 +247,20 @@ private fun ReplyBox(
                 InlineFailure(it, Modifier.testTag(DESK_TICKET_SEND_FAILURE_DESCRIPTION))
             }
 
+            if (state.replyNotShown) {
+                NotifyNote(
+                    R.string.desk_reply_not_shown,
+                    Modifier.testTag(DESK_TICKET_NOT_SHOWN_DESCRIPTION),
+                )
+                DistrictButton(
+                    text = stringResource(R.string.desk_reply_reload),
+                    onClick = onReload,
+                    variant = ButtonVariant.Ghost,
+                    enabled = !state.reloading && !state.sending,
+                    modifier = Modifier.padding(bottom = DistrictTheme.spacing.tight),
+                )
+            }
+
             OutlinedTextField(
                 value = draft,
                 onValueChange = onDraftChange,
@@ -259,7 +276,7 @@ private fun ReplyBox(
                     if (state.sending) R.string.desk_reply_sending else R.string.desk_reply_send,
                 ),
                 onClick = onSend,
-                enabled = !state.sending && draft.isNotBlank(),
+                enabled = !state.sending && !state.reloading && draft.isNotBlank(),
                 modifier = Modifier.padding(top = DistrictTheme.spacing.tight),
             )
         }
@@ -336,3 +353,4 @@ const val DESK_TICKET_STATUS_FAILURE_DESCRIPTION: String = "district-desk-ticket
 const val DESK_TICKET_SET_STATUS_DESCRIPTION: String = "district-desk-ticket-set-status"
 const val DESK_TICKET_NOTIFIED_DESCRIPTION: String = "district-desk-ticket-notified"
 const val DESK_TICKET_NOT_NOTIFIED_DESCRIPTION: String = "district-desk-ticket-not-notified"
+const val DESK_TICKET_NOT_SHOWN_DESCRIPTION: String = "district-desk-ticket-reply-not-shown"

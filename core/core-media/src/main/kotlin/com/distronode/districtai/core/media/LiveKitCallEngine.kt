@@ -19,12 +19,18 @@ import io.livekit.android.room.track.RemoteVideoTrack
 import io.livekit.android.room.track.LocalVideoTrack
 import io.livekit.android.room.track.Track
 import com.twilio.audioswitch.AudioDevice
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The one place in the app that talks to the LiveKit SDK.
@@ -110,7 +116,7 @@ class LiveKitCallEngine(
             }
         }
         try {
-            room.connect(url, token)
+            join(url, token)
             _connectionState.value = CallConnectionState.Connected
             refreshParticipants()
         } catch (t: Throwable) {
@@ -121,6 +127,30 @@ class LiveKitCallEngine(
             _connectionState.value = CallConnectionState.Failed(t.message)
             throw t
         }
+    }
+
+    /**
+     * [Room.connect], returning only when the SDK's join has ended, a cancelled one included.
+     *
+     * ⛔ THE SDK DOES NOT WAIT FOR ITS OWN JOIN WHEN THE CALLER IS CANCELLED. `Room.connect` runs the
+     * join in the room's scope and cancels it only as it returns (Room.kt 2.32.0, `connectJob`), so
+     * the join's work can still be running then, and a caller that goes on to [release] frees the
+     * room under it. So the SDK's call is kept out of the caller's cancellation: that leaves the
+     * room, which cancels the join, and then waits for it.
+     */
+    private suspend fun join(url: String, token: String) {
+        val joining = CoroutineScope(currentCoroutineContext() + NonCancellable)
+            .async(start = CoroutineStart.UNDISPATCHED) { runCatching { room.connect(url, token) } }
+        val joined = try {
+            joining.await()
+        } catch (cancelled: CancellationException) {
+            // ⚠️ A disconnect that throws changes nothing here: the join is waited for either way, and
+            // the caller still sees its cancellation.
+            runCatching { room.disconnect() }
+            withContext(NonCancellable) { joining.join() }
+            throw cancelled
+        }
+        joined.getOrThrow()
     }
 
     override suspend fun disconnect() {

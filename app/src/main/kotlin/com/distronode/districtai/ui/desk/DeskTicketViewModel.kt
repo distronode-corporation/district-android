@@ -96,7 +96,8 @@ class DeskTicketViewModel(
         if (!canUse) return
         val current = _state.value as? DeskTicketUiState.Content ?: return
         val body = _draft.value.trim()
-        if (body.isEmpty() || current.sending) return
+        // ⚠️ Not under a reload either: its answer may be older than this reply, and would drop it.
+        if (body.isEmpty() || current.sending || current.reloading) return
 
         _state.value = current.copy(sending = true, sendFailure = null)
         val key = replyKey.keyFor(body)
@@ -114,13 +115,14 @@ class DeskTicketViewModel(
                         // which one it was. Re-reading is the only way to show the truth, and
                         // guessing a `waiting` status here is exactly the mistake this class exists
                         // to avoid.
-                        rereadAfterReply(reply.notified)
+                        reread { it.copy(sending = false, lastNotified = reply.notified) }
                     } else {
                         updateContent { latest ->
                             latest.copy(
                                 ticket = latest.ticket.adopting(echoed, appending = reply.message),
                                 sending = false,
                                 lastNotified = reply.notified,
+                                replyNotShown = false,
                             )
                         }
                     }
@@ -134,18 +136,21 @@ class DeskTicketViewModel(
     /**
      * Read the thread again for a reply that was posted and cannot be shown from its answer.
      *
-     * ⛔ A FAILED READ LEAVES THE THREAD THAT IS ON SCREEN. A failure in its place would read as if
-     * the reply had failed, and it would be typed again under a new key.
+     * ⛔ A FAILED READ LEAVES THE THREAD THAT IS ON SCREEN, AND SAYS THE REPLY WAS SENT
+     * ([DeskTicketUiState.Content.replyNotShown]). A failure in its place, or nothing at all, would
+     * read as if the reply had failed, and it would be typed again under a new key.
      *
      * ⛔ A STATUS CHANGED DURING THE READ IS KEPT. The read may be from before it, and only its
      * messages are news then.
+     *
+     * @param settle ends the in-flight flag of whichever action asked for the read.
      */
-    private suspend fun rereadAfterReply(notified: Boolean?) {
+    private suspend fun reread(settle: (DeskTicketUiState.Content) -> DeskTicketUiState.Content) {
         val echoesBefore = statusEchoes
         val read = (repository.ticket(workspaceId, ticketId) as? ApiResult.Success)?.value
         updateContent { latest ->
             val shown = latest.ticket
-            latest.copy(
+            settle(latest).copy(
                 ticket = when {
                     read == null -> shown
                     statusEchoes == echoesBefore -> read
@@ -155,10 +160,23 @@ class DeskTicketViewModel(
                         resolvedAt = shown.resolvedAt,
                     )
                 },
-                sending = false,
-                lastNotified = notified,
+                replyNotShown = read == null,
             )
         }
+    }
+
+    /**
+     * Read the thread again for a reply that was sent and is not shown.
+     *
+     * ⛔ THE READ AND NEVER THE REPLY, which is with the customer already.
+     */
+    fun reload() {
+        val current = _state.value as? DeskTicketUiState.Content ?: return
+        // ⚠️ A send in flight settles the notice itself.
+        if (!current.replyNotShown || current.reloading || current.sending) return
+
+        _state.value = current.copy(reloading = true)
+        viewModelScope.launch { reread { it.copy(reloading = false) } }
     }
 
     /**

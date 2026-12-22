@@ -63,6 +63,7 @@ class DeskTicketScreenTest {
         val drafts = mutableListOf<String>()
         val statuses = mutableListOf<DeskTicketStatus>()
         var sends = 0
+        var reloads = 0
         var retries = 0
         var backs = 0
     }
@@ -99,6 +100,7 @@ class DeskTicketScreenTest {
                     onDraftChange = { recorder.drafts += it },
                     onSend = { recorder.sends++ },
                     onSetStatus = { recorder.statuses += it },
+                    onReload = { recorder.reloads++ },
                     onRetry = { recorder.retries++ },
                     onSignIn = {},
                     onBack = { recorder.backs++ },
@@ -384,6 +386,44 @@ class DeskTicketScreenTest {
     }
 
     @Test
+    fun `a sent reply the thread does not show is said so, with a Reload and no send failure`() {
+        val recorder = Recorder()
+        render(loaded.copy(replyNotShown = true), recorder = recorder)
+
+        composeRule.onNodeWithTag(DESK_TICKET_NOT_SHOWN_DESCRIPTION).assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.desk_reply_not_shown)).assertIsDisplayed()
+        composeRule.onNodeWithTag(DESK_TICKET_SEND_FAILURE_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("The tap drips.").assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.desk_reply_reload)).assertIsEnabled().performClick()
+
+        assertEquals(1, recorder.reloads)
+        assertEquals(0, recorder.sends)
+    }
+
+    @Test
+    fun `a reload in flight disables Reload and Send`() {
+        render(loaded.copy(replyNotShown = true, reloading = true), draft = "On our way")
+
+        composeRule.onNodeWithText(str(R.string.desk_reply_reload)).assertIsNotEnabled()
+        composeRule.onNodeWithText(str(R.string.desk_reply_send)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `a send in flight disables Reload`() {
+        render(loaded.copy(replyNotShown = true, sending = true), draft = "On our way")
+
+        composeRule.onNodeWithText(str(R.string.desk_reply_reload)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `a thread that shows every reply offers no Reload`() {
+        render(loaded)
+
+        composeRule.onNodeWithTag(DESK_TICKET_NOT_SHOWN_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText(str(R.string.desk_reply_reload)).assertDoesNotExist()
+    }
+
+    @Test
     fun `the app bar back action reports the tap`() {
         val recorder = Recorder()
         render(loaded, recorder = recorder)
@@ -408,6 +448,7 @@ class DeskTicketScreenTest {
                     onDraftChange = {},
                     onSend = {},
                     onSetStatus = { statuses += it },
+                    onReload = {},
                     onRetry = {},
                     onSignIn = {},
                     onBack = {},

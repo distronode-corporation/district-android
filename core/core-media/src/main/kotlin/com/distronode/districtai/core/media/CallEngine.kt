@@ -65,6 +65,16 @@ interface CallEngine {
     /** Leave and release the audio device. Idempotent — hang-up paths race. */
     suspend fun disconnect()
 
+    /**
+     * Free what the engine holds natively, for good: it cannot join again.
+     *
+     * ⛔ [disconnect] DOES NOT DO THIS. The SDK keeps a left room's audio and graphics resources
+     * until the room itself is released, so an owner that makes one engine after another calls it.
+     *
+     * ⚠️ AFTER ANY JOIN STILL IN FLIGHT HAS SETTLED, never under it.
+     */
+    fun release()
+
     suspend fun setMicrophoneEnabled(enabled: Boolean)
 
     /** Meet rooms only; the softphone never publishes video. */

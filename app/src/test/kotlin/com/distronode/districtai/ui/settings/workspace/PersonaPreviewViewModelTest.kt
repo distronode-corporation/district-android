@@ -515,10 +515,12 @@ class PersonaPreviewViewModelTest {
 
         vm.stop()
         runCurrent()
+        assertEquals("not freed under a join still in flight", 0, engine.releases)
         gate.complete(Unit)
         runCurrent()
 
         assertEquals(listOf("disconnect", "connect:wss://media:jwt", "disconnect"), engine.calls)
+        assertEquals(1, engine.releases)
         assertEquals(PersonaPreviewPhase.Ended(PersonaPreviewEnding.Stopped), vm.state.value.phase)
     }
 
@@ -569,6 +571,7 @@ class PersonaPreviewViewModelTest {
         assertTrue(vm.state.value.micEnabled)
         assertEquals("one token per audition", 2, api.previewCalls.size)
         assertEquals(listOf(joined + "disconnect", joined), factory.engines.map { it.calls })
+        assertEquals("only the ended session's engine is freed", listOf(1, 0), factory.engines.map { it.releases })
         // ⚠️ The ended session's scope went with its disconnect; the running one's is its own.
         assertEquals(listOf(false, true), engineScopes.map { it.isActive })
 

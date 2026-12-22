@@ -357,14 +357,20 @@ private class PersonaPreviewSession(engineFactory: CallEngineFactory, private va
         work = job
     }
 
-    /** ⚠️ Called once: the ViewModel lets go of the session as it releases it. */
+    /**
+     * Leave the room now, and free the engine once a join still in flight has settled.
+     *
+     * ⚠️ Called once: the ViewModel lets go of the session as it releases it.
+     */
     fun release() {
         released = true
         work?.cancel()
         scope.launch {
             try {
                 engine.disconnect()
+                work?.join()
             } finally {
+                engine.release()
                 scope.cancel()
             }
         }

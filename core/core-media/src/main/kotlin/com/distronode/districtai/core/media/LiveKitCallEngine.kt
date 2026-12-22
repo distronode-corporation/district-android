@@ -130,6 +130,10 @@ class LiveKitCallEngine(
         _connectionState.value = CallConnectionState.Disconnected()
     }
 
+    override fun release() {
+        room.release()
+    }
+
     override suspend fun setMicrophoneEnabled(enabled: Boolean) {
         room.localParticipant.setMicrophoneEnabled(enabled)
         _isMicrophoneEnabled.value = enabled

@@ -70,13 +70,24 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 - Contracts: the app's copies of the server's contracts are current. The error catalog has the
   server's new and reworded codes in English and French (the contact email codes, the two bridge
   refusals, `registration_on_own_account`, `tfv_filed_by_distronode`,
-  `member_phone_business_number` and `assurance_config_stale`), and the persona options and
-  Voice Studio fixtures are updated.
+  `member_phone_business_number`, `assurance_config_stale` and `sending_domain_is_hosted_mail`),
+  and the persona options and Voice Studio fixtures are updated.
 - French: the strings changed since the 3.3.1 sign-off and the 30 remaining draft strings are
   reviewed, and `i18n/fr-CA/signoff.json` signs them off for this release.
 
 ### Fixed
 
+- Studio, Persona: the preview can be run again after it is stopped or its dialog is closed.
+  Until now every later preview joined, was ended at once and stayed on "Connecting", and each
+  try used a preview session (#231).
+- A Desk reply or ticket sent again after its answer was lost no longer arrives twice: the same
+  words keep the idempotency key of their first try. Changed words, and the next reply or ticket
+  after one that went through, still get their own, and so does a ticket written after the
+  new-ticket dialog was closed. That dialog now stays open until its ticket is answered.
+- A Desk reply that was sent but cannot be shown, because the conversation could not be read
+  again, now says so, with a Reload that reads the conversation and sends nothing.
+- Stopping a persona preview while it is still joining waits for the media library's own join to
+  end before what it uses is freed.
 - After an A2P 10DLC or toll-free verification filing goes through, its form clears, as the
   SIP trunk and registration forms already do, so the same once-only filing cannot be sent
   again from the screen (#232).

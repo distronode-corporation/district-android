@@ -87,6 +87,14 @@ internal class FakeCallEngine : CallEngine {
         _connectionState.value = CallConnectionState.Disconnected()
     }
 
+    /** ⚠️ Counted apart from [calls], whose exact lists are about what the room saw. */
+    var releases = 0
+        private set
+
+    override fun release() {
+        releases += 1
+    }
+
     override suspend fun setMicrophoneEnabled(enabled: Boolean) {
         calls += "mic:$enabled"
         _isMicrophoneEnabled.value = enabled

@@ -78,7 +78,7 @@ class DeskSettingsViewModelTest {
         ),
         role: WorkspaceRole? = WorkspaceRole.CLIENT,
     ) = DeskSettingsViewModel(
-        DeskRepository(api) { "key" },
+        DeskRepository(api),
         attachments = reader,
         workspaceId = "ws-1",
         role = role,
@@ -481,7 +481,7 @@ class DeskSettingsViewModelTest {
     fun `the factory builds a model for the workspace it was given`() = runTest {
         val api = api()
         val model = DeskSettingsViewModel.factory(
-            DeskRepository(api) { "key" },
+            DeskRepository(api),
             FakeReader(null),
             "ws-1",
             WorkspaceRole.CLIENT,
@@ -546,7 +546,7 @@ class DeskSettingsViewModelTest {
     }
 
     private fun gatedModel(gated: GatedDeskApi) = DeskSettingsViewModel(
-        DeskRepository(gated) { "key" },
+        DeskRepository(gated),
         attachments = FakeReader(PickedAttachment("logo.png", "image/png", byteArrayOf(1, 2, 3))),
         workspaceId = "ws-1",
         role = WorkspaceRole.CLIENT,

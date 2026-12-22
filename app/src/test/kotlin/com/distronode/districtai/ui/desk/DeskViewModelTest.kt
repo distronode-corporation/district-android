@@ -15,6 +15,7 @@ import com.distronode.districtai.core.model.DeskTicketSummary
 import com.distronode.districtai.core.model.DeskTicketsResponse
 import com.distronode.districtai.core.model.WorkspaceRole
 import com.distronode.districtai.core.network.ApiResult
+import java.util.UUID
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -65,7 +66,7 @@ class DeskViewModelTest {
     private fun viewModel(
         api: FakeDeskApi,
         role: WorkspaceRole? = WorkspaceRole.CLIENT,
-    ) = DeskViewModel(DeskRepository(api) { "key" }, workspaceId = "ws-1", role = role)
+    ) = DeskViewModel(DeskRepository(api), workspaceId = "ws-1", role = role)
 
     // ── The four states ──────────────────────────────────────────────────────
 
@@ -307,6 +308,104 @@ class DeskViewModelTest {
         assertNull(model.submitted.value)
     }
 
+    // ── The create's idempotency key ─────────────────────────────────────────
+
+    private val lost = ApiResult.NetworkFailure(java.io.IOException("the answer was lost"))
+
+    private fun DeskViewModel.fill(subject: String = "Leaking tap", message: String = "It drips.") {
+        editSubject(subject)
+        editMessage(message)
+    }
+
+    @Test
+    fun `the same ticket keeps its key after a lost answer`() = runTest {
+        // ⛔ THE TICKET MAY BE IN THE QUEUE ALREADY. A new key on the second attempt opens it twice.
+        val api = api().apply { createResult = lost }
+        val model = viewModel(api)
+        advanceUntilIdle()
+
+        model.fill()
+        model.submit()
+        advanceUntilIdle()
+        // ⚠️ Blank boxes and trailing spaces do not reach the wire, so this is still the same ticket.
+        model.fill(message = "It drips. ")
+        model.editRequesterEmail("  ")
+        model.submit()
+        advanceUntilIdle()
+
+        assertEquals(2, api.createKeys.size)
+        assertEquals("one ticket, one key", 1, api.createKeys.distinct().size)
+        // ⚠️ The route's schema is `z.string().uuid()`: any other string is a 400 for every create.
+        assertEquals(api.createKeys.first(), UUID.fromString(api.createKeys.first()).toString())
+    }
+
+    @Test
+    fun `a changed ticket gets a new key`() = runTest {
+        val api = api().apply { createResult = lost }
+        val model = viewModel(api)
+        advanceUntilIdle()
+
+        model.fill()
+        model.submit()
+        advanceUntilIdle()
+        model.editRequesterPhone("+14165550142")
+        model.submit()
+        advanceUntilIdle()
+
+        assertEquals(2, api.createKeys.distinct().size)
+    }
+
+    @Test
+    fun `the same ticket after a success is a new ticket`() = runTest {
+        val api = api()
+        val model = viewModel(api)
+        advanceUntilIdle()
+
+        repeat(2) {
+            model.fill()
+            model.submit()
+            advanceUntilIdle()
+        }
+
+        assertEquals(2, api.createKeys.distinct().size)
+    }
+
+    @Test
+    fun `the same ticket in a reopened sheet is a new ticket`() = runTest {
+        // ⛔ A KEY KEPT PAST THE SHEET would make the server drop the new ticket as a repeat.
+        val api = api().apply { createResult = lost }
+        val model = viewModel(api)
+        advanceUntilIdle()
+
+        repeat(2) {
+            model.fill()
+            model.submit()
+            advanceUntilIdle()
+            model.discardDraft()
+        }
+
+        assertEquals(2, api.createKeys.distinct().size)
+    }
+
+    @Test
+    fun `a sheet cannot be discarded while its ticket is on its way`() = runTest {
+        // ⛔ THE ANSWER MAY BE LOST, and the retry needs the same draft and the same key.
+        val api = api().apply { createResult = lost }
+        val model = viewModel(api)
+        advanceUntilIdle()
+
+        model.fill()
+        model.submit()
+        model.discardDraft()
+        advanceUntilIdle()
+        assertEquals("Leaking tap", model.compose.value.subject)
+        model.submit()
+        advanceUntilIdle()
+
+        assertEquals(2, api.createKeys.size)
+        assertEquals("one ticket, one key", 1, api.createKeys.distinct().size)
+    }
+
     @Test
     fun `a viewer's submit sends nothing`() = runTest {
         val api = api()
@@ -507,7 +606,7 @@ class DeskViewModelTest {
     @Test
     fun `the factory builds a model for the workspace it was given`() = runTest {
         val api = api()
-        val model = DeskViewModel.factory(DeskRepository(api) { "key" }, "ws-1", WorkspaceRole.CLIENT)
+        val model = DeskViewModel.factory(DeskRepository(api), "ws-1", WorkspaceRole.CLIENT)
             .create(DeskViewModel::class.java, CreationExtras.Empty)
         advanceUntilIdle()
 

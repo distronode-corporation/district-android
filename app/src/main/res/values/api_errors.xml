@@ -183,6 +183,7 @@
     <string name="api_error_scheduling_not_ready">Scheduling is still being set up for this workspace.</string>
     <string name="api_error_security_check_failed">The security check did not pass. Please try again.</string>
     <string name="api_error_security_check_required">Complete the security check and try again.</string>
+    <string name="api_error_sending_domain_is_hosted_mail">This domain is set up for District hosted mail, so it cannot also be connected as a custom sending domain.</string>
     <string name="api_error_sending_domain_missing">No sending domain is connected to this workspace.</string>
     <string name="api_error_sending_domain_provider_changed">This sending domain was set up with a different email provider. Remove it and connect it again to get the new DNS records.</string>
     <string name="api_error_server_error">Something went wrong on our side. Please try again.</string>

@@ -53,7 +53,9 @@ fun DeskComposeSheet(
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
-        onDismissRequest = onDismiss,
+        // ⛔ A TAP OUTSIDE AND THE BACK GESTURE WAIT AS CANCEL DOES: a failure is shown in this
+        // sheet, and the retry it asks for needs the same draft.
+        onDismissRequest = { if (!state.submitting) onDismiss() },
         containerColor = DistrictTheme.colors.card,
         titleContentColor = DistrictTheme.colors.foreground,
         textContentColor = DistrictTheme.colors.foreground,

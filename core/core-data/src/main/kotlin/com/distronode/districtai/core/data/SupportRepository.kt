@@ -73,11 +73,10 @@ class SupportRepository(
     /**
      * Raise a request.
      *
-     * ⛔ THE IDEMPOTENCY KEY IS THE CALLER'S, NOT THIS REPOSITORY'S, AND THAT IS THE OPPOSITE OF
-     * [DeskRepository.createTicket]. Here it must be **minted once per composed draft and reused on
+     * ⛔ THE IDEMPOTENCY KEY IS THE CALLER'S, NOT THIS REPOSITORY'S. It must be **minted once per composed draft and reused on
      * every retry**: the server answers a re-used key with `deduplicated:true`, so a retry carrying
      * the same key collapses onto the first request, while a retry that mints a fresh one puts a
-     * SECOND ticket in a human's queue. Minting it here — per call, as the desk does — would
+     * SECOND ticket in a human's queue. Minting it here, per call, would
      * therefore defeat it exactly when it is needed. The ViewModel holds the key for the life of a
      * draft and discards it when the draft is cleared.
      *

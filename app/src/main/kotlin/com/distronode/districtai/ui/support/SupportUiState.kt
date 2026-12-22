@@ -77,12 +77,11 @@ sealed interface SupportRequestUiState {
 /**
  * A request being composed.
  *
- * ⛔ THE IDEMPOTENCY KEY BELONGS TO THE DRAFT, NOT TO THE ATTEMPT, AND IT IS THE OPPOSITE OF THE
- * DESK'S RULE. The server claims the key before it calls Atlassian and answers a re-used one with
- * `deduplicated:true`, so a retry carrying the SAME key collapses onto the first request while a
- * retry that mints a fresh one puts a second ticket in a human's queue. Minting it per submit —
- * which is right for the desk — would defeat it exactly when it is needed. It is minted when the
- * sheet opens and discarded when the draft is cleared.
+ * ⛔ THE IDEMPOTENCY KEY BELONGS TO THE DRAFT, NOT TO THE ATTEMPT. The server claims the key before
+ * it calls Atlassian and answers a re-used one with `deduplicated:true`, so a retry carrying the
+ * SAME key collapses onto the first request while a retry that mints a fresh one puts a second
+ * ticket in a human's queue. Minting it per submit would defeat it exactly when it is needed. It is
+ * minted when the sheet opens and discarded when the draft is cleared.
  */
 data class SupportComposeState(
     val kind: SupportRequestKind = SupportRequestKind.PROBLEM,

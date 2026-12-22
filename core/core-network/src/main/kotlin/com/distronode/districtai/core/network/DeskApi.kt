@@ -119,10 +119,11 @@ interface DeskApi {
      * ⛔ THE OPENING MESSAGE FIELD IS `message`, MATCHING THE REPLY ROUTE AND NOT THE SUPPORT
      * DESK'S `body`.
      *
-     * @param idempotencyKey ⚠️ PER SUBMIT, NOT PER SCREEN. It must be minted when the operator taps
-     *   send, so a double tap collapses onto one ticket; a key held across submits would swallow the
-     *   SECOND ticket as a duplicate. A `uuid` in the schema. Omitting it is legal and simply
-     *   forgoes the protection.
+     * @param idempotencyKey ⚠️ PER TICKET, NOT PER ATTEMPT AND NOT PER SCREEN. The same ticket sent
+     *   again after a failure carries the same key, so one whose answer was lost is not opened
+     *   twice (the server lets go of the key when the write itself fails); a key held past that
+     *   would swallow the NEXT ticket as a duplicate. A `uuid` in the schema. Omitting it is legal
+     *   and simply forgoes the protection.
      */
     suspend fun createDeskTicket(
         workspaceId: String,

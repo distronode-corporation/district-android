@@ -34,8 +34,7 @@ import com.distronode.districtai.core.network.testing.MainDispatcherRule
  *    saw the request.
  * 2. **A retry reuses the draft's idempotency key.** The server claims the key before it calls
  *    Atlassian, so the same key collapses onto the first request while a fresh one puts a SECOND
- *    ticket in a human's queue. This is the exact inverse of `DeskViewModel`, which must mint one
- *    per submit — see the ⛔ on `SupportRepository.createRequest`.
+ *    ticket in a human's queue. See the ⛔ on `SupportRepository.createRequest`.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SupportViewModelTest {

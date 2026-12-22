@@ -19,8 +19,7 @@ import com.distronode.districtai.core.network.SupportApi
  * A settable [SupportApi] for the support repository and the support ViewModels alike.
  *
  * ⚠️ RECORDS THE IDEMPOTENCY KEYS, which is the one thing this feature's tests must be able to see:
- * a retry has to carry the SAME key (a fresh one puts a second ticket in a human's queue) while the
- * desk's rule is the exact inverse.
+ * a retry has to carry the SAME key (a fresh one puts a second ticket in a human's queue).
  */
 class FakeSupportApi : SupportApi {
 

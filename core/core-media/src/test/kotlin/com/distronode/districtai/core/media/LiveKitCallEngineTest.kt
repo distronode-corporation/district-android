@@ -35,9 +35,12 @@ import io.mockk.slot
 import io.mockk.unmockkAll
 import io.mockk.verify
 import io.mockk.Runs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -197,6 +200,63 @@ class LiveKitCallEngineTest {
 
             assertSame(boom, thrown)
             assertEquals(CallConnectionState.Failed("socket closed"), engine.connectionState.value)
+        }
+
+    /**
+     * [Room.connect] as the SDK writes it: the join runs in the ROOM's scope and the caller only waits
+     * for it, so a cancelled caller is let go while the join's own work is still running.
+     */
+    private fun joinRunsInTheRoom(): CompletableDeferred<Unit> {
+        val body = CompletableDeferred<Unit>()
+        coEvery { room.connect(any(), any(), any()) } coAnswers {
+            body.join()
+            null
+        }
+        return body
+    }
+
+    @Test
+    fun `a cancelled join leaves the room at once and returns only when the SDK's own join has ended`() =
+        runTest(UnconfinedTestDispatcher()) {
+            // ⛔ THE CALLER FREES THE ROOM WHEN THIS RETURNS, and the SDK's join must not still be in it.
+            val body = joinRunsInTheRoom()
+            val engine = engine()
+            var thrown: Throwable? = null
+            val joining = launch {
+                thrown = runCatching { engine.connect("wss://media.example", "tok") }.exceptionOrNull()
+            }
+
+            joining.cancel()
+
+            verify(exactly = 1) { room.disconnect() }
+            assertFalse("the SDK's join is still running", joining.isCompleted)
+            body.complete(Unit)
+            assertTrue(joining.isCompleted)
+            assertTrue(thrown is CancellationException)
+            assertEquals("nothing failed", emptyList<Throwable>(), thrown!!.suppressed.toList())
+            // ⚠️ Again once the join has ended, which may have connected the room after the first.
+            verify(exactly = 2) { room.disconnect() }
+        }
+
+    @Test
+    fun `a cancelled join is waited for even when leaving the room throws`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val body = joinRunsInTheRoom()
+            val first = IllegalStateException("not now")
+            val second = IllegalStateException("still not")
+            every { room.disconnect() } throws first andThenThrows second
+            val engine = engine()
+            var thrown: Throwable? = null
+            val joining = launch {
+                thrown = runCatching { engine.connect("wss://media.example", "tok") }.exceptionOrNull()
+            }
+
+            joining.cancel()
+
+            assertFalse("the SDK's join is still running", joining.isCompleted)
+            body.complete(Unit)
+            assertTrue("the cancellation, not the disconnect's error", thrown is CancellationException)
+            assertEquals("which it carries", listOf(first, second), thrown!!.suppressed.toList())
         }
 
     @Test

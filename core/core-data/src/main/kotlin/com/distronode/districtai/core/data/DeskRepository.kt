@@ -14,7 +14,6 @@ import com.distronode.districtai.core.model.DeskTicketStatus
 import com.distronode.districtai.core.model.DeskTicketSummary
 import com.distronode.districtai.core.network.ApiResult
 import com.distronode.districtai.core.network.DeskApi
-import java.util.UUID
 
 /**
  * The desk's data layer.
@@ -28,19 +27,11 @@ import java.util.UUID
  *    the route's `.email()` and takes the whole create down with "A subject and a description are
  *    required" — naming two fields the operator did fill in. [blankToNull] is the one place that
  *    happens, so a screen may hand this repository whatever is in its boxes.
- * 3. **A double tap must not raise two tickets.** The idempotency key is minted HERE, per call,
- *    rather than held by a screen — see [keys].
+ * 3. **A write sent again must not land twice.** The idempotency key is the CALLER'S, on
+ *    [createTicket] and on [reply]: whether this is the same write as the last one is known only
+ *    where the draft is, and a key minted here, per call, made every retry a new ticket or reply.
  */
-class DeskRepository(
-    private val api: DeskApi,
-    /**
-     * ⛔ MINTED PER CALL, WHICH IS PER SUBMIT, AND THAT IS THE WHOLE PROTECTION. A key held across
-     * submits would swallow the operator's SECOND, genuinely different ticket as a duplicate — the
-     * exact inverse of the bug it exists to prevent. Injected only so a test can assert the key
-     * reached the wire; production has one implementation.
-     */
-    private val keys: () -> String = { UUID.randomUUID().toString() },
-) {
+class DeskRepository(private val api: DeskApi) {
 
     // ── Settings ─────────────────────────────────────────────────────────────
 
@@ -158,26 +149,21 @@ class DeskRepository(
      * ⚠️ RETURNS `null` FOR A DEDUPLICATED SUBMIT RATHER THAN FAILING. The server answers a
      * replayed key with no ticket at all, and that is a success: the ticket exists, we simply have
      * no row to show. A caller should re-read the queue rather than report an error.
+     *
+     * @param idempotencyKey ⛔ A UUID, KEPT FOR THE SAME [draft] AFTER A FAILURE and new for anything
+     *   else. "The same" is [asSent]'s answer, since that is what the server receives.
      */
     suspend fun createTicket(
         workspaceId: String,
         draft: DeskTicketDraft,
-    ): ApiResult<DeskTicketSummary?> {
-        val trimmed = draft.copy(
-            subject = draft.subject.trim(),
-            message = draft.message.trim(),
-            requesterName = blankToNull(draft.requesterName),
-            requesterEmail = blankToNull(draft.requesterEmail),
-            requesterPhone = blankToNull(draft.requesterPhone),
-            contactId = blankToNull(draft.contactId),
-        )
-        return when (val result = api.createDeskTicket(workspaceId, trimmed, keys())) {
+        idempotencyKey: String,
+    ): ApiResult<DeskTicketSummary?> =
+        when (val result = api.createDeskTicket(workspaceId, draft.asSent(), idempotencyKey)) {
             is ApiResult.Success ->
                 rejectedEnvelope(CREATE_ENVELOPE, result.value.success)
                     ?: ApiResult.Success(result.value.ticket)
             is ApiResult.Failure -> result
         }
-    }
 
     /**
      * Answer the customer.
@@ -186,13 +172,16 @@ class DeskRepository(
      * the ticket to `waiting` unless it is resolved, so a screen that assumed `waiting` would be
      * wrong for a resolved ticket where the server deliberately leaves the state alone — and on a
      * degraded replay the server sends neither, which is still a success.
+     *
+     * @param idempotencyKey ⛔ As on [createTicket]: a UUID, kept for the same words after a failure.
      */
     suspend fun reply(
         workspaceId: String,
         ticketId: String,
         message: String,
+        idempotencyKey: String,
     ): ApiResult<DeskReply> =
-        when (val result = api.replyToDeskTicket(workspaceId, ticketId, message.trim(), keys())) {
+        when (val result = api.replyToDeskTicket(workspaceId, ticketId, message.trim(), idempotencyKey)) {
             is ApiResult.Success ->
                 rejectedEnvelope(REPLY_ENVELOPE, result.value.success)
                     ?: ApiResult.Success(
@@ -274,6 +263,21 @@ data class DeskReply(
     val message: DeskMessage?,
     val notified: Boolean?,
     val deduplicated: Boolean,
+)
+
+/**
+ * The draft as the server receives it: the two required fields trimmed, a blank optional absent.
+ *
+ * ⚠️ PUBLIC BECAUSE THE IDEMPOTENCY KEY GOES BY IT: two drafts that differ only in what is trimmed
+ * away are one ticket. See [DeskRepository.createTicket].
+ */
+fun DeskTicketDraft.asSent(): DeskTicketDraft = copy(
+    subject = subject.trim(),
+    message = message.trim(),
+    requesterName = blankToNull(requesterName),
+    requesterEmail = blankToNull(requesterEmail),
+    requesterPhone = blankToNull(requesterPhone),
+    contactId = blankToNull(contactId),
 )
 
 /**

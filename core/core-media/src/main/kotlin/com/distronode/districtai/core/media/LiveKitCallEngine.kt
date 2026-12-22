@@ -19,12 +19,18 @@ import io.livekit.android.room.track.RemoteVideoTrack
 import io.livekit.android.room.track.LocalVideoTrack
 import io.livekit.android.room.track.Track
 import com.twilio.audioswitch.AudioDevice
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The one place in the app that talks to the LiveKit SDK.
@@ -110,7 +116,7 @@ class LiveKitCallEngine(
             }
         }
         try {
-            room.connect(url, token)
+            join(url, token)
             _connectionState.value = CallConnectionState.Connected
             refreshParticipants()
         } catch (t: Throwable) {
@@ -123,11 +129,43 @@ class LiveKitCallEngine(
         }
     }
 
+    /**
+     * [Room.connect], returning only when the SDK's join has ended, a cancelled one included.
+     *
+     * ⛔ THE SDK DOES NOT WAIT FOR ITS OWN JOIN WHEN THE CALLER IS CANCELLED. `Room.connect` runs the
+     * join in the room's scope and cancels it only as it returns (Room.kt 2.32.0, `connectJob`), so
+     * the join's work can still be running then, and a caller that goes on to [release] frees the
+     * room under it. So the SDK's call is kept out of the caller's cancellation: that leaves the
+     * room, which cancels the join, and then waits for it.
+     *
+     * ⚠️ THE ROOM IS LEFT AGAIN ONCE THE JOIN HAS ENDED: the join may have connected it after the
+     * first disconnect, or that one may have thrown. On a room already left, the SDK's disconnect
+     * returns at once. One that throws does not end the wait, and goes to the caller on the
+     * cancellation, as suppressed.
+     */
+    private suspend fun join(url: String, token: String) {
+        val joining = CoroutineScope(currentCoroutineContext() + NonCancellable)
+            .async(start = CoroutineStart.UNDISPATCHED) { runCatching { room.connect(url, token) } }
+        val joined = try {
+            joining.await()
+        } catch (cancelled: CancellationException) {
+            runCatching { room.disconnect() }.onFailure(cancelled::addSuppressed)
+            withContext(NonCancellable) { joining.join() }
+            runCatching { room.disconnect() }.onFailure(cancelled::addSuppressed)
+            throw cancelled
+        }
+        joined.getOrThrow()
+    }
+
     override suspend fun disconnect() {
         eventsJob?.cancel()
         eventsJob = null
         room.disconnect()
         _connectionState.value = CallConnectionState.Disconnected()
+    }
+
+    override fun release() {
+        room.release()
     }
 
     override suspend fun setMicrophoneEnabled(enabled: Boolean) {

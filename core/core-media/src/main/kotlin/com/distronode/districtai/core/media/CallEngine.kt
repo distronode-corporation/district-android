@@ -59,11 +59,24 @@ interface CallEngine {
      * ⛔ PASSED TO THE SDK VERBATIM AND NEVER DECODED — see `E2eeInfo.key`, which owns
      * the full reasoning. The parameter is named for the ENCODING of the string it
      * carries, not for an instruction to reverse it.
+     *
+     * ⛔ A CANCELLED JOIN LEAVES THE ROOM AND THROWS ONLY ONCE THE SDK'S JOIN HAS ENDED, so an owner
+     * that waits for this call may [release] the engine.
      */
     suspend fun connect(url: String, token: String, e2eeKeyBase64: String? = null)
 
     /** Leave and release the audio device. Idempotent — hang-up paths race. */
     suspend fun disconnect()
+
+    /**
+     * Free what the engine holds natively, for good: it cannot join again.
+     *
+     * ⛔ [disconnect] DOES NOT DO THIS. The SDK keeps a left room's audio and graphics resources
+     * until the room itself is released, so an owner that makes one engine after another calls it.
+     *
+     * ⚠️ AFTER ANY JOIN STILL IN FLIGHT HAS SETTLED, never under it.
+     */
+    fun release()
 
     suspend fun setMicrophoneEnabled(enabled: Boolean)
 

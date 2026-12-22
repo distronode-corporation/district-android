@@ -138,12 +138,11 @@ class SupportRepositoryTest {
         assertEquals(1, request.messages.size)
     }
 
-    // ── The create, and the idempotency rule that is the DESK'S INVERSE ──────
+    // ── The create, and the idempotency key it is handed ─────────────────────
 
     @Test
     fun `the caller's key is forwarded unchanged, because a retry must REUSE it`() = runTest {
-        // ⛔ THE OPPOSITE OF `DeskRepository.createTicket`, WHICH MINTS ONE PER CALL. Here the
-        // server claims the key before it calls Atlassian and answers a re-used one with
+        // ⛔ The server claims the key before it calls Atlassian and answers a re-used one with
         // `deduplicated:true`, so a retry carrying the SAME key collapses onto the first request
         // while a retry that minted a fresh one would put a second ticket in a human's queue.
         // Minting here would defeat the protection exactly when it is needed.

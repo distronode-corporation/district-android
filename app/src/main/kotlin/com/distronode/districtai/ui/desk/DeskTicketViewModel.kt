@@ -41,6 +41,9 @@ import kotlinx.coroutines.launch
  * ⛔ A FAILED WRITE NEVER DESTROYS THE THREAD. Both failures land in a field on `Content` rather
  * than replacing the state, because the correspondence already on screen is still true and is the
  * thing the operator needs in order to try again.
+ *
+ * ⛔ NOTHING HERE SENDS A REPLY AGAIN BY ITSELF. The operator does, and [DeskRetryKey] gives the same
+ * words the same idempotency key, so a reply whose answer was lost is not posted twice.
  */
 class DeskTicketViewModel(
     private val repository: DeskRepository,
@@ -57,6 +60,8 @@ class DeskTicketViewModel(
 
     private val _draft = MutableStateFlow("")
     val draft: StateFlow<String> = _draft.asStateFlow()
+
+    private val replyKey = DeskRetryKey<String>()
 
     init {
         load()
@@ -91,9 +96,11 @@ class DeskTicketViewModel(
         if (body.isEmpty() || current.sending) return
 
         _state.value = current.copy(sending = true, sendFailure = null)
+        val key = replyKey.keyFor(body)
         viewModelScope.launch {
-            when (val result = repository.reply(workspaceId, ticketId, body)) {
+            when (val result = repository.reply(workspaceId, ticketId, body, key)) {
                 is ApiResult.Success -> {
+                    replyKey.succeeded(key)
                     _draft.value = ""
                     val reply = result.value
                     val echoed = reply.ticket

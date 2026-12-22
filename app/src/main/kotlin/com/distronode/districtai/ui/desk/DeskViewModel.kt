@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.distronode.districtai.core.data.DeskRepository
+import com.distronode.districtai.core.data.asSent
 import com.distronode.districtai.core.model.DeskSettings
 import com.distronode.districtai.core.model.DeskSettingsPatch
 import com.distronode.districtai.core.model.DeskTicketDraft
@@ -66,6 +67,8 @@ class DeskViewModel(
 
     private val _compose = MutableStateFlow(DeskComposeState())
     val compose: StateFlow<DeskComposeState> = _compose.asStateFlow()
+
+    private val createKey = DeskRetryKey<DeskTicketDraft>()
 
     /**
      * ⚠️ A SUBMITTED TICKET'S REFERENCE, FOR THE CONFIRMATION. Cleared by [acknowledge] so it cannot
@@ -171,9 +174,10 @@ class DeskViewModel(
      * not reach the wire as `""` — the route's `.email()` fails on it and takes the whole create
      * down with a message naming the subject and description, both of which were filled in.
      *
-     * ⚠️ THE IDEMPOTENCY KEY IS THE REPOSITORY'S AND IS MINTED PER CALL, which is per submit. That
-     * is what makes a double tap collapse onto one ticket, and it is the opposite of Support's rule
-     * — see `SupportRepository.createRequest`.
+     * ⛔ THE SAME TICKET SENT AGAIN AFTER A FAILURE KEEPS ITS IDEMPOTENCY KEY, so one whose answer
+     * was lost is not opened twice. A changed ticket, and any ticket after a success, gets a new
+     * key: see [DeskRetryKey]. The key goes by what is SENT ([asSent]), so a trailing space does not
+     * make it a different ticket.
      */
     fun submit() {
         if (!canUse) return
@@ -181,19 +185,18 @@ class DeskViewModel(
         if (!draft.submittable) return
 
         _compose.value = draft.copy(submitting = true, failure = null)
+        val ticket = DeskTicketDraft(
+            subject = draft.subject,
+            message = draft.message,
+            requesterName = draft.requesterName,
+            requesterEmail = draft.requesterEmail,
+            requesterPhone = draft.requesterPhone,
+        )
+        val key = createKey.keyFor(ticket.asSent())
         viewModelScope.launch {
-            val result = repository.createTicket(
-                workspaceId = workspaceId,
-                draft = DeskTicketDraft(
-                    subject = draft.subject,
-                    message = draft.message,
-                    requesterName = draft.requesterName,
-                    requesterEmail = draft.requesterEmail,
-                    requesterPhone = draft.requesterPhone,
-                ),
-            )
-            when (result) {
+            when (val result = repository.createTicket(workspaceId, ticket, key)) {
                 is ApiResult.Success -> {
+                    createKey.succeeded(key)
                     // ⚠️ A DEDUPLICATED SUBMIT CARRIES NO TICKET AND IS STILL A SUCCESS. The ticket
                     // exists; we have no row to show, so the queue is re-read rather than appended
                     // to.

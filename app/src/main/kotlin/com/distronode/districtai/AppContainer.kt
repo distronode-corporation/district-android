@@ -353,8 +353,8 @@ class AppContainer(
      * desk's nine endpoints are their own section and share the same [DistrictApiClient], so they
      * share its token handling, its 401 retry and its connection pool.
      *
-     * ⚠️ STATELESS AND CACHES NOTHING. It mints its own idempotency key per create, which is per
-     * submit — see [DeskRepository].
+     * ⚠️ STATELESS AND CACHES NOTHING. The idempotency key of a create or a reply is its caller's,
+     * because it goes with the draft: see [DeskRepository].
      */
     val deskRepository: DeskRepository = DeskRepository(seams.deskApi ?: HttpDeskApi(apiClient))
 

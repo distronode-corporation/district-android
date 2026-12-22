@@ -58,10 +58,11 @@ class FakeDeskApi : DeskApi {
     val createDrafts = mutableListOf<DeskTicketDraft>()
 
     /**
-     * ⚠️ The idempotency key each create carried. The desk's rule is the inverse of support's: a
-     * fresh key per deliberate submit, so a second ticket is a second key.
+     * ⚠️ The idempotency key each create and each reply carried: the same content sent again after
+     * a failure keeps its key, and anything else is a second key.
      */
     val createKeys = mutableListOf<String?>()
+    val replyKeys = mutableListOf<String?>()
     val replyBodies = mutableListOf<String>()
     val statuses = mutableListOf<DeskTicketStatus>()
     val uploadedMimeTypes = mutableListOf<String>()
@@ -105,7 +106,10 @@ class FakeDeskApi : DeskApi {
         ticketId: String,
         message: String,
         idempotencyKey: String?,
-    ) = replyResult.also { replyBodies += message }
+    ) = replyResult.also {
+        replyBodies += message
+        replyKeys += idempotencyKey
+    }
 
     override suspend fun setDeskTicketStatus(
         workspaceId: String,

@@ -121,6 +121,7 @@ class DeskRepositoryTest {
                 requesterEmail = "",
                 requesterPhone = "+14165550142",
             ),
+            idempotencyKey = "key",
         )
 
         val sent = api.createDrafts.single()
@@ -148,27 +149,31 @@ class DeskRepositoryTest {
         val result = DeskRepository(api).createTicket(
             "ws-1",
             DeskTicketDraft(subject = "s", message = "m"),
+            "key",
         )
 
         assertNull((result as ApiResult.Success).value)
     }
 
     @Test
-    fun `an idempotency key is minted PER CALL, so two submits get two keys`() = runTest {
-        // ⛔ PER SUBMIT, NOT PER SCREEN. A key held across submits would swallow the operator's
-        // second, genuinely different ticket as a duplicate — the exact inverse of the protection.
-        var next = 0
-        val api = FakeDeskApi().apply {
-            createResult = ApiResult.Success(
-                DeskTicketCreateResponse(success = true, ticket = ticket),
-            )
-        }
-        val repository = DeskRepository(api) { "key-${next++}" }
+    fun `the caller's idempotency key reaches the wire unchanged, on a create and on a reply`() = runTest {
+        // ⛔ ONLY THE CALLER KNOWS WHETHER THIS IS THE LAST WRITE AGAIN. A key minted here made a retry
+        // after a lost answer a second ticket, or a second reply in the customer's thread.
+        val api = FakeDeskApi()
+        val repository = DeskRepository(api)
 
-        repository.createTicket("ws-1", DeskTicketDraft(subject = "a", message = "m"))
-        repository.createTicket("ws-1", DeskTicketDraft(subject = "b", message = "m"))
+        repeat(2) { repository.createTicket("ws-1", DeskTicketDraft(subject = "a", message = "m"), "create-key") }
+        repeat(2) { repository.reply("ws-1", "tkt_1", "hi", "reply-key") }
 
-        assertEquals(listOf("key-0", "key-1"), api.createKeys)
+        assertEquals(listOf("create-key", "create-key"), api.createKeys)
+        assertEquals(listOf("reply-key", "reply-key"), api.replyKeys)
+    }
+
+    @Test
+    fun `drafts that differ only in what is trimmed away are one ticket as sent`() {
+        val typed = DeskTicketDraft(subject = " a ", message = "m\n", requesterName = " ", requesterEmail = "")
+
+        assertEquals(DeskTicketDraft(subject = "a", message = "m"), typed.asSent())
     }
 
     // ── The settings patch guard ─────────────────────────────────────────────
@@ -278,8 +283,8 @@ class DeskRepositoryTest {
         )
         assertTrue(repository.ticket("ws-1", "tkt_1") is ApiResult.DecodeFailure)
         val draft = DeskTicketDraft(subject = "Leak", message = "Drips")
-        assertTrue(repository.createTicket("ws-1", draft) is ApiResult.DecodeFailure)
-        assertTrue(repository.reply("ws-1", "tkt_1", "Tuesday.") is ApiResult.DecodeFailure)
+        assertTrue(repository.createTicket("ws-1", draft, "key") is ApiResult.DecodeFailure)
+        assertTrue(repository.reply("ws-1", "tkt_1", "Tuesday.", "key") is ApiResult.DecodeFailure)
         assertTrue(repository.setStatus("ws-1", "tkt_1", DeskTicketStatus.RESOLVED) is ApiResult.DecodeFailure)
     }
 
@@ -298,7 +303,7 @@ class DeskRepositoryTest {
             )
         }
 
-        val reply = (DeskRepository(api).reply("ws-1", "tkt_1", " Tuesday. ") as ApiResult.Success)
+        val reply = (DeskRepository(api).reply("ws-1", "tkt_1", " Tuesday. ", "key") as ApiResult.Success)
             .value
 
         assertEquals("waiting", reply.ticket!!.status)
@@ -318,7 +323,7 @@ class DeskRepositoryTest {
             )
         }
 
-        val reply = (DeskRepository(api).reply("ws-1", "tkt_1", "hi") as ApiResult.Success).value
+        val reply = (DeskRepository(api).reply("ws-1", "tkt_1", "hi", "key") as ApiResult.Success).value
 
         assertTrue(reply.deduplicated)
         assertNull(reply.ticket)

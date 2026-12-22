@@ -16,9 +16,11 @@ import com.distronode.districtai.core.model.DeskTicketSummary
 import com.distronode.districtai.core.model.WorkspaceRole
 import com.distronode.districtai.core.network.ApiResult
 import com.distronode.districtai.core.network.DeskApi
+import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -66,10 +68,11 @@ class DeskTicketViewModelTest {
     private fun viewModel(
         api: FakeDeskApi,
         role: WorkspaceRole? = WorkspaceRole.CLIENT,
+        ticketId: String = "tkt_1",
     ) = DeskTicketViewModel(
-        DeskRepository(api) { "key" },
+        DeskRepository(api),
         workspaceId = "ws-1",
-        ticketId = "tkt_1",
+        ticketId = ticketId,
         role = role,
     )
 
@@ -189,6 +192,93 @@ class DeskTicketViewModelTest {
         advanceUntilIdle()
 
         assertTrue(api.replyBodies.isEmpty())
+    }
+
+    // ── The reply's idempotency key ──────────────────────────────────────────
+
+    private val lost = ApiResult.NetworkFailure(java.io.IOException("the answer was lost"))
+
+    /** Types [body] and sends it, to its end. */
+    private fun TestScope.reply(model: DeskTicketViewModel, body: String) {
+        model.editDraft(body)
+        model.send()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `the same words keep their key after a lost answer`() = runTest {
+        // ⛔ THE REPLY MAY BE IN THE CUSTOMER'S THREAD ALREADY. Only the same key lets the server see
+        // the second attempt as the first one's repeat; a new key posts the reply twice.
+        val api = api().apply { replyResult = lost }
+        val model = viewModel(api)
+        advanceUntilIdle()
+
+        reply(model, "On it.")
+        // ⚠️ What is SENT is the same: the repository trims it.
+        reply(model, "On it. ")
+        api.replyResult = ApiResult.Success(DeskReplyResponse(success = true, deduplicated = true))
+        reply(model, "On it.")
+
+        assertEquals(3, api.replyKeys.size)
+        assertEquals("one reply, one key", 1, api.replyKeys.distinct().size)
+        // ⚠️ The route's schema is `z.string().uuid()`: any other string is a 400 for every reply.
+        assertEquals(api.replyKeys.first(), UUID.fromString(api.replyKeys.first()).toString())
+        assertEquals("", model.draft.value)
+    }
+
+    @Test
+    fun `changed words get a new key`() = runTest {
+        val api = api().apply { replyResult = lost }
+        val model = viewModel(api)
+        advanceUntilIdle()
+
+        reply(model, "On it.")
+        reply(model, "On it today.")
+
+        assertEquals(2, api.replyKeys.distinct().size)
+    }
+
+    @Test
+    fun `words changed and changed back keep their first key`() = runTest {
+        // ⛔ THE FIRST TRY MAY HAVE BEEN POSTED. What was tried in between does not change that.
+        val api = api().apply { replyResult = lost }
+        val model = viewModel(api)
+        advanceUntilIdle()
+
+        reply(model, "On it.")
+        reply(model, "On it today.")
+        reply(model, "On it.")
+
+        assertEquals(3, api.replyKeys.size)
+        assertEquals(api.replyKeys[0], api.replyKeys[2])
+        assertEquals(2, api.replyKeys.distinct().size)
+    }
+
+    @Test
+    fun `the same words after a success are a new reply`() = runTest {
+        // ⛔ "OK" TWICE IS TWO REPLIES. A key kept past a success would drop the second one.
+        val api = api()
+        val model = viewModel(api)
+        advanceUntilIdle()
+
+        reply(model, "OK")
+        reply(model, "OK")
+
+        assertEquals(listOf("OK", "OK"), api.replyBodies)
+        assertEquals(2, api.replyKeys.distinct().size)
+    }
+
+    @Test
+    fun `two tickets never share a key, even for the same words`() = runTest {
+        val api = api().apply { replyResult = lost }
+        val first = viewModel(api)
+        val second = viewModel(api, ticketId = "tkt_2")
+        advanceUntilIdle()
+
+        reply(first, "On it.")
+        reply(second, "On it.")
+
+        assertEquals(2, api.replyKeys.distinct().size)
     }
 
     // ── The status change ────────────────────────────────────────────────────
@@ -380,7 +470,7 @@ class DeskTicketViewModelTest {
     @Test
     fun `the factory builds a model for the ticket it was given`() = runTest {
         val api = api()
-        val model = DeskTicketViewModel.factory(DeskRepository(api) { "key" }, "ws-1", "tkt_1", WorkspaceRole.CLIENT)
+        val model = DeskTicketViewModel.factory(DeskRepository(api), "ws-1", "tkt_1", WorkspaceRole.CLIENT)
             .create(DeskTicketViewModel::class.java, CreationExtras.Empty)
         advanceUntilIdle()
 
@@ -432,7 +522,7 @@ class DeskTicketViewModelTest {
             }
         }
         val model = DeskTicketViewModel(
-            DeskRepository(gated) { "key" },
+            DeskRepository(gated),
             workspaceId = "ws-1",
             ticketId = "tkt_1",
             role = WorkspaceRole.CLIENT,

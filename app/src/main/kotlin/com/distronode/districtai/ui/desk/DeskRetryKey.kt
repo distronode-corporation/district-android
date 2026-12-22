@@ -29,10 +29,13 @@ internal class DeskRetryKey<T : Any> {
     /**
      * The write sent with [key] succeeded, so the next one is new even when it says the same.
      *
-     * ⚠️ BY KEY: the compose sheet can be dismissed while its ticket is on its way, and the answer
-     * must not take the key of the ticket written after it.
+     * ⚠️ THIS WRITE'S KEY ONLY. Another content that failed may have been written too, and still
+     * needs its own.
      */
     fun succeeded(key: String) {
         pending.values.remove(key)
     }
+
+    /** The form these writes were typed into is gone, so whatever is written next is new. */
+    fun clear() = pending.clear()
 }

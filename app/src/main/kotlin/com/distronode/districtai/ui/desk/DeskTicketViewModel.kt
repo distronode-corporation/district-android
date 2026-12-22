@@ -104,12 +104,14 @@ class DeskTicketViewModel(
                     _draft.value = ""
                     val reply = result.value
                     val echoed = reply.ticket
-                    if (echoed == null) {
+                    if (echoed == null || reply.deduplicated == true) {
+                        // ⛔ A REPLAYED ANSWER IS AS OLD AS THE FIRST WRITE. Its status may have been
+                        // changed since, so the thread is read again rather than given that status.
                         // ⛔ THE DEGRADED REPLAY: the reply landed and the server can no longer say
                         // which one it was. Re-reading is the only way to show the truth, and
                         // guessing a `waiting` status here is exactly the mistake this class exists
                         // to avoid.
-                        load()
+                        rereadAfterReply(reply.notified)
                     } else {
                         updateContent { latest ->
                             latest.copy(
@@ -123,6 +125,23 @@ class DeskTicketViewModel(
                 is ApiResult.Failure ->
                     updateContent { it.copy(sending = false, sendFailure = result.toFailureText()) }
             }
+        }
+    }
+
+    /**
+     * Read the thread again for a reply that was posted and cannot be shown from its answer.
+     *
+     * ⛔ A FAILED READ LEAVES THE THREAD THAT IS ON SCREEN. A failure in its place would read as if
+     * the reply had failed, and it would be typed again under a new key.
+     */
+    private suspend fun rereadAfterReply(notified: Boolean?) {
+        val read = repository.ticket(workspaceId, ticketId)
+        updateContent { latest ->
+            latest.copy(
+                ticket = (read as? ApiResult.Success)?.value ?: latest.ticket,
+                sending = false,
+                lastNotified = notified,
+            )
         }
     }
 

@@ -10,15 +10,12 @@ import com.distronode.districtai.core.model.DeskBounds
 import com.distronode.districtai.core.model.DeskSettings
 import com.distronode.districtai.core.model.DeskSettingsResponse
 import com.distronode.districtai.core.model.DeskTicketCreateResponse
-import com.distronode.districtai.core.model.DeskTicketDraft
 import com.distronode.districtai.core.model.DeskTicketStatus
 import com.distronode.districtai.core.model.DeskTicketSummary
 import com.distronode.districtai.core.model.DeskTicketsResponse
 import com.distronode.districtai.core.model.WorkspaceRole
 import com.distronode.districtai.core.network.ApiResult
-import com.distronode.districtai.core.network.DeskApi
 import java.util.UUID
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -374,47 +371,39 @@ class DeskViewModelTest {
     }
 
     @Test
-    fun `a success leaves the key of a newer ticket alone`() = runTest {
-        // ⛔ THE SHEET CAN BE DISMISSED WHILE A TICKET IS ON ITS WAY, and the next one written before
-        // the first is answered. That answer must not take the second ticket's key with it.
+    fun `the same ticket in a reopened sheet is a new ticket`() = runTest {
+        // ⛔ A KEY KEPT PAST THE SHEET would make the server drop the new ticket as a repeat.
         val api = api().apply { createResult = lost }
-        val firstAnswer = CompletableDeferred<Unit>()
-        val secondAnswer = CompletableDeferred<Unit>()
-        val gates = ArrayDeque(listOf(firstAnswer, secondAnswer))
-        val keys = mutableListOf<String?>()
-        val gated = object : DeskApi by api {
-            override suspend fun createDeskTicket(
-                workspaceId: String,
-                draft: DeskTicketDraft,
-                idempotencyKey: String?,
-            ): ApiResult<DeskTicketCreateResponse> {
-                keys += idempotencyKey
-                gates.removeFirstOrNull()?.await()
-                return api.createDeskTicket(workspaceId, draft, idempotencyKey)
-            }
+        val model = viewModel(api)
+        advanceUntilIdle()
+
+        repeat(2) {
+            model.fill()
+            model.submit()
+            advanceUntilIdle()
+            model.discardDraft()
         }
-        val model = DeskViewModel(DeskRepository(gated), "ws-1", WorkspaceRole.CLIENT)
+
+        assertEquals(2, api.createKeys.distinct().size)
+    }
+
+    @Test
+    fun `a sheet cannot be discarded while its ticket is on its way`() = runTest {
+        // ⛔ THE ANSWER MAY BE LOST, and the retry needs the same draft and the same key.
+        val api = api().apply { createResult = lost }
+        val model = viewModel(api)
         advanceUntilIdle()
 
-        model.fill(subject = "First")
+        model.fill()
         model.submit()
-        advanceUntilIdle()
         model.discardDraft()
-        model.fill(subject = "Second")
+        advanceUntilIdle()
+        assertEquals("Leaking tap", model.compose.value.subject)
         model.submit()
         advanceUntilIdle()
 
-        api.createResult = ApiResult.Success(DeskTicketCreateResponse(success = true, ticket = ticket))
-        firstAnswer.complete(Unit)
-        advanceUntilIdle()
-        api.createResult = lost
-        secondAnswer.complete(Unit)
-        advanceUntilIdle()
-        model.submit()
-        advanceUntilIdle()
-
-        assertEquals(3, keys.size)
-        assertEquals("the second ticket's retry keeps its key", keys[1], keys[2])
+        assertEquals(2, api.createKeys.size)
+        assertEquals("one ticket, one key", 1, api.createKeys.distinct().size)
     }
 
     @Test

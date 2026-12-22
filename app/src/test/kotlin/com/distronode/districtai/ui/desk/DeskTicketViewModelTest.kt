@@ -148,6 +148,58 @@ class DeskTicketViewModelTest {
     }
 
     @Test
+    fun `a replayed reply re-reads rather than bringing back the first write's status`() = runTest {
+        // ⛔ THE TICKET MAY HAVE BEEN RESOLVED SINCE. The replay carries it as it was at the first
+        // write, so adopting that status would show it as waiting again.
+        val api = api().apply {
+            replyResult = ApiResult.Success(
+                DeskReplyResponse(
+                    success = true,
+                    ticket = DeskTicketSummary(id = "tkt_1", status = "waiting"),
+                    deduplicated = true,
+                ),
+            )
+        }
+        val model = viewModel(api)
+        advanceUntilIdle()
+        val before = api.ticketDetailReads
+        val status = detail.status
+
+        model.editDraft("Done.")
+        model.send()
+        advanceUntilIdle()
+
+        assertTrue("the thread must be re-read", api.ticketDetailReads > before)
+        assertEquals(status, (model.state.value as DeskTicketUiState.Content).ticket.status)
+        assertEquals("", model.draft.value)
+    }
+
+    @Test
+    fun `a replayed reply whose thread cannot be read again keeps the thread on screen`() = runTest {
+        // ⛔ THE REPLY IS POSTED WHATEVER THE NEXT READ SAYS. A failure screen would read as if it was
+        // not, and it would be typed again under a new key.
+        val api = api().apply {
+            replyResult = ApiResult.Success(
+                DeskReplyResponse(success = true, deduplicated = true, notified = true),
+            )
+        }
+        val model = viewModel(api)
+        advanceUntilIdle()
+        api.ticketResult = ApiResult.NetworkFailure(java.io.IOException())
+
+        model.editDraft("Done.")
+        model.send()
+        advanceUntilIdle()
+
+        val state = model.state.value as DeskTicketUiState.Content
+        assertEquals(listOf("m1"), state.messages.map { it.id })
+        assertFalse(state.sending)
+        assertNull(state.sendFailure)
+        assertEquals(true, state.lastNotified)
+        assertEquals("", model.draft.value)
+    }
+
+    @Test
     fun `a failed reply keeps the thread AND the draft`() = runTest {
         val api = api().apply {
             replyResult = ApiResult.RateLimited("Too many replies in the last hour.")

@@ -175,8 +175,8 @@ class DeskViewModel(
      * down with a message naming the subject and description, both of which were filled in.
      *
      * ⛔ THE SAME TICKET SENT AGAIN AFTER A FAILURE KEEPS ITS IDEMPOTENCY KEY, so one whose answer
-     * was lost is not opened twice. A changed ticket, and any ticket after a success, gets a new
-     * key: see [DeskRetryKey]. The key goes by what is SENT ([asSent]), so a trailing space does not
+     * was lost is not opened twice. A changed ticket gets a new key, and so does any ticket after a
+     * success or in a reopened sheet: see [DeskRetryKey]. The key goes by what is SENT ([asSent]), so a trailing space does not
      * make it a different ticket.
      */
     fun submit() {
@@ -196,7 +196,7 @@ class DeskViewModel(
         viewModelScope.launch {
             when (val result = repository.createTicket(workspaceId, ticket, key)) {
                 is ApiResult.Success -> {
-                    createKey.succeeded(key)
+                    createKey.clear()
                     // ⚠️ A DEDUPLICATED SUBMIT CARRIES NO TICKET AND IS STILL A SUCCESS. The ticket
                     // exists; we have no row to show, so the queue is re-read rather than appended
                     // to.
@@ -214,7 +214,15 @@ class DeskViewModel(
         _submitted.value = null
     }
 
+    /**
+     * The sheet was closed, so the next one starts empty and its ticket is a new one.
+     *
+     * ⛔ NOT WHILE A TICKET IS ON ITS WAY. Its answer can still be lost, and then the draft and its
+     * key are what the retry needs. The sheet does not close then either ([DeskComposeSheet]).
+     */
     fun discardDraft() {
+        if (_compose.value.submitting) return
+        createKey.clear()
         _compose.value = DeskComposeState()
     }
 

@@ -82,7 +82,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   try used a preview session (#231).
 - A Desk reply or ticket sent again after its answer was lost no longer arrives twice: the same
   words keep the idempotency key of their first try. Changed words, and the next reply or ticket
-  after one that went through, still get their own.
+  after one that went through, still get their own, and so does a ticket written after the
+  new-ticket dialog was closed. That dialog now stays open until its ticket is answered.
 - After an A2P 10DLC or toll-free verification filing goes through, its form clears, as the
   SIP trunk and registration forms already do, so the same once-only filing cannot be sent
   again from the screen (#232).

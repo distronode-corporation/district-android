@@ -4,6 +4,7 @@
 
 package com.distronode.districtai.ui.desk
 
+import androidx.activity.ComponentDialog
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -24,6 +25,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 
 /**
  * Raising a ticket on a customer's behalf.
@@ -204,8 +206,27 @@ class DeskComposeSheetTest {
             DESK_COMPOSE_PHONE_DESCRIPTION,
         ).forEach { composeRule.onNodeWithTag(it).assertIsNotEnabled() }
         cancel().assertIsNotEnabled()
+        pressBackOnDialog()
 
         assertEquals(0, recorder.dismissals)
+    }
+
+    /** ⚠️ The dialog is a window of its own, so the back gesture goes to it and not to the activity. */
+    private fun pressBackOnDialog() {
+        composeRule.runOnIdle {
+            (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `the back gesture reports the dismissal when nothing is in flight`() {
+        val recorder = Recorder()
+        render(recorder = recorder)
+
+        pressBackOnDialog()
+
+        assertEquals(1, recorder.dismissals)
     }
 
     @Test

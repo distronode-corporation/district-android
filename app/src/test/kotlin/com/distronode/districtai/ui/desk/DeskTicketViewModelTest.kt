@@ -515,7 +515,9 @@ class DeskTicketViewModelTest {
     }
 
     @Test
-    fun `the next successful reply clears the notice, and a failed one does not`() = runTest {
+    fun `a later reply that is shown keeps the notice for the one that is not, until a reload shows it`() = runTest {
+        // ⛔ THE LATER REPLY'S ANSWER BRINGS ONLY ITSELF. With the notice gone the first reply is
+        // missing with nothing said, and is typed again.
         val api = api()
         val model = notShown(api)
 
@@ -531,7 +533,33 @@ class DeskTicketViewModelTest {
             ),
         )
         reply(model, "Anything else?")
+        assertEquals(listOf("m1", "m3"), content(model).messages.map { it.id })
+        assertTrue(content(model).replyNotShown)
+
+        api.ticketResult = withReply
+        model.reload()
+        advanceUntilIdle()
         assertFalse(content(model).replyNotShown)
+    }
+
+    @Test
+    fun `a sent reply answered without its message is read back, and said to be missing if it cannot be`() = runTest {
+        // ⛔ ADOPTING SUCH AN ANSWER would leave the reply out of the thread with nothing said.
+        val api = api()
+        val model = viewModel(api)
+        advanceUntilIdle()
+        api.replyResult = ApiResult.Success(
+            DeskReplyResponse(success = true, ticket = DeskTicketSummary(id = "tkt_1", status = "waiting")),
+        )
+
+        api.ticketResult = withReply
+        reply(model, "Done.")
+        assertEquals(listOf("m1", "m2"), content(model).messages.map { it.id })
+        assertFalse(content(model).replyNotShown)
+
+        api.ticketResult = lost
+        reply(model, "Anything else?")
+        assertTrue(content(model).replyNotShown)
     }
 
     // ── The status change ────────────────────────────────────────────────────

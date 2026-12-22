@@ -233,13 +233,18 @@ class LiveKitCallEngineTest {
             body.complete(Unit)
             assertTrue(joining.isCompleted)
             assertTrue(thrown is CancellationException)
+            assertEquals("nothing failed", emptyList<Throwable>(), thrown!!.suppressed.toList())
+            // ⚠️ Again once the join has ended, which may have connected the room after the first.
+            verify(exactly = 2) { room.disconnect() }
         }
 
     @Test
     fun `a cancelled join is waited for even when leaving the room throws`() =
         runTest(UnconfinedTestDispatcher()) {
             val body = joinRunsInTheRoom()
-            every { room.disconnect() } throws IllegalStateException("the room is gone")
+            val first = IllegalStateException("not now")
+            val second = IllegalStateException("still not")
+            every { room.disconnect() } throws first andThenThrows second
             val engine = engine()
             var thrown: Throwable? = null
             val joining = launch {
@@ -251,6 +256,7 @@ class LiveKitCallEngineTest {
             assertFalse("the SDK's join is still running", joining.isCompleted)
             body.complete(Unit)
             assertTrue("the cancellation, not the disconnect's error", thrown is CancellationException)
+            assertEquals("which it carries", listOf(first, second), thrown!!.suppressed.toList())
         }
 
     @Test

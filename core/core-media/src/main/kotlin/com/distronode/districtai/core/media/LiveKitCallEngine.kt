@@ -137,6 +137,11 @@ class LiveKitCallEngine(
      * the join's work can still be running then, and a caller that goes on to [release] frees the
      * room under it. So the SDK's call is kept out of the caller's cancellation: that leaves the
      * room, which cancels the join, and then waits for it.
+     *
+     * ⚠️ THE ROOM IS LEFT AGAIN ONCE THE JOIN HAS ENDED: the join may have connected it after the
+     * first disconnect, or that one may have thrown. On a room already left, the SDK's disconnect
+     * returns at once. One that throws does not end the wait, and goes to the caller on the
+     * cancellation, as suppressed.
      */
     private suspend fun join(url: String, token: String) {
         val joining = CoroutineScope(currentCoroutineContext() + NonCancellable)
@@ -144,10 +149,9 @@ class LiveKitCallEngine(
         val joined = try {
             joining.await()
         } catch (cancelled: CancellationException) {
-            // ⚠️ A disconnect that throws changes nothing here: the join is waited for either way, and
-            // the caller still sees its cancellation.
-            runCatching { room.disconnect() }
+            runCatching { room.disconnect() }.onFailure(cancelled::addSuppressed)
             withContext(NonCancellable) { joining.join() }
+            runCatching { room.disconnect() }.onFailure(cancelled::addSuppressed)
             throw cancelled
         }
         joined.getOrThrow()

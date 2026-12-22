@@ -108,21 +108,24 @@ class DeskTicketViewModel(
                     _draft.value = ""
                     val reply = result.value
                     val echoed = reply.ticket
-                    if (echoed == null || reply.deduplicated == true) {
+                    val message = reply.message
+                    if (echoed == null || message == null || reply.deduplicated == true) {
                         // ⛔ A REPLAYED ANSWER IS AS OLD AS THE FIRST WRITE. Its status may have been
                         // changed since, so the thread is read again rather than given that status.
                         // ⛔ THE DEGRADED REPLAY: the reply landed and the server can no longer say
                         // which one it was. Re-reading is the only way to show the truth, and
                         // guessing a `waiting` status here is exactly the mistake this class exists
                         // to avoid.
+                        // ⛔ AN ANSWER WITHOUT ITS MESSAGE cannot show the reply either.
                         reread { it.copy(sending = false, lastNotified = reply.notified) }
                     } else {
+                        // ⛔ [DeskTicketUiState.Content.replyNotShown] IS LEFT AS IT IS: this answer
+                        // brings its own message, never the earlier one that is missing.
                         updateContent { latest ->
                             latest.copy(
-                                ticket = latest.ticket.adopting(echoed, appending = reply.message),
+                                ticket = latest.ticket.adopting(echoed, appending = message),
                                 sending = false,
                                 lastNotified = reply.notified,
-                                replyNotShown = false,
                             )
                         }
                     }

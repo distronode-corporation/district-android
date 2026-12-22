@@ -82,7 +82,8 @@ sealed interface DeskTicketUiState {
         val lastNotified: Boolean? = null,
         /**
          * ⛔ A REPLY WAS SENT AND [ticket] DOES NOT SHOW IT: the read that would have shown it failed.
-         * Not a [sendFailure], which would have the operator send it a second time.
+         * Not a [sendFailure], which would have the operator send it a second time. Only a read of
+         * the whole thread clears it; a later reply that is shown does not.
          */
         val replyNotShown: Boolean = false,
         /** The operator's own read for [replyNotShown] is in flight. */

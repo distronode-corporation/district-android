@@ -5,6 +5,7 @@
 package com.distronode.districtai.ui.dialer
 
 import com.distronode.districtai.call.CALL_TICK_MILLIS
+import com.distronode.districtai.call.CallLine
 import com.distronode.districtai.call.CallSessionCore
 import com.distronode.districtai.call.newCallScope
 import com.distronode.districtai.core.media.CallEngine
@@ -139,6 +140,12 @@ class SoftphoneSessionFactory(
     private val engineScopeFactory: () -> CoroutineScope = ::newCallScope,
     /** ⚠️ The timer's granularity, not a poll interval — nothing is fetched. Injectable for tests. */
     private val tickMillis: Long = CALL_TICK_MILLIS,
+    /**
+     * ⛔ THE APP'S ONE LINE IN PRODUCTION, shared with `IncomingCallController`; the default is for a
+     * test with no inbound side. `DialerViewModel` takes and frees it, not the session: a call is
+     * already on the line while its dial is in flight, before there is a session.
+     */
+    internal val line: CallLine = CallLine(),
 ) {
 
     /**

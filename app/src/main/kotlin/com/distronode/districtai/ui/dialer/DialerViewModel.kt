@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.distronode.districtai.R
+import com.distronode.districtai.call.CallLine
 import com.distronode.districtai.core.data.CallControlRepository
 import com.distronode.districtai.core.data.CallsRepository
 import com.distronode.districtai.core.data.DialOutcome
@@ -46,7 +47,8 @@ import kotlinx.coroutines.launch
  *     call to the same person, billed again.
  *  2. **One call at a time, and a second tap while one is live is dropped** — not queued, not
  *     allowed to replace. Two engines would fight over the device's audio focus, which is the
- *     failure `CallEngine` itself warns about, and the operator would be on two calls.
+ *     failure `CallEngine` itself warns about, and the operator would be on two calls. ⛔ AN INBOUND
+ *     CALL COUNTS: both directions share one [CallLine], taken before the dial goes out.
  *  3. **The microphone is required, unlike a meeting.** A room is joinable listen-only; a phone
  *     call is not. Placing one with no microphone bills the workspace for a call the callee
  *     experiences as silence, so a denied permission REFUSES the dial rather than degrading it.
@@ -317,6 +319,7 @@ class DialerViewModel(
         // awaiting a timeout here would hold the call screen open on a call the operator has
         // already finished with.
         requestServerHangUp()
+        sessions.line.free(this)
         // ⚠️ A dial still in flight is marked abandoned so its response tears itself down rather
         // than building a session for a call nobody is on.
         // ⛔ AND THE OPTIMISTIC CALL STATE GOES WITH IT, HERE RATHER THAN WHEN THE RESPONSE LANDS.
@@ -377,6 +380,9 @@ class DialerViewModel(
     }
 
     private fun placeCall(number: String) {
+        // ⛔ A CALL CAN RING BETWEEN THE TAP AND THE PERMISSION'S ANSWER. The ringing screen is over
+        // this one by then, so the dial is dropped like any second call, with nothing to say here.
+        if (!sessions.line.take(this)) return
         dialing = true
         // ⛔ THE LAST CALL'S BOOKKEEPING GOES BEFORE THIS CALL'S STARTS. The id goes too: a hang-up
         // before this dial answers must not find the last call's and spend the latch on it.
@@ -410,6 +416,10 @@ class DialerViewModel(
                         mirror?.cancel()
                         mirror = viewModelScope.launch {
                             live.state.collect { call ->
+                                // ⛔ THE FAR END HANGING UP, OR A FAILED JOIN, ENDS THE CALL BUT NOT THE
+                                // SCREEN, which waits for the operator. The line is free already:
+                                // held until they come back, it would drop every ring meanwhile.
+                                if (call.isOver) sessions.line.free(this@DialerViewModel)
                                 _state.value = _state.value.copy(call = call)
                             }
                         }
@@ -427,6 +437,8 @@ class DialerViewModel(
                 is DialOutcome.NotPlaced -> _state.refuse(outcome.failure.toFailureText())
             }
             dialing = false
+            // ⚠️ No session means no call: it was refused, or hung up before it began.
+            if (session == null) sessions.line.free(this@DialerViewModel)
         }
     }
 
@@ -438,6 +450,7 @@ class DialerViewModel(
             callControl: CallControlRepository,
             engineFactory: CallEngineFactory,
             telecom: TelecomBridge,
+            line: CallLine,
             numbers: NumbersRepository,
             countryMemory: DialerCountryMemory,
             workspaceId: String,
@@ -448,7 +461,7 @@ class DialerViewModel(
                     dialRepository = dialRepository,
                     callsRepository = callsRepository,
                     callControl = callControl,
-                    sessions = SoftphoneSessionFactory(engineFactory, telecom),
+                    sessions = SoftphoneSessionFactory(engineFactory, telecom, line = line),
                     numbers = numbers,
                     countryMemory = countryMemory,
                     workspaceId = workspaceId,

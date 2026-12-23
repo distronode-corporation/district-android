@@ -64,8 +64,26 @@ internal class CallSessionCore(
 
     private var timer: Job? = null
 
+    private var telecomTold = false
+
+    /**
+     * Tell Telecom this call is over, once.
+     *
+     * ⛔ A SECOND TIME CAN REACH ANOTHER CALL. Telecom holds one connection and does not ask whose end
+     * it is told of. A call that failed or was hung up at the far end keeps its screen until the
+     * user leaves it, a new call can ring meanwhile, and this one's own [end] would then end that.
+     */
+    private fun leaveTelecom() {
+        if (telecomTold) return
+        telecomTold = true
+        telecom.setDisconnected()
+    }
+
     /**
      * Mirror the engine's connection and microphone onto [state].
+     *
+     * ⛔ A ROOM THAT CLOSED UNDER THE CALL ENDS IT FOR TELECOM TOO. Left until the user pressed Hang up,
+     * the connection kept audio focus, and the ringer suppressed, for a call nobody was on.
      *
      * @param observeScope the owner's scope. ⚠️ The collectors feed the UI, so they should stop when
      *   the screen does; the disconnect is the one thing that must not, and it runs in [scope].
@@ -73,6 +91,7 @@ internal class CallSessionCore(
     fun observe(observeScope: CoroutineScope) {
         observeScope.launch {
             engine.connectionState.collect { connection ->
+                if (connection is CallConnectionState.Disconnected) leaveTelecom()
                 _state.value = _state.value.copy(connection = connection)
             }
         }
@@ -112,7 +131,7 @@ internal class CallSessionCore(
         if (failure is CancellationException) throw failure
         if (released) return false
         if (failure != null) {
-            telecom.setDisconnected()
+            leaveTelecom()
             _state.value = _state.value.copy(connection = CallConnectionState.Failed(failure.message))
             return false
         }
@@ -156,7 +175,7 @@ internal class CallSessionCore(
         timer?.cancel()
         timer = null
         _state.value = _state.value.copy(ended = true)
-        telecom.setDisconnected()
+        leaveTelecom()
         scope.launch {
             try {
                 engine.disconnect()

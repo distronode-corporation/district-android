@@ -82,6 +82,11 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   being billed, until the service timed it out (#233).
 - A call hung up while it was still being placed or joined no longer makes the next call vanish
   from the screen while the other phone rings (#234).
+- A call that comes in while you are on a call you placed no longer cuts the system's side of that
+  call, and can no longer be answered into a second room with the same microphone. It goes to the
+  service's own fallback, as a second incoming call already did (#229).
+- A placed call the other side has hung up, or that failed to connect, gives the audio back at
+  once instead of when its screen is closed.
 - Attaching a very large photo, or picking one as a logo or for the booking page, says it is too
   large instead of running the app out of memory: only as much of the file is read as the 5 MB
   rule needs (#235).

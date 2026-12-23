@@ -621,19 +621,37 @@ class ActiveRoomViewModelTest {
         vm.onPermissionsResult(microphoneGranted = true, cameraGranted = true)
         runCurrent()
 
-        // The join is still turning the microphone on, so this press asks for it off.
-        vm.toggleMicrophone()
         vm.toggleCamera()
         vm.toggleCamera()
         runCurrent()
-        assertFalse("nothing is shown before it is so", vm.state.value.micEnabled || vm.state.value.cameraEnabled)
+        assertFalse("nothing is shown before it is so", vm.state.value.cameraEnabled)
         gate.complete(Unit)
         advanceUntilIdle()
 
-        assertEquals(listOf("mic:true", "mic:false"), engine.calls.filter { it.startsWith("mic:") })
         assertEquals(listOf("camera:true", "camera:false"), engine.calls.filter { it.startsWith("camera:") })
-        assertFalse(vm.state.value.micEnabled)
         assertFalse(vm.state.value.cameraEnabled)
+    }
+
+    @Test
+    fun `a press while the join still turns the microphone on asks for what its button said`() = runTest {
+        // ⛔ THE BUTTON SAYS UNMUTE UNTIL THE JOIN'S OWN PUBLISH IS DONE, up to 20 s on a bad network. Counted
+        // as a press, that publish made one press on Unmute end muted. Two presses are still on, then off.
+        for ((presses, asked) in listOf(1 to listOf("mic:true"), 2 to listOf("mic:true", "mic:false"))) {
+            val gate = CompletableDeferred<Unit>()
+            val engine = FakeCallEngine()
+            val vm = roomOn(slowMedia(gate, engine))
+            vm.onPermissionsResult(microphoneGranted = true, cameraGranted = true)
+            runCurrent()
+            assertFalse("the button says Unmute", vm.state.value.micEnabled)
+
+            repeat(presses) { vm.toggleMicrophone() }
+            runCurrent()
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals("$presses", listOf("mic:true") + asked, engine.calls.filter { it.startsWith("mic:") })
+            assertEquals("$presses", presses == 1, vm.state.value.micEnabled)
+        }
     }
 
     @Test

@@ -15,23 +15,29 @@ import kotlinx.coroutines.sync.withLock
  * and a second press during it that read the engine would ask for the same thing again: two quick
  * presses, on and off, left the camera on. The changes are made one at a time, in order.
  *
+ * ⚠️ THE OWNER'S OWN CHANGE ([turnTo]) IS NOT A PRESS. The button says Unmute until a join's publish is
+ * done, so a press during it asks for on, as the person read it, and not for the opposite of the join.
+ *
  * @param isOn what the engine reports. @param set the engine's own change.
  */
 internal class MediaSwitch(private val isOn: () -> Boolean, private val set: suspend (Boolean) -> Unit) {
 
     private val turn = Mutex()
 
-    /** The last change asked for while any is still waiting or running, or null. */
+    /** What the last press asked for, while any press is still waiting or running, or null. */
     private var wanted: Boolean? = null
     private var pending = 0
 
-    suspend fun press() = turnTo(!(wanted ?: isOn()))
+    /** The owner's own change. ⚠️ Throws what the SDK throws. */
+    suspend fun turnTo(on: Boolean) = turn.withLock { set(on) }
 
-    suspend fun turnTo(on: Boolean) {
+    /** The person pressed the button. */
+    suspend fun press() {
+        val on = !(wanted ?: isOn())
         wanted = on
         pending += 1
         try {
-            turn.withLock { attemptMedia { set(on) } }
+            attemptMedia { turnTo(on) }
         } finally {
             pending -= 1
             if (pending == 0) wanted = null

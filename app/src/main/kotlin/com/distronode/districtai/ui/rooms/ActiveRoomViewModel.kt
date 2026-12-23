@@ -241,7 +241,7 @@ class ActiveRoomViewModel(
         // SDK cannot publish leaves the person in the room, shown as muted: they can still listen, and
         // press Unmute to try again.
         if (_state.value.canPublish && _state.value.permissions.microphoneGranted) {
-            microphone.turnTo(true)
+            attemptMedia { microphone.turnTo(true) }
         }
     }
 

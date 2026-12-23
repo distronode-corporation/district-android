@@ -30,6 +30,10 @@ import android.telecom.PhoneAccountHandle
  * registry is where the owner left one, and routing through it means a connection can never hold a
  * handler belonging to a call that has already ended.
  *
+ * ⛔ A CONNECTION IS BUILT ONLY FOR THE CALL THAT IS ARMED, AND A LATE ONE IS CANCELLED. Telecom asks
+ * on its own schedule, so the call can be over, or another one live, by then. See
+ * [DistrictCallRegistry.arm] for the id that tells them apart.
+ *
  * ⚠️ DECLARED IN THE MANIFEST WITH `BIND_TELECOM_CONNECTION_SERVICE`, which is a SYSTEM-signature
  * permission: it is not something this app holds, it is what this app REQUIRES of whoever binds, and
  * it is what stops another app binding this service and driving its calls. Without it the platform
@@ -55,6 +59,7 @@ class DistrictConnectionService : android.telecom.ConnectionService() {
                 DisconnectCause(DisconnectCause.ERROR, "No number to dial"),
             )
         }
+        if (!DistrictCallRegistry.awaits(request.callId())) return Connection.createCanceledConnection()
         val connection = DistrictConnection.outgoing(number) { DistrictCallRegistry.requestHangUp() }
         DistrictCallRegistry.adopt(connection)
         return connection
@@ -63,12 +68,12 @@ class DistrictConnectionService : android.telecom.ConnectionService() {
     /**
      * Build the RINGING connection for a call a push told us about.
      *
-     * ⛔ THE REQUEST IS NOT READ AT ALL, WHICH IS THE OPPOSITE OF THE OUTGOING PATH AND IS RIGHT FOR
-     * THE OPPOSITE REASON. An outgoing request echoes back the address the bridge supplied, so it is
+     * ⛔ NOTHING IN THE REQUEST BUT OUR OWN ID IS READ, WHICH IS THE OPPOSITE OF THE OUTGOING PATH AND
+     * IS RIGHT FOR THE OPPOSITE REASON. An outgoing request echoes back the address the bridge supplied, so it is
      * the source of truth for the number. An incoming one carries whatever `addNewIncomingCall`'s
      * extras carried — and this app deliberately supplies no address, because the push payload
      * carries identifiers only and inventing one would write a meaningless string into the system
-     * call log. There is nothing here worth reading, and a request that arrived with an address
+     * call log. There is nothing else here worth reading, and a request that arrived with an address
      * would be one this app did not put there.
      *
      * ⛔ IT IS NEVER REFUSED FOR MISSING DATA, UNLIKE THE OUTGOING PATH. A failed connection here
@@ -85,6 +90,7 @@ class DistrictConnectionService : android.telecom.ConnectionService() {
         connectionManagerPhoneAccount: PhoneAccountHandle?,
         request: ConnectionRequest?,
     ): Connection {
+        if (!DistrictCallRegistry.awaits(request.callId())) return Connection.createCanceledConnection()
         val connection = DistrictConnection.incoming(
             onHangUp = { DistrictCallRegistry.requestHangUp() },
             onAnswerRequested = { DistrictCallRegistry.requestAnswer() },
@@ -99,13 +105,13 @@ class DistrictConnectionService : android.telecom.ConnectionService() {
      * object's to stop: the call's owner is not reachable from a system-constructed service. What
      * this override buys is that the registry does not keep a handler armed for a call the OS never
      * made, which would otherwise let a LATER stray callback hang up a call this one has nothing to
-     * do with.
+     * do with. ⛔ By id, because the refusal itself can be the late one.
      */
     override fun onCreateOutgoingConnectionFailed(
         connectionManagerPhoneAccount: PhoneAccountHandle?,
         request: ConnectionRequest?,
     ) {
-        DistrictCallRegistry.disarm()
+        DistrictCallRegistry.disarm(request.callId())
     }
 
     /**
@@ -120,6 +126,10 @@ class DistrictConnectionService : android.telecom.ConnectionService() {
         connectionManagerPhoneAccount: PhoneAccountHandle?,
         request: ConnectionRequest?,
     ) {
-        DistrictCallRegistry.disarm()
+        DistrictCallRegistry.disarm(request.callId())
     }
 }
+
+/** The id the bridge gave this call, or null when the request carries none. */
+private fun ConnectionRequest?.callId(): String? =
+    this?.extras?.getString(AndroidTelecomBridge.EXTRA_CALL_ID)

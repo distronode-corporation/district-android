@@ -20,6 +20,7 @@ import com.distronode.districtai.ui.ROBOLECTRIC_SDK
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -101,6 +102,11 @@ class AndroidTelecomBridgeTest {
         )
         assertEquals(handle, account)
         assertFalse(placed.extras.getBoolean(TelecomManager.EXTRA_START_CALL_WITH_VIDEO_STATE, true))
+        // ⚠️ Telecom passes on only what is in this inner bundle, so the id is looked for there.
+        val id = placed.extras.getBundle(TelecomManager.EXTRA_OUTGOING_CALL_EXTRAS)
+            ?.getString(AndroidTelecomBridge.EXTRA_CALL_ID)
+        assertNotNull(id)
+        assertTrue("it is the armed call's", DistrictCallRegistry.awaits(id))
 
         DistrictCallRegistry.requestHangUp()
         assertEquals("the OS's hang-up reaches the dialler", 1, hangUps)
@@ -113,7 +119,11 @@ class AndroidTelecomBridgeTest {
         assertTrue(registeredSelfManaged())
         val ring = telecom.onlyIncomingCall
         assertEquals(handle, ring.phoneAccount)
-        assertTrue("no caller is known, so none is claimed", ring.extras.isEmpty)
+        assertEquals(
+            "no caller is known, so none is claimed",
+            setOf(AndroidTelecomBridge.EXTRA_CALL_ID),
+            ring.extras.keySet(),
+        )
 
         DistrictCallRegistry.requestAnswer()
         DistrictCallRegistry.requestHangUp()
@@ -138,6 +148,21 @@ class AndroidTelecomBridgeTest {
         // ⛔ The app's own hang-up disarms first, so it cannot come back round as the OS's.
         DistrictCallRegistry.requestHangUp()
         assertEquals(0, hangUps)
+    }
+
+    @Test
+    fun `a ring that ends before the framework built its connection leaves none behind`() {
+        val bridge = AndroidTelecomBridge(context)
+        bridge.startIncoming(onSystemAnswer = { answers++ }, onSystemHangUp = { hangUps++ })
+        val late = telecom.onlyIncomingCall
+        bridge.setDisconnected()
+        bridge.startOutgoing("+14165550100") { hangUps++ }
+
+        assertEquals(Connection.STATE_DISCONNECTED, checkNotNull(telecom.allowIncomingCall(late)).state)
+
+        assertNull(DistrictCallRegistry.current())
+        DistrictCallRegistry.requestHangUp()
+        assertEquals("the newer call keeps its handler", 1, hangUps)
     }
 
     @Test

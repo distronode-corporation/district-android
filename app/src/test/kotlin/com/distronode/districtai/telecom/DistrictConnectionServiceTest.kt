@@ -22,6 +22,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -55,6 +56,12 @@ class DistrictConnectionServiceTest {
 
     private val service = DistrictConnectionService()
 
+    /** A call is live in the app in every test here that does not say otherwise. */
+    @Before
+    fun setUp() {
+        DistrictCallRegistry.arm(onSystemHangUp = {}, onSystemAnswer = {})
+    }
+
     @After
     fun tearDown() {
         DistrictCallRegistry.disarm()
@@ -63,7 +70,7 @@ class DistrictConnectionServiceTest {
 
     private fun bridge() = AndroidTelecomBridge(ApplicationProvider.getApplicationContext())
 
-    private fun request(number: String? = "+14165550100"): ConnectionRequest {
+    private fun request(number: String? = "+14165550100", id: String? = null): ConnectionRequest {
         val handle = PhoneAccountHandle(
             ComponentName(
                 ApplicationProvider.getApplicationContext<android.content.Context>(),
@@ -72,7 +79,8 @@ class DistrictConnectionServiceTest {
             AndroidTelecomBridge.ACCOUNT_ID,
         )
         val address = number?.let { Uri.fromParts(PhoneAccount.SCHEME_TEL, it, null) }
-        return ConnectionRequest(handle, address, Bundle())
+        val extras = Bundle().apply { id?.let { putString(AndroidTelecomBridge.EXTRA_CALL_ID, it) } }
+        return ConnectionRequest(handle, address, extras)
     }
 
     @Test
@@ -221,12 +229,72 @@ class DistrictConnectionServiceTest {
         // it will not honour. Leaving a handler armed would let a later stray callback hang up a
         // call this one has nothing to do with.
         var hangUps = 0
-        DistrictCallRegistry.arm(onSystemHangUp = { hangUps++ })
+        val id = DistrictCallRegistry.arm(onSystemHangUp = { hangUps++ })
 
-        service.onCreateOutgoingConnectionFailed(null, request())
+        service.onCreateOutgoingConnectionFailed(null, request(id = id))
         DistrictCallRegistry.requestHangUp()
 
         assertEquals(0, hangUps)
+    }
+
+    // ── Late from Telecom ────────────────────────────────────────────────────
+
+    private fun create(request: ConnectionRequest): List<Connection?> = listOf(
+        service.onCreateOutgoingConnection(null, request),
+        service.onCreateIncomingConnection(null, request),
+    )
+
+    @Test
+    fun `a connection Telecom builds after the call was hung up is cancelled`() {
+        // ⛔ THE BUG THIS PINS: taken for a live call, it stayed dialing or ringing for ever, and HQ voice
+        // was refused until the process ended.
+        val id = DistrictCallRegistry.arm(onSystemHangUp = {})
+        bridge().setDisconnected()
+
+        create(request(id = id)).forEach { late ->
+            assertEquals(Connection.STATE_DISCONNECTED, late!!.state)
+            assertEquals(DisconnectCause.CANCELED, late.disconnectCause.code)
+        }
+        assertNull(DistrictCallRegistry.current())
+    }
+
+    @Test
+    fun `a late connection for the last call leaves the newer one alone`() {
+        val last = DistrictCallRegistry.arm(onSystemHangUp = {})
+        bridge().setDisconnected()
+        val id = DistrictCallRegistry.arm(onSystemHangUp = {})
+        val live = service.onCreateOutgoingConnection(null, request(id = id))
+
+        create(request(id = last)).forEach { assertEquals(Connection.STATE_DISCONNECTED, it!!.state) }
+
+        assertEquals(Connection.STATE_DIALING, live!!.state)
+        assertSame(live, DistrictCallRegistry.current())
+    }
+
+    @Test
+    fun `a late refusal of the last call leaves the newer one's handlers`() {
+        val last = DistrictCallRegistry.arm(onSystemHangUp = {})
+        var hangUps = 0
+        DistrictCallRegistry.arm(onSystemHangUp = { hangUps++ })
+
+        service.onCreateOutgoingConnectionFailed(null, request(id = last))
+        service.onCreateIncomingConnectionFailed(null, request(id = last))
+        // ⚠️ One that names no call could be anyone's, so it takes nothing either.
+        service.onCreateOutgoingConnectionFailed(null, request())
+        service.onCreateIncomingConnectionFailed(null, null)
+        DistrictCallRegistry.requestHangUp()
+
+        assertEquals(1, hangUps)
+    }
+
+    @Test
+    fun `a request without an id is taken while a call is live, and not after it`() {
+        assertEquals(Connection.STATE_RINGING, service.onCreateIncomingConnection(null, request()).state)
+        bridge().setDisconnected()
+
+        create(request()).forEach { assertEquals(Connection.STATE_DISCONNECTED, it!!.state) }
+
+        assertNull(DistrictCallRegistry.current())
     }
 
     // ── Inbound ──────────────────────────────────────────────────────────────
@@ -333,9 +401,9 @@ class DistrictConnectionServiceTest {
         // ⚠️ Telecom refuses an incoming call it cannot honour — most commonly because a cellular
         // call is already in progress, which is exactly when a softphone ring is least welcome.
         var hangUps = 0
-        DistrictCallRegistry.arm(onSystemHangUp = { hangUps++ })
+        val id = DistrictCallRegistry.arm(onSystemHangUp = { hangUps++ })
 
-        service.onCreateIncomingConnectionFailed(null, request())
+        service.onCreateIncomingConnectionFailed(null, request(id = id))
         DistrictCallRegistry.requestHangUp()
 
         assertEquals(0, hangUps)

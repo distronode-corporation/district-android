@@ -88,7 +88,8 @@ class DialerServerHangUpTest {
         sessions = SoftphoneSessionFactory(
             engineFactory = factory,
             telecom = telecom,
-            engineScopeFactory = { engineScope },
+            // ⚠️ One per call, as in production: ending a call cancels its scope.
+            engineScopeFactory = { CoroutineScope(dispatcher) },
             tickMillis = TICK,
         ),
         numbers = NumbersRepository(api),
@@ -145,6 +146,48 @@ class DialerServerHangUpTest {
         advanceUntilIdle()
 
         assertEquals(1, callControlApi.hangUps.size)
+    }
+
+    @Test
+    fun `each call in a row ends its own carrier leg`() = runTest {
+        // ⛔ THE BUG THIS PINS: the once-only latch belonged to the screen, which outlives a call, so
+        // only the first call was ever hung up at the carrier.
+        val api = api()
+        val vm = viewModel(api)
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        advanceUntilIdle()
+        vm.clearEndedCall()
+
+        api.dialResult = ApiResult.Success(placed.copy(callId = SECOND_CALL))
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        vm.hangUp {}
+        advanceUntilIdle()
+
+        assertEquals(listOf("ws-1" to placed.callId, "ws-1" to SECOND_CALL), callControlApi.hangUps)
+    }
+
+    @Test
+    fun `a later call hung up before its dial answers ends that call and not the last one`() = runTest {
+        // ⚠️ THE FIRST CALL'S ID MUST BE GONE TOO: found here, it would take the latch, and the
+        // answer to this dial would then have nothing left to send.
+        val api = api()
+        val vm = viewModel(api)
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        advanceUntilIdle()
+        vm.clearEndedCall()
+
+        api.dialResult = ApiResult.Success(placed.copy(callId = SECOND_CALL))
+        vm.dial()
+        vm.hangUp {}
+        advanceUntilIdle()
+
+        assertEquals(listOf("ws-1" to placed.callId, "ws-1" to SECOND_CALL), callControlApi.hangUps)
     }
 
     @Test
@@ -229,5 +272,6 @@ class DialerServerHangUpTest {
 
     private companion object {
         const val TICK = 1000L
+        const val SECOND_CALL = "CAfedcba9876543210fedcba9876543210"
     }
 }

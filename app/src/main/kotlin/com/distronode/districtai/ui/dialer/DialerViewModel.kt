@@ -141,7 +141,7 @@ class DialerViewModel(
     private var dialing = false
 
     /**
-     * The `Call.callSid` the dial answered with.
+     * The `Call.callSid` the latest dial answered with. ⛔ PER CALL: cleared by [placeCall].
      *
      * ⛔ THE ONLY IDENTIFIER THAT CAN END THE CARRIER LEG, and it exists for exactly as long as this
      * object does. It is not a room name and is not derivable from one.
@@ -152,6 +152,10 @@ class DialerViewModel(
      * ⚠️ EXACTLY-ONCE, NOT AT-MOST-ONCE-PER-PATH. The route is idempotent, so a second send would be
      * safe; this latch exists so that the two paths that can reach it — the ordinary hang-up and the
      * dial that comes back after one — do not both spend a request on a call nobody is on.
+     *
+     * ⛔ ONCE PER CALL, NOT ONCE PER SCREEN. This ViewModel is kept for a whole sequence of calls, so
+     * [placeCall] clears it. Left set by the first call, it stopped the hang-up of every later one,
+     * and each of those legs rang or billed until the server timed it out.
      */
     private var serverHangUpSent = false
 
@@ -370,6 +374,10 @@ class DialerViewModel(
 
     private fun placeCall(number: String) {
         dialing = true
+        // ⛔ THE LAST CALL'S BOOKKEEPING GOES BEFORE THIS CALL'S STARTS. The id goes too: a hang-up
+        // before this dial answers must not find the last call's and spend the latch on it.
+        placedCallId = null
+        serverHangUpSent = false
         _state.value = _state.value.copy(call = ActiveCallUiState(number = number), refusal = null)
         viewModelScope.launch {
             when (val outcome = dialRepository.dial(workspaceId, number)) {

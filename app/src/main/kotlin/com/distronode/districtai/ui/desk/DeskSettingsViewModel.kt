@@ -121,6 +121,9 @@ class DeskSettingsViewModel(
      * 502 for a storage failure, 503 for logo hosting being unconfigured). Guessing any of them here
      * would refuse an image the server would have taken, or show the wrong reason for one it would
      * not. The server's own sentence is surfaced instead.
+     *
+     * ⚠️ A FILE OVER 5 MB ARRIVES CUT SHORT, one byte past it (see `ContentResolverAttachmentReader`),
+     * and is still sent: that is far over the route's own ceiling, so the answer is its 413.
      */
     fun uploadLogo(uri: String) {
         if (!canUse) return

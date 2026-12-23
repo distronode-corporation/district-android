@@ -77,6 +77,9 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 
 ### Fixed
 
+- Attaching a very large photo, or picking one as a logo or for the booking page, says it is too
+  large instead of running the app out of memory: only as much of the file is read as the 5 MB
+  rule needs (#235).
 - Studio, Persona: the preview can be run again after it is stopped or its dialog is closed.
   Until now every later preview joined, was ended at once and stayed on "Connecting", and each
   try used a preview session (#231).

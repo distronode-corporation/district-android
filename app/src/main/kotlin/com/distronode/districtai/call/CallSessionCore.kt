@@ -6,6 +6,7 @@ package com.distronode.districtai.call
 
 import com.distronode.districtai.core.media.CallConnectionState
 import com.distronode.districtai.core.media.CallEngine
+import com.distronode.districtai.core.media.EngineLifetime
 import com.distronode.districtai.telecom.TelecomBridge
 import com.distronode.districtai.ui.dialer.ActiveCallUiState
 import kotlinx.coroutines.CancellationException
@@ -64,6 +65,9 @@ internal class CallSessionCore(
 
     private var timer: Job? = null
 
+    /** ⛔ The join and every microphone change run through it, so [end] never frees the engine under one. */
+    private val lifetime = EngineLifetime(engine::release)
+
     private var telecomTold = false
 
     /**
@@ -118,6 +122,12 @@ internal class CallSessionCore(
      *   audio focus and keeps the OS suppressing the ringer for a call that is not happening.
      */
     suspend fun connect(url: String, token: String): Boolean {
+        var mediaUp = false
+        lifetime.use { mediaUp = join(url, token) }
+        return mediaUp
+    }
+
+    private suspend fun join(url: String, token: String): Boolean {
         val failure = runCatching { engine.connect(url, token) }.exceptionOrNull()
         // ⛔ HUNG UP WHILE THE JOIN WAS IN FLIGHT: [end] already ran, told Telecom and launched its
         // disconnect, but that disconnect may have reached the engine BEFORE this connect resolved,
@@ -143,7 +153,7 @@ internal class CallSessionCore(
     }
 
     fun toggleMicrophone(observeScope: CoroutineScope) {
-        observeScope.launch { engine.setMicrophoneEnabled(!_state.value.micEnabled) }
+        observeScope.launch { lifetime.use { engine.setMicrophoneEnabled(!_state.value.micEnabled) } }
     }
 
     /**
@@ -181,6 +191,9 @@ internal class CallSessionCore(
                 engine.disconnect()
             } finally {
                 onEnded()
+                // ⛔ ALSO WHEN THE DISCONNECT THREW. Not before [onEnded]: a join may take seconds to end,
+                // and the caller has nothing to wait for.
+                lifetime.release()
                 // ⚠️ LAST, AND FROM INSIDE THE SCOPE IT CANCELS. The disconnect is the only reason
                 // this scope outlives its owner; leaving it alive would leak the engine's collector.
                 scope.cancel()

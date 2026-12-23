@@ -245,6 +245,17 @@ class LiveKitHqVoiceEngineTest {
     }
 
     @Test
+    fun `leaving keeps the room's native resources until it is released`() = runTest(UnconfinedTestDispatcher()) {
+        val engine = engine()
+
+        engine.disconnect()
+        verify(exactly = 0) { room.release() }
+        engine.release()
+
+        verify(exactly = 1) { room.release() }
+    }
+
+    @Test
     fun `disconnecting leaves the room, gives back the focus and the stream, and ends the events`() =
         runTest(UnconfinedTestDispatcher()) {
             val engine = engine()

@@ -13,6 +13,7 @@ import com.distronode.districtai.core.data.MeetingsRepository
 import com.distronode.districtai.core.media.CallConnectionState
 import com.distronode.districtai.core.media.CallEngine
 import com.distronode.districtai.core.media.CallEngineFactory
+import com.distronode.districtai.core.media.EngineLifetime
 import com.distronode.districtai.core.media.MediaParticipant
 import com.distronode.districtai.core.model.RoomTokenResponse
 import com.distronode.districtai.core.model.WorkspaceRole
@@ -88,6 +89,12 @@ class ActiveRoomViewModel(
 ) : ViewModel() {
 
     private val engine: CallEngine = engineFactory.create(engineScope)
+
+    /**
+     * ⛔ EVERY SUSPENDING CALL ON [engine] BUT THE RELEASE'S OWN GOES THROUGH IT, so the engine is not
+     * freed under one, and a token that arrives after the user left joins nothing.
+     */
+    private val lifetime = EngineLifetime(engine::release)
 
     private val _state = MutableStateFlow(
         // ⛔ `role != null &&`, NOT JUST `role != VIEWER`. A null role is what `WorkspaceRole.fromWire`
@@ -167,7 +174,7 @@ class ActiveRoomViewModel(
         )
         viewModelScope.launch {
             when (val result = repository.roomToken(roomName)) {
-                is ApiResult.Success -> connectWith(result.value)
+                is ApiResult.Success -> lifetime.use { connectWith(result.value) }
                 is ApiResult.Failure -> _state.value = _state.value.copy(
                     // ⛔ BACK TO Idle, NOT Failed. The engine never connected, so its own state
                     // flow still reads Idle and would immediately overwrite anything set here —
@@ -236,13 +243,13 @@ class ActiveRoomViewModel(
      */
     fun toggleMicrophone() {
         if (!_state.value.canPublish || !_state.value.permissions.microphoneGranted) return
-        viewModelScope.launch { engine.setMicrophoneEnabled(!_state.value.micEnabled) }
+        viewModelScope.launch { lifetime.use { engine.setMicrophoneEnabled(!_state.value.micEnabled) } }
     }
 
     /** ⚠️ Same gating as [toggleMicrophone], against the camera permission. */
     fun toggleCamera() {
         if (!_state.value.canPublish || !_state.value.permissions.cameraGranted) return
-        viewModelScope.launch { engine.setCameraEnabled(!_state.value.cameraEnabled) }
+        viewModelScope.launch { lifetime.use { engine.setCameraEnabled(!_state.value.cameraEnabled) } }
     }
 
     /**
@@ -251,7 +258,7 @@ class ActiveRoomViewModel(
      */
     fun flipCamera() {
         if (!_state.value.cameraEnabled) return
-        viewModelScope.launch { engine.flipCamera() }
+        viewModelScope.launch { lifetime.use { engine.flipCamera() } }
     }
 
     /**
@@ -290,6 +297,7 @@ class ActiveRoomViewModel(
                 engine.disconnect()
             } finally {
                 after()
+                lifetime.release()
                 // ⚠️ LAST, AND FROM INSIDE THE SCOPE IT CANCELS. The disconnect is the only reason
                 // this scope outlives the ViewModel, so once it has run there is nothing left for
                 // the scope to do and leaving it alive would leak the engine's event collector.

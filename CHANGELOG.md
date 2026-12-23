@@ -87,6 +87,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   service's own fallback, as a second incoming call already did (#229).
 - A placed call the other side has hung up, or that failed to connect, gives the audio back at
   once instead of when its screen is closed.
+- A finished call, meeting, supervised call or District HQ voice session gives back the memory and
+  audio threads it used. Until now each one kept them until the app was closed (#230).
 - Attaching a very large photo, or picking one as a logo or for the booking page, says it is too
   large instead of running the app out of memory: only as much of the file is read as the 5 MB
   rule needs (#235).

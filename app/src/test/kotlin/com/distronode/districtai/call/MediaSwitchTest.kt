@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-package com.distronode.districtai.ui.rooms
+package com.distronode.districtai.call
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -14,7 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
 
-/** What `ActiveRoomViewModelTest` cannot see from outside: the cancellation, and what one leaves behind. */
+/** What the tests of its owners cannot see from outside: the cancellation, and what one leaves behind. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MediaSwitchTest {
 

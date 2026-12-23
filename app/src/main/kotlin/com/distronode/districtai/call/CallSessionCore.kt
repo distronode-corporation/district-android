@@ -68,6 +68,11 @@ internal class CallSessionCore(
     /** ⛔ The join and every microphone change run through it, so [end] never frees the engine under one. */
     private val lifetime = EngineLifetime(engine::release)
 
+    // ⚠️ A press still waiting its turn when the call ends reaches nothing.
+    private val microphone = MediaSwitch({ engine.isMicrophoneEnabled.value }) { on ->
+        if (!released) engine.setMicrophoneEnabled(on)
+    }
+
     private var telecomTold = false
 
     /**
@@ -153,10 +158,11 @@ internal class CallSessionCore(
         // ⚠️ UNCONDITIONALLY ON. Both the dial and the answer route exclude viewers server-side, so a
         // token that reached here always carries publish rights, and unlike a meeting there is no
         // listen-only seat worth having on a telephone call: the far end hears it as silence.
-        val unheard = runCatching { engine.setMicrophoneEnabled(true) }.exceptionOrNull() ?: return true
+        val unheard = runCatching { microphone.turnTo(true) }.exceptionOrNull()
         if (unheard is CancellationException) throw unheard
         // ⚠️ Hung up meanwhile: [end] leaves the room, and the call did not fail.
         if (released) return false
+        if (unheard == null) return true
         fail(unheard)
         withContext(NonCancellable) { runCatching { engine.disconnect() } }
         return false
@@ -167,10 +173,10 @@ internal class CallSessionCore(
         _state.value = _state.value.copy(connection = CallConnectionState.Failed(failure.message))
     }
 
-    /** ⚠️ A change the SDK throws on leaves the microphone, and the button, where they were. */
+    /** ⚠️ A change the SDK throws on leaves the microphone, and the button, where they were. See [MediaSwitch]. */
     fun toggleMicrophone(observeScope: CoroutineScope) {
         observeScope.launch {
-            lifetime.use { runCatching { engine.setMicrophoneEnabled(!_state.value.micEnabled) } }
+            lifetime.use { microphone.press() }
         }
     }
 

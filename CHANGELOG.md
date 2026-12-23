@@ -99,6 +99,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   stay in the meeting and can try again. Pressing the camera button twice quickly turns it on and
   off again instead of leaving it on. A persona preview whose microphone the call service refuses
   ends and says it could not be started (#246).
+- Pressing mute twice quickly in a phone call mutes it and turns the microphone on again. Both
+  presses could ask for the same thing, which left the call muted (#247).
 - A finished call, meeting, supervised call or District HQ voice session gives back the memory and
   audio threads it used. Until now each one kept them until the app was closed (#230).
 - Attaching a very large photo, or picking one as a logo or for the booking page, says it is too

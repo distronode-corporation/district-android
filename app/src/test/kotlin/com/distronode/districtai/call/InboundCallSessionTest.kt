@@ -18,6 +18,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -241,6 +242,105 @@ class InboundCallSessionTest {
         assertEquals(CallPhase.ENDED, session.state.value.phase)
         assertEquals("Telecom is told once", listOf("disconnected"), h.telecom.calls)
         assertEquals(1, h.engine.calls.count { it == "disconnect" })
+    }
+
+    /** A call whose every microphone change waits for [gate], as the SDK's own can. */
+    private fun slowCall(h: Harness, gate: CompletableDeferred<Unit>): InboundCallSession {
+        val engine = object : CallEngine by h.engine {
+            override suspend fun setMicrophoneEnabled(enabled: Boolean) {
+                gate.await()
+                h.engine.setMicrophoneEnabled(enabled)
+            }
+        }
+        return InboundCallSessionFactory(CallEngineFactory { engine }, h.telecom, { CoroutineScope(dispatcher) })
+            .create()
+            .also { it.begin(observeScope) }
+    }
+
+    private fun Harness.microphone() = engine.calls.filter { it.startsWith("mic") }
+
+    @Test
+    fun `two quick presses on mute are muted and live again, not muted twice`() = callTest { h ->
+        // ⛔ BOTH PRESSES USED TO READ THE STATE BEFORE THE FIRST HAD CHANGED IT (#247), so both asked for
+        // muted and the other side went on hearing nothing.
+        val gates = mutableListOf(CompletableDeferred(Unit))
+        val engine = object : CallEngine by h.engine {
+            override suspend fun setMicrophoneEnabled(enabled: Boolean) {
+                gates.last().await()
+                h.engine.setMicrophoneEnabled(enabled)
+            }
+        }
+        val session = InboundCallSessionFactory(CallEngineFactory { engine }, h.telecom, { CoroutineScope(dispatcher) })
+            .create()
+        session.begin(observeScope)
+        session.connect("wss://x", "t", observeScope)
+        settle()
+        val slow = CompletableDeferred<Unit>().also { gates += it }
+
+        session.toggleMicrophone(observeScope)
+        session.toggleMicrophone(observeScope)
+        settle()
+        assertTrue("nothing is shown before it is so", session.state.value.micEnabled)
+        slow.complete(Unit)
+        settle()
+
+        assertEquals(listOf("mic:true", "mic:false", "mic:true"), h.microphone())
+        assertTrue(session.state.value.micEnabled)
+        session.end {}
+        settle()
+    }
+
+    @Test
+    fun `a press while the join still turns the microphone on leaves it on`() = callTest { h ->
+        // ⚠️ The button says Unmute until then, and that is what the press asks for.
+        val gate = CompletableDeferred<Unit>()
+        val session = slowCall(h, gate)
+        val joined = async { session.connect("wss://x", "t", observeScope) }
+        settle()
+
+        session.toggleMicrophone(observeScope)
+        gate.complete(Unit)
+        settle()
+
+        assertTrue(joined.await())
+        assertEquals(listOf("mic:true", "mic:true"), h.microphone())
+        assertTrue(session.state.value.micEnabled)
+        session.end {}
+        settle()
+    }
+
+    @Test
+    fun `a press still waiting when the call is hung up reaches nothing`() = callTest { h ->
+        val gate = CompletableDeferred<Unit>()
+        val session = slowCall(h, gate)
+        val joined = async { session.connect("wss://x", "t", observeScope) }
+        settle()
+        session.toggleMicrophone(observeScope)
+        settle()
+
+        session.end {}
+        gate.complete(Unit)
+        settle()
+
+        assertEquals("only the join's own", listOf("mic:true"), h.microphone())
+        assertFalse("the call is over, whatever its microphone did", joined.await())
+        assertFalse(session.state.value.answered)
+    }
+
+    @Test
+    fun `a mute that is cancelled inside the SDK ends as cancelled`() = callTest { h ->
+        h.session.begin(observeScope)
+        h.session.connect("wss://x", "t", observeScope)
+        settle()
+        h.engine.microphoneFailure = CancellationException("the SDK gave up")
+        val before = observeScope.coroutineContext.job.children.toSet()
+
+        h.session.toggleMicrophone(observeScope)
+        val press = (observeScope.coroutineContext.job.children.toSet() - before).single()
+        settle()
+
+        assertTrue("not swallowed", press.isCancelled)
+        assertTrue(h.session.state.value.micEnabled)
     }
 
     @Test

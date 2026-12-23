@@ -2,14 +2,14 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-package com.distronode.districtai.ui.rooms
+package com.distronode.districtai.call
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * One media control of a room, the microphone or the camera.
+ * One media control of a room or a phone call, the microphone or the camera.
  *
  * ⛔ A PRESS TURNS OVER WHAT WAS LAST ASKED FOR, NOT WHAT IS ON. The first publish takes a round trip,
  * and a second press during it that read the engine would ask for the same thing again: two quick

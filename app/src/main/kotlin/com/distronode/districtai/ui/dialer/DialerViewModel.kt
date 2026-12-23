@@ -384,6 +384,9 @@ class DialerViewModel(
         // this one by then, so the dial is dropped like any second call, with nothing to say here.
         if (!sessions.line.take(this)) return
         dialing = true
+        // ⛔ AND THE LAST CALL'S MIRROR FIRST: its room may still be closing, and that news, landing during
+        // this dial, would free this call's line and draw the old call over it.
+        mirror?.cancel()
         // ⛔ THE LAST CALL'S BOOKKEEPING GOES BEFORE THIS CALL'S STARTS. The id goes too: a hang-up
         // before this dial answers must not find the last call's and spend the latch on it.
         placedCallId = null
@@ -413,7 +416,6 @@ class DialerViewModel(
                         // outlives the user's belief that they hung up — a live microphone they
                         // think is off.
                         live.begin(viewModelScope) { hangUp {} }
-                        mirror?.cancel()
                         mirror = viewModelScope.launch {
                             live.state.collect { call ->
                                 // ⛔ THE FAR END HANGING UP, OR A FAILED JOIN, ENDS THE CALL BUT NOT THE

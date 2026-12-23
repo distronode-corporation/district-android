@@ -7,6 +7,7 @@ package com.distronode.districtai.call
 import com.distronode.districtai.R
 import com.distronode.districtai.core.data.AnswerOutcome
 import com.distronode.districtai.core.data.InboundCallRepository
+import com.distronode.districtai.core.media.CallConnectionState
 import android.telecom.DisconnectCause
 import com.distronode.districtai.push.PushNotifier
 import com.distronode.districtai.push.RingCancelReason
@@ -424,7 +425,13 @@ internal class IncomingCallController(
         callScope = watch
         live.begin(watch)
         watch.launch {
-            live.state.collect { call -> update { copy(call = call) } }
+            live.state.collect { call ->
+                update { copy(call = call) }
+                // ⛔ THE ROOM CLOSED ON ITS OWN: THE CALL IS OVER, AS IF HUNG UP HERE. Left IN_CALL it would
+                // hold the line, and every ring and every dial would be dropped until the user came back
+                // to this screen. ⚠️ Not on `Failed`: that is the join's own answer, which says why.
+                if (session === live && call.connection is CallConnectionState.Disconnected) finish(null)
+            }
         }
         val joined = live.connect(url, token, watch)
         // ⛔ A HANG-UP CAN LAND WHILE THE JOIN IS IN FLIGHT: a headset button or the OS's own call

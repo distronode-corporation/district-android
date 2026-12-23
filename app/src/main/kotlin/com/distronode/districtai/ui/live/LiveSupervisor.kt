@@ -15,6 +15,7 @@ import com.distronode.districtai.core.media.EngineLifetime
 import com.distronode.districtai.ui.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
@@ -251,7 +252,11 @@ class LiveSupervisor(
         watch = null
         val leaving = room ?: return
         room = null
-        engineScope.launch { leaving.leave() }
+        // ⛔ NOT CANCELLED WITH THE SCOPE, AND STARTED AT ONCE: [release] ends the scope once the LAST
+        // room is left, and an earlier one may still be closing then.
+        engineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) { leaving.leave() }
+        }
     }
 }
 

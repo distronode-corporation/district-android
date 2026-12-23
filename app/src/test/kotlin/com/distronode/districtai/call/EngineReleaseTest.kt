@@ -65,6 +65,7 @@ class EngineReleaseTest {
     /** Set before an engine is built, so its join or its microphone waits. */
     private var joinGate: CompletableDeferred<Unit>? = null
     private var microphoneGate: CompletableDeferred<Unit>? = null
+    private var leaveGate: CompletableDeferred<Unit>? = null
 
     private val engine get() = engines.single()
 
@@ -73,7 +74,7 @@ class EngineReleaseTest {
         screen.cancel()
     }
 
-    private fun build() = SlowEngine(joinGate, microphoneGate).also { engines += it }
+    private fun build() = SlowEngine(joinGate, microphoneGate, leaveGate).also { engines += it }
 
     // ── A phone call, placed or answered ─────────────────────────────────────────────────────────
 
@@ -286,6 +287,24 @@ class EngineReleaseTest {
         assertEquals(1, engine.releases)
     }
 
+    @Test
+    fun `a listening room still closing when the screen is cleared is left all the same`() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>().also { leaveGate = it }
+        val vm = supervising()
+        leaveGate = null
+        vm.listen(FakeSuperviseApi.TEAM_CALL.id)
+        runCurrent()
+
+        stored(vm).clear()
+        runCurrent()
+        assertEquals("the first is still closing", listOf(0, 1), engines.map { it.releases })
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals("disconnect", engines.first().calls.last())
+        assertEquals(listOf(1, 1), engines.map { it.releases })
+    }
+
     private fun stored(vm: ViewModel): ViewModelStore = ViewModelStore().also { store ->
         ViewModelProvider(
             store,
@@ -297,10 +316,11 @@ class EngineReleaseTest {
     }
 }
 
-/** A [FakeCallEngine] whose join and microphone each take until their gate, if they have one. */
+/** A [FakeCallEngine] whose join, microphone and leaving each take until their gate, if they have one. */
 private class SlowEngine(
     private val joinGate: CompletableDeferred<Unit>?,
     private val microphoneGate: CompletableDeferred<Unit>?,
+    private val leaveGate: CompletableDeferred<Unit>?,
     val inner: FakeCallEngine = FakeCallEngine(),
 ) : CallEngine by inner {
     val calls get() = inner.calls
@@ -314,5 +334,10 @@ private class SlowEngine(
     override suspend fun setMicrophoneEnabled(enabled: Boolean) {
         microphoneGate?.await()
         inner.setMicrophoneEnabled(enabled)
+    }
+
+    override suspend fun disconnect() {
+        leaveGate?.await()
+        inner.disconnect()
     }
 }

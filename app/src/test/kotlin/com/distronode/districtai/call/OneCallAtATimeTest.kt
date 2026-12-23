@@ -10,11 +10,13 @@ import com.distronode.districtai.core.data.DialRepository
 import com.distronode.districtai.core.data.InboundCallRepository
 import com.distronode.districtai.core.data.NumbersRepository
 import com.distronode.districtai.core.media.CallConnectionState
+import com.distronode.districtai.core.media.CallEngine
 import com.distronode.districtai.core.media.CallEngineFactory
 import com.distronode.districtai.core.model.CallAnswerResponse
 import com.distronode.districtai.core.model.DialResponse
 import com.distronode.districtai.core.model.WorkspaceRole
 import com.distronode.districtai.core.network.ApiResult
+import com.distronode.districtai.core.network.DialRequest
 import com.distronode.districtai.core.network.testing.FakeCallControlApi
 import com.distronode.districtai.core.network.testing.FakeDistrictApi
 import com.distronode.districtai.core.network.testing.MainDispatcherRule
@@ -26,6 +28,7 @@ import com.distronode.districtai.ui.dialer.FakeTelecomBridge
 import com.distronode.districtai.ui.dialer.SoftphoneSessionFactory
 import com.distronode.districtai.ui.rooms.FakeCallEngine
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -59,10 +62,27 @@ class OneCallAtATimeTest {
     private val telecom = FakeTelecomBridge()
     private val notifier = RecordingPushNotifier()
     private val engines = mutableListOf<FakeCallEngine>()
-    private val engineFactory = CallEngineFactory { FakeCallEngine().also { prepare(it) }.also { engines += it } }
+    private val engineFactory = CallEngineFactory {
+        val engine = FakeCallEngine().also { prepare(it) }.also { engines += it }
+        object : CallEngine by engine {
+            override suspend fun disconnect() {
+                closing?.await()
+                engine.disconnect()
+            }
+        }
+    }
+
+    /** Set to hold a room open while it closes, and a dial while it is answered. */
+    private var closing: CompletableDeferred<Unit>? = null
+    private var dialling: CompletableDeferred<Unit>? = null
     private var prepare: (FakeCallEngine) -> Unit = {}
 
-    private val api = FakeDistrictApi().apply {
+    private val api = object : FakeDistrictApi() {
+        override suspend fun dial(request: DialRequest): ApiResult<DialResponse> {
+            dialling?.await()
+            return super.dial(request)
+        }
+    }.apply {
         dialResult = ApiResult.Success(
             DialResponse(
                 success = true,
@@ -209,6 +229,45 @@ class OneCallAtATimeTest {
 
         assertEquals("the ring is the last thing Telecom heard", "incoming", telecom.calls.last())
         assertFalse("and it still holds the line", line.take(Any()))
+    }
+
+    @Test
+    fun `the last call's room closing late does not touch the next dial`() = callTest {
+        dial()
+        runCurrent()
+        val lastRoom = CompletableDeferred<Unit>().also { closing = it }
+        dialer.hangUp {}
+        runCurrent()
+        dialer.clearEndedCall()
+        val answer = CompletableDeferred<Unit>().also { dialling = it }
+        dial()
+        runCurrent()
+
+        lastRoom.complete(Unit)
+        runCurrent()
+
+        assertFalse("the new dial still holds the line", line.take(Any()))
+        assertEquals(CallPhase.DIALING, dialer.state.value.call?.phase)
+        answer.complete(Unit)
+        runCurrent()
+    }
+
+    @Test
+    fun `an answered call whose room closes on its own is over, and lets the user dial`() = callTest {
+        ring()
+        incoming.answer()
+        runCurrent()
+        assertEquals(IncomingCallPhase.IN_CALL, incoming.state.value?.phase)
+
+        engines.single().emitConnection(CallConnectionState.Disconnected("ROOM_DELETED"))
+        runCurrent()
+
+        assertEquals(IncomingCallPhase.ENDED, incoming.state.value?.phase)
+        assertEquals("its engine is freed", 1, engines.single().releases)
+        dial()
+        runCurrent()
+        assertEquals(1, api.dialRequests.size)
+        assertEquals(CallPhase.RINGING, dialer.state.value.call?.phase)
     }
 
     @Test

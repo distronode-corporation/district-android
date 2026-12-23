@@ -204,7 +204,18 @@ class PersonaPreviewViewModel(
         // HERE. An audition is held at arm's length while somebody watches the form, and one joined
         // muted is an audition of nothing.
         engine.setSpeakerphoneOn(true)
-        if (!_state.value.microphoneDenied) engine.setMicrophoneEnabled(true)
+        if (_state.value.microphoneDenied) return
+        val unheard = runCatching { engine.setMicrophoneEnabled(true) }.exceptionOrNull()
+        // ⛔ A MICROPHONE THAT CANNOT BE PUBLISHED IS A FAILED AUDITION, AND IT IS ENDED HERE. Uncaught, the
+        // SDK's exception ends the app; ignored, the agent talks on, billed, to somebody it cannot hear.
+        // ⚠️ The SDK also refuses without throwing, so the engine's flag is what counts.
+        if (!session.released && !engine.isMicrophoneEnabled.value) {
+            // ⚠️ Not over a room that closed meanwhile: that ending has its own words.
+            val wasRunning = _state.value.phase.isRunning
+            endSession()
+            if (wasRunning) applyConnection(CallConnectionState.Failed(unheard?.message))
+        }
+        if (unheard is CancellationException) throw unheard
     }
 
     /**
@@ -272,7 +283,11 @@ class PersonaPreviewViewModel(
             }
             is CallConnectionState.Failed -> {
                 startCooldown()
-                _state.value.copy(phase = PersonaPreviewPhase.Failed)
+                _state.value.copy(
+                    phase = PersonaPreviewPhase.Failed,
+                    agentPresent = false,
+                    agentSpeaking = false,
+                )
             }
         }
     }

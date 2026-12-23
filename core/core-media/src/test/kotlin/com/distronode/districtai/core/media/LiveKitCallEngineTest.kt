@@ -354,6 +354,7 @@ class LiveKitCallEngineTest {
         runTest(UnconfinedTestDispatcher()) {
             val engine = engine()
             coEvery { local.setMicrophoneEnabled(any()) } returns true
+            coEvery { local.setCameraEnabled(any()) } returns true
 
             engine.setMicrophoneEnabled(true)
             engine.setCameraEnabled(true)
@@ -399,6 +400,21 @@ class LiveKitCallEngineTest {
             coEvery { local.setMicrophoneEnabled(false) } returns false
             engine.setMicrophoneEnabled(false)
             assertTrue("a failed mute must not read as muted", engine.isMicrophoneEnabled.value)
+        }
+
+    @Test
+    fun `a camera change the SDK says it did not make leaves the flag where it was`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val engine = engine()
+            coEvery { local.setCameraEnabled(true) } returns false
+            engine.setCameraEnabled(true)
+            assertFalse("nothing is published", engine.isCameraEnabled.value)
+
+            coEvery { local.setCameraEnabled(true) } returns true
+            engine.setCameraEnabled(true)
+            coEvery { local.setCameraEnabled(false) } returns false
+            engine.setCameraEnabled(false)
+            assertTrue("a camera still on must not read as off", engine.isCameraEnabled.value)
         }
 
     @Test

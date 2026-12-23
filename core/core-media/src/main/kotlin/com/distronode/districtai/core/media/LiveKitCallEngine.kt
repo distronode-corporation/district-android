@@ -174,8 +174,8 @@ class LiveKitCallEngine(
     }
 
     override suspend fun setCameraEnabled(enabled: Boolean) {
-        room.localParticipant.setCameraEnabled(enabled)
-        _isCameraEnabled.value = enabled
+        // ⚠️ As for the microphone: false is a change that was not made.
+        if (room.localParticipant.setCameraEnabled(enabled)) _isCameraEnabled.value = enabled
     }
 
     override suspend fun flipCamera() {

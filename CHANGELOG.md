@@ -95,6 +95,10 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   call at the carrier. The other phone used to go on ringing.
 - A microphone that cannot be opened as a call connects shows the call as failed instead of closing
   the app, and the microphone button no longer says on when the microphone is not.
+- A microphone or camera that cannot be opened in a meeting no longer closes the app: you stay in
+  the meeting, the button says what is really on, and you can try again. Pressing it twice quickly
+  turns it on and off again instead of leaving it on. A persona preview whose microphone cannot be
+  opened ends and says it could not be started (#246).
 - A finished call, meeting, supervised call or District HQ voice session gives back the memory and
   audio threads it used. Until now each one kept them until the app was closed (#230).
 - Attaching a very large photo, or picking one as a logo or for the booking page, says it is too

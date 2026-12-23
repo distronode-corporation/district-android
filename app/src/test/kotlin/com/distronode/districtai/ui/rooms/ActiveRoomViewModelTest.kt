@@ -16,6 +16,7 @@ import com.distronode.districtai.core.model.E2eeInfo
 import com.distronode.districtai.core.model.RoomTokenResponse
 import com.distronode.districtai.core.model.WorkspaceRole
 import com.distronode.districtai.core.network.ApiResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
@@ -528,6 +529,150 @@ class ActiveRoomViewModelTest {
         assertTrue(vm.state.value.canPublish)
         assertFalse(factory.engine.calls.any { it.startsWith("mic:") })
         assertFalse(vm.state.value.micEnabled)
+    }
+
+    // ── A microphone or camera the SDK refuses ───────────────────────────────
+
+    /** What the SDK throws when the connection has no publisher at that moment. */
+    private val refused = IllegalStateException("publisher is not configured yet!")
+
+    @Test
+    fun `a microphone refused at the join leaves the person in the room, muted, and they can try again`() = runTest {
+        // ⛔ UNCAUGHT, IT ENDED THE APP (#246): `viewModelScope` has no exception handler.
+        val factory = FakeCallEngineFactory()
+        factory.engine.microphoneFailure = refused
+        val vm = viewModel(factory = factory)
+        vm.onPermissionsResult(microphoneGranted = true, cameraGranted = true)
+        advanceUntilIdle()
+
+        assertEquals(CallConnectionState.Connected, vm.state.value.connection)
+        assertFalse(vm.state.value.micEnabled)
+        assertFalse("the room is not left", "disconnect" in factory.engine.calls)
+
+        factory.engine.microphoneFailure = null
+        vm.toggleMicrophone()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.micEnabled)
+    }
+
+    @Test
+    fun `a control the SDK throws on stays as it was, and works at the next press`() = runTest {
+        // ⚠️ A cancellation from inside the SDK included: it ends that press, never the control.
+        for (failure in listOf(refused, CancellationException("the SDK gave up"))) {
+            val factory = FakeCallEngineFactory()
+            val vm = viewModel(factory = factory)
+            vm.onPermissionsResult(microphoneGranted = true, cameraGranted = true)
+            advanceUntilIdle()
+
+            factory.engine.microphoneFailure = failure
+            factory.engine.cameraFailure = failure
+            vm.toggleMicrophone()
+            vm.toggleCamera()
+            advanceUntilIdle()
+            assertTrue("a failed mute must not read as muted", vm.state.value.micEnabled)
+            assertFalse(vm.state.value.cameraEnabled)
+
+            factory.engine.microphoneFailure = null
+            factory.engine.cameraFailure = null
+            vm.toggleMicrophone()
+            vm.toggleCamera()
+            advanceUntilIdle()
+            assertFalse(vm.state.value.micEnabled)
+            assertTrue(vm.state.value.cameraEnabled)
+
+            factory.engine.cameraFailure = failure
+            vm.flipCamera()
+            advanceUntilIdle()
+            assertTrue("flip" in factory.engine.calls)
+            assertTrue("a failed flip leaves the camera on", vm.state.value.cameraEnabled)
+            assertEquals(CallConnectionState.Connected, vm.state.value.connection)
+        }
+    }
+
+    /** An engine whose microphone and camera changes each wait for [gate], as the SDK's first publish does. */
+    private fun slowMedia(gate: CompletableDeferred<Unit>, engine: FakeCallEngine) = object : CallEngine by engine {
+        override suspend fun setMicrophoneEnabled(enabled: Boolean) {
+            gate.await()
+            engine.setMicrophoneEnabled(enabled)
+        }
+
+        override suspend fun setCameraEnabled(enabled: Boolean) {
+            gate.await()
+            engine.setCameraEnabled(enabled)
+        }
+    }
+
+    private fun roomOn(engine: CallEngine) = ActiveRoomViewModel(
+        engineFactory = CallEngineFactory { engine },
+        repository = MeetingsRepository(api()),
+        roomName = roomName,
+        role = WorkspaceRole.AGENCY,
+        webOrigin = "https://www.distronode.test",
+        engineScope = engineScope,
+    )
+
+    @Test
+    fun `two quick presses are on and off again, not on twice`() = runTest {
+        // ⛔ BOTH PRESSES USED TO READ THE STATE BEFORE THE FIRST HAD CHANGED IT, so both asked for on and
+        // the person who had pressed twice was seen, or heard, after all.
+        val gate = CompletableDeferred<Unit>()
+        val engine = FakeCallEngine()
+        val vm = roomOn(slowMedia(gate, engine))
+        vm.onPermissionsResult(microphoneGranted = true, cameraGranted = true)
+        runCurrent()
+
+        // The join is still turning the microphone on, so this press asks for it off.
+        vm.toggleMicrophone()
+        vm.toggleCamera()
+        vm.toggleCamera()
+        runCurrent()
+        assertFalse("nothing is shown before it is so", vm.state.value.micEnabled || vm.state.value.cameraEnabled)
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf("mic:true", "mic:false"), engine.calls.filter { it.startsWith("mic:") })
+        assertEquals(listOf("camera:true", "camera:false"), engine.calls.filter { it.startsWith("camera:") })
+        assertFalse(vm.state.value.micEnabled)
+        assertFalse(vm.state.value.cameraEnabled)
+    }
+
+    @Test
+    fun `the second of two quick presses still means off when the first one failed`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val engine = FakeCallEngine()
+        val vm = roomOn(slowMedia(gate, engine))
+        vm.onPermissionsResult(microphoneGranted = false, cameraGranted = true)
+        runCurrent()
+
+        engine.cameraFailure = refused
+        vm.toggleCamera()
+        vm.toggleCamera()
+        runCurrent()
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf("camera:true", "camera:false"), engine.calls.filter { it.startsWith("camera:") })
+        assertFalse(vm.state.value.cameraEnabled)
+    }
+
+    @Test
+    fun `a press still waiting when the person leaves turns nothing on`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val engine = FakeCallEngine()
+        val vm = roomOn(slowMedia(gate, engine))
+        vm.onPermissionsResult(microphoneGranted = false, cameraGranted = true)
+        runCurrent()
+        repeat(3) { vm.toggleCamera() }
+        runCurrent()
+
+        vm.leave {}
+        runCurrent()
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        // Only the change that was already with the SDK.
+        assertEquals(listOf("camera:true"), engine.calls.filter { it.startsWith("camera:") })
+        assertEquals(1, engine.releases)
     }
 
     // ── The guest invite ─────────────────────────────────────────────────────

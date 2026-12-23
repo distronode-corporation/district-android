@@ -101,6 +101,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   ends and says it could not be started (#246).
 - Pressing mute twice quickly in a phone call mutes it and turns the microphone on again. Both
   presses could ask for the same thing, which left the call muted (#247).
+- Taking over a call by voice no longer says you are on the call when the call service did not
+  accept your microphone. You are put back to listening, with a message that says so.
 - A finished call, meeting, supervised call or District HQ voice session gives back the memory and
   audio threads it used. Until now each one kept them until the app was closed (#230).
 - Attaching a very large photo, or picking one as a logo or for the booking page, says it is too

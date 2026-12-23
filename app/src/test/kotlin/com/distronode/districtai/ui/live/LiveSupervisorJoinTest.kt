@@ -247,6 +247,37 @@ class LiveSupervisorJoinTest {
     }
 
     @Test
+    fun `a takeover whose microphone the SDK says it did not publish is not one`() = runTest(dispatcher) {
+        // ⛔ THE SDK ANSWERS false, AND THROWS NOTHING, when the server never confirms the track. Read as
+        // done, the card said the supervisor was on the call, while the caller could not hear them and the
+        // receptionist, who steps back for a microphone, went on talking.
+        val vm = viewModel { n -> if (n == 2) SilentMicEngine() else FakeCallEngine() }
+        listeningThenTakingOver(vm)
+
+        val back = LiveSupervisor.State(callId = ai, phase = Phase.CONNECTED, joined = true)
+        assertEquals(back.copy(failedCallId = ai, failure = takeOverFailed), vm.supervision.value)
+        assertEquals("the takeover's room is left", "disconnect", engines[1].calls.last())
+        assertEquals(1, engines[1].releases)
+        assertEquals("and the call is listened to again", listOf(ai, ai), api.monitors)
+
+        // The supervisor can take it over again from there.
+        vm.takeOver.ask(ai)
+        vm.takeOver.confirm()
+        vm.takeOver.onMicrophonePermissionResult(true)
+        runCurrent()
+        assertTrue(vm.supervision.value.takenOver && vm.supervision.value.live)
+    }
+
+    @Test
+    fun `a call that ends while the SDK refuses the microphone is still the call ending`() = runTest(dispatcher) {
+        val vm = viewModel { n -> if (n == 1) FakeCallEngine() else SilentMicEngine(endsCall = true) }
+        listeningThenTakingOver(vm)
+
+        assertEquals(callEnded, vm.supervision.value)
+        assertEquals("no rejoin into a call that ended", listOf(ai), api.monitors)
+    }
+
+    @Test
     fun `a rejoin the server refuses keeps the takeover's sentence`() = runTest(dispatcher) {
         val vm = viewModel { n -> if (n == 2) failing() else FakeCallEngine() }
         vm.listen(ai)
@@ -266,6 +297,7 @@ private fun CallEngine.fake(): FakeCallEngine = when (this) {
     is BlinkEngine -> inner
     is SlowMicEngine -> inner
     is EndingMicEngine -> inner
+    is SilentMicEngine -> inner
     else -> this as FakeCallEngine
 }
 
@@ -293,5 +325,15 @@ private class EndingMicEngine(val inner: FakeCallEngine = FakeCallEngine()) : Ca
     override suspend fun setMicrophoneEnabled(enabled: Boolean) {
         inner.emitConnection(CallConnectionState.Disconnected("ROOM_DELETED"))
         error("the room closed under the publish")
+    }
+}
+
+/** A [FakeCallEngine] whose microphone is not published, and which says so only by its flag. */
+private class SilentMicEngine(
+    private val endsCall: Boolean = false,
+    val inner: FakeCallEngine = FakeCallEngine(),
+) : CallEngine by inner {
+    override suspend fun setMicrophoneEnabled(enabled: Boolean) {
+        if (endsCall) inner.emitConnection(CallConnectionState.Disconnected("ROOM_DELETED"))
     }
 }

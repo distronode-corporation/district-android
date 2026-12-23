@@ -93,7 +93,7 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   call's.
 - Leaving the dialler while a call is being placed, or a placed call the app could not join, ends the
   call at the carrier. The other phone used to go on ringing.
-- A microphone that cannot be opened as a call connects shows the call as failed instead of closing
+- A microphone the media SDK fails on as a call connects shows the call as failed instead of closing
   the app, and the microphone button no longer says on when the microphone is not.
 - A microphone or camera that the call service refuses in a meeting no longer closes the app: you
   stay in the meeting and can try again. Pressing the camera button twice quickly turns it on and
@@ -102,7 +102,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 - Pressing mute twice quickly in a phone call mutes it and turns the microphone on again. Both
   presses could ask for the same thing, which left the call muted (#247).
 - Taking over a call by voice no longer says you are on the call when the call service did not
-  accept your microphone. You are put back to listening, with a message that says so.
+  accept your microphone. A message says so, and you are put back to listening if the call is still
+  going (#248).
 - A finished call, meeting, supervised call or District HQ voice session gives back the memory and
   audio threads it used. Until now each one kept them until the app was closed (#230).
 - Attaching a very large photo, or picking one as a logo or for the booking page, says it is too

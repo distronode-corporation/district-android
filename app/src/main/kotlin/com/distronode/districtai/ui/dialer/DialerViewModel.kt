@@ -28,11 +28,13 @@ import com.distronode.districtai.ui.toFailureText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The outbound softphone's destination: the keypad, the call-back list, and one call at a time.
@@ -379,6 +381,23 @@ class DialerViewModel(
         hangUp {}
     }
 
+    /**
+     * Dial, and end the carrier leg at once when the operator has gone by the time it answers.
+     *
+     * ⛔ NOT CANCELLED WITH THE SCREEN. The server rings the other phone before it answers, and the answer
+     * holds the only `callId` this client will ever have: cancelled by a back gesture, the dial went
+     * on without anyone who could stop it. Everything that has to happen then is in here, because
+     * nothing after a cancelled scope's suspension is certain to run.
+     */
+    private suspend fun placeOrHangUp(number: String): DialOutcome = withContext(NonCancellable) {
+        dialRepository.dial(workspaceId, number).also { outcome ->
+            if (outcome is DialOutcome.Placed) {
+                placedCallId = outcome.session.callId
+                if (dialAbandoned) requestServerHangUp()
+            }
+        }
+    }
+
     private fun placeCall(number: String) {
         // ⛔ A CALL CAN RING BETWEEN THE TAP AND THE PERMISSION'S ANSWER. The ringing screen is over
         // this one by then, so the dial is dropped like any second call, with nothing to say here.
@@ -394,17 +413,11 @@ class DialerViewModel(
         dialAbandoned = false
         _state.value = _state.value.copy(call = ActiveCallUiState(number = number), refusal = null)
         viewModelScope.launch {
-            when (val outcome = dialRepository.dial(workspaceId, number)) {
+            when (val outcome = placeOrHangUp(number)) {
                 is DialOutcome.Placed -> {
-                    // ⛔ KEPT BEFORE ANYTHING ELSE. This is the only `callId` this client will ever
-                    // hold, and the branch below depends on having it.
-                    placedCallId = outcome.session.callId
                     if (dialAbandoned) {
-                        // ⛔ THE OPERATOR HUNG UP WHILE THE DIAL WAS IN FLIGHT, AND THE CARRIER LEG
-                        // IS LIVE. Building a session here would put a call screen back on top of a
-                        // call they have already ended; sending the carrier hang-up is the only
-                        // thing that stops the phone at the far end ringing.
-                        requestServerHangUp()
+                        // ⛔ THE OPERATOR HUNG UP WHILE THE DIAL WAS IN FLIGHT. Building a session here
+                        // would put a call screen back on top of a call they have already ended.
                         // ⚠️ Belt and braces with the clear in `hangUp`: whichever ran first, the
                         // screen must not end up showing a call that was hung up before it existed.
                         _state.value = _state.value.copy(call = null)
@@ -425,7 +438,9 @@ class DialerViewModel(
                                 _state.value = _state.value.copy(call = call)
                             }
                         }
-                        live.connect(outcome.session.url, outcome.session.token)
+                        // ⛔ NOT ON THE CALL, SO NOBODY IS: the carrier is still ringing the other phone,
+                        // and the operator may leave the failed call on screen for as long as they like.
+                        if (!live.connect(outcome.session.url, outcome.session.token)) requestServerHangUp()
                     }
                 }
                 // ⚠️ EVERY REFUSAL CLEARS THE CALL AND RETURNS TO THE KEYPAD. Nothing was placed, so

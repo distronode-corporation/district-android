@@ -92,12 +92,12 @@ internal class SoftphoneSession(
      *
      * ⛔ A HANG-UP THAT LANDS WHILE THIS IS IN FLIGHT NEVER TURNS THE MICROPHONE ON, and the room is
      * disconnected again once the join resolves. That guard, the failure handling and the
-     * cancellation handling are [CallSessionCore.connect]'s; the outcome is not needed here, because
-     * the participant signal (not the join) is what answers an outbound call.
+     * cancellation handling are [CallSessionCore.connect]'s. ⚠️ True is not an answer: the participant
+     * signal (not the join) is what answers an outbound call.
+     *
+     * @return false when this device is not on the call. ⛔ The other phone may still be ringing.
      */
-    suspend fun connect(url: String, token: String) {
-        core.connect(url, token)
-    }
+    suspend fun connect(url: String, token: String): Boolean = core.connect(url, token)
 
     fun toggleMicrophone(observeScope: CoroutineScope) = core.toggleMicrophone(observeScope)
 

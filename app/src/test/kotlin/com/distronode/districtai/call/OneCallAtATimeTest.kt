@@ -4,6 +4,7 @@
 
 package com.distronode.districtai.call
 
+import com.distronode.districtai.R
 import com.distronode.districtai.core.data.CallControlRepository
 import com.distronode.districtai.core.data.CallsRepository
 import com.distronode.districtai.core.data.DialRepository
@@ -21,6 +22,7 @@ import com.distronode.districtai.core.network.testing.FakeCallControlApi
 import com.distronode.districtai.core.network.testing.FakeDistrictApi
 import com.distronode.districtai.core.network.testing.MainDispatcherRule
 import com.distronode.districtai.push.RecordingPushNotifier
+import com.distronode.districtai.ui.UiText
 import com.distronode.districtai.ui.dialer.CallPhase
 import com.distronode.districtai.ui.dialer.DialerViewModel
 import com.distronode.districtai.ui.dialer.FakeDialerCountryMemory
@@ -282,6 +284,33 @@ class OneCallAtATimeTest {
         runCurrent()
 
         assertEquals("incoming", telecom.calls.last())
+    }
+
+    @Test
+    fun `a call whose microphone failed frees the line and stays failed on screen`() = callTest {
+        prepare = { it.microphoneFailure = IllegalStateException("publisher is not configured yet!") }
+        dial()
+        runCurrent()
+
+        assertEquals(CallPhase.FAILED, dialer.state.value.call?.phase)
+        assertEquals("disconnect", engines.single().calls.last())
+        ring()
+        assertEquals(IncomingCallPhase.RINGING, incoming.state.value?.phase)
+    }
+
+    @Test
+    fun `an answered call whose microphone failed says so`() = callTest {
+        prepare = { it.microphoneFailure = IllegalStateException("publisher is not configured yet!") }
+        ring()
+        incoming.answer()
+        runCurrent()
+
+        assertEquals(IncomingCallPhase.ENDED, incoming.state.value?.phase)
+        assertEquals(
+            UiText.Resource(R.string.incoming_call_media_failed),
+            incoming.state.value?.message?.message,
+        )
+        assertTrue("the line is free", line.take(Any()))
     }
 
     @Test

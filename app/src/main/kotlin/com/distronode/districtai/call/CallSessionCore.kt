@@ -96,7 +96,11 @@ internal class CallSessionCore(
         observeScope.launch {
             engine.connectionState.collect { connection ->
                 if (connection is CallConnectionState.Disconnected) leaveTelecom()
-                _state.value = _state.value.copy(connection = connection)
+                // ⛔ `Failed` STAYS UNTIL THE USER LEAVES. A room left because its microphone failed goes on
+                // to report Disconnected, which would draw the failed call as one that simply ended.
+                if (released || _state.value.connection !is CallConnectionState.Failed) {
+                    _state.value = _state.value.copy(connection = connection)
+                }
             }
         }
         observeScope.launch {
@@ -111,7 +115,9 @@ internal class CallSessionCore(
      *
      * ⚠️ A FAILED JOIN DOES NOT THROW. The engine sets its own state to `Failed` and rethrows;
      * swallowing that here is correct because the connection state IS the user-facing outcome, and
-     * letting it escape would crash the process over a network condition.
+     * letting it escape would crash the process over a network condition. ⛔ A MICROPHONE THAT CANNOT BE
+     * PUBLISHED IS A FAILED JOIN TOO: the SDK throws, and the far end would hear silence. The room was
+     * joined by then, so it is left again here.
      *
      * ⛔ CANCELLATION IS NOT A FAILED JOIN, AND IT IS RETHROWN. Reporting it as one told Telecom the
      * call was over and painted `Failed` with a coroutine-internals message over a teardown, and then
@@ -141,19 +147,31 @@ internal class CallSessionCore(
         if (failure is CancellationException) throw failure
         if (released) return false
         if (failure != null) {
-            leaveTelecom()
-            _state.value = _state.value.copy(connection = CallConnectionState.Failed(failure.message))
+            fail(failure)
             return false
         }
         // ⚠️ UNCONDITIONALLY ON. Both the dial and the answer route exclude viewers server-side, so a
         // token that reached here always carries publish rights, and unlike a meeting there is no
         // listen-only seat worth having on a telephone call: the far end hears it as silence.
-        engine.setMicrophoneEnabled(true)
-        return true
+        val unheard = runCatching { engine.setMicrophoneEnabled(true) }.exceptionOrNull() ?: return true
+        if (unheard is CancellationException) throw unheard
+        // ⚠️ Hung up meanwhile: [end] leaves the room, and the call did not fail.
+        if (released) return false
+        fail(unheard)
+        withContext(NonCancellable) { runCatching { engine.disconnect() } }
+        return false
     }
 
+    private fun fail(failure: Throwable) {
+        leaveTelecom()
+        _state.value = _state.value.copy(connection = CallConnectionState.Failed(failure.message))
+    }
+
+    /** ⚠️ A change the SDK throws on leaves the microphone, and the button, where they were. */
     fun toggleMicrophone(observeScope: CoroutineScope) {
-        observeScope.launch { lifetime.use { engine.setMicrophoneEnabled(!_state.value.micEnabled) } }
+        observeScope.launch {
+            lifetime.use { runCatching { engine.setMicrophoneEnabled(!_state.value.micEnabled) } }
+        }
     }
 
     /**

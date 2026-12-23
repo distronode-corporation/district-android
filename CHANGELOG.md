@@ -91,6 +91,10 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 - A call hung up before the system had set up its side of it no longer leaves a call open in the
   system, which kept District HQ voice unavailable until the app was closed, or ended the next
   call's.
+- Leaving the dialler while a call is being placed, or a placed call the app could not join, ends the
+  call at the carrier. The other phone used to go on ringing.
+- A microphone that cannot be opened as a call connects shows the call as failed instead of closing
+  the app, and the microphone button no longer says on when the microphone is not.
 - A finished call, meeting, supervised call or District HQ voice session gives back the memory and
   audio threads it used. Until now each one kept them until the app was closed (#230).
 - Attaching a very large photo, or picking one as a logo or for the booking page, says it is too

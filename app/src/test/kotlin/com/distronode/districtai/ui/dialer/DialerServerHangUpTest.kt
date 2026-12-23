@@ -4,6 +4,7 @@
 
 package com.distronode.districtai.ui.dialer
 
+import androidx.lifecycle.ViewModelStore
 import com.distronode.districtai.core.data.CallControlRepository
 import com.distronode.districtai.core.data.CallsRepository
 import com.distronode.districtai.core.data.DialRepository
@@ -15,6 +16,7 @@ import com.distronode.districtai.core.model.CallHangUpResponse
 import com.distronode.districtai.core.model.DialResponse
 import com.distronode.districtai.core.model.WorkspaceRole
 import com.distronode.districtai.core.network.ApiResult
+import com.distronode.districtai.core.network.DialRequest
 import com.distronode.districtai.ui.rooms.FakeCallEngine
 import com.distronode.districtai.ui.rooms.FakeCallEngineFactory
 import java.io.IOException
@@ -285,6 +287,54 @@ class DialerServerHangUpTest {
         // ⛔ AND NO SESSION IS BUILT. A call screen back on top of a call the operator already
         // ended would be worse than the bill.
         assertEquals(null, vm.state.value.call)
+    }
+
+    @Test
+    fun `leaving the screen while the dial is in flight still ends the carrier leg, once`() = runTest {
+        // ⛔ THE BUG THIS PINS: clearing the screen cancelled the dial, its answer with the call id was
+        // thrown away, and the other phone went on ringing.
+        val answer = CompletableDeferred<Unit>()
+        val api = object : FakeDistrictApi() {
+            override suspend fun dial(request: DialRequest): ApiResult<DialResponse> {
+                answer.await()
+                return super.dial(request)
+            }
+        }.apply {
+            dialResult = ApiResult.Success(placed)
+            callsResult = ApiResult.Success(emptyList())
+        }
+        val factory = FakeCallEngineFactory()
+        val vm = viewModel(api, factory)
+        val store = ViewModelStore().apply { put("dialer", vm) }
+        vm.dial()
+        runCurrent()
+
+        store.clear()
+        runCurrent()
+        assertTrue("there is no id to send yet", callControlApi.hangUps.isEmpty())
+        answer.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf("ws-1" to placed.callId), callControlApi.hangUps)
+        assertTrue("nobody joins the room", factory.engine.calls.isEmpty())
+    }
+
+    @Test
+    fun `a call this device could not join is ended at the carrier, once`() = runTest {
+        // ⚠️ BEFORE THE OPERATOR PRESSES ANYTHING: the failed call stays on screen for as long as they
+        // like, and the other phone would ring all that time.
+        val factory = FakeCallEngineFactory()
+        factory.engine.connectFailure = IOException("no route")
+        val vm = viewModel(factory = factory)
+        vm.dial()
+        advanceUntilIdle()
+        assertEquals(CallPhase.FAILED, vm.state.value.call?.phase)
+        assertEquals(listOf("ws-1" to placed.callId), callControlApi.hangUps)
+
+        vm.hangUp {}
+        advanceUntilIdle()
+
+        assertEquals(1, callControlApi.hangUps.size)
     }
 
     @Test

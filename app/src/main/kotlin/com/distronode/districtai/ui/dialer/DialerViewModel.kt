@@ -165,6 +165,10 @@ class DialerViewModel(
      * may already be ringing somebody — and an operator who misdials hangs up in well under a
      * second. Discarding that response would throw away the only `callId` this client will ever
      * hold, and the phone at the far end would go on ringing.
+     *
+     * ⛔ IT BELONGS TO ONE ATTEMPT, AND [placeCall] CLEARS IT WHATEVER THE LAST ONE CAME TO. A dial that
+     * was refused, and one hung up while its room was still being joined, both used to leave it set,
+     * and the next call was then dropped as the abandoned one while the other phone rang.
      */
     private var dialAbandoned = false
 
@@ -378,6 +382,7 @@ class DialerViewModel(
         // before this dial answers must not find the last call's and spend the latch on it.
         placedCallId = null
         serverHangUpSent = false
+        dialAbandoned = false
         _state.value = _state.value.copy(call = ActiveCallUiState(number = number), refusal = null)
         viewModelScope.launch {
             when (val outcome = dialRepository.dial(workspaceId, number)) {
@@ -390,7 +395,6 @@ class DialerViewModel(
                         // IS LIVE. Building a session here would put a call screen back on top of a
                         // call they have already ended; sending the carrier hang-up is the only
                         // thing that stops the phone at the far end ringing.
-                        dialAbandoned = false
                         requestServerHangUp()
                         // ⚠️ Belt and braces with the clear in `hangUp`: whichever ran first, the
                         // screen must not end up showing a call that was hung up before it existed.

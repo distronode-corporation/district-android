@@ -80,6 +80,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 - Hanging up the second and later calls placed without leaving the dialler ends them at the carrier
   too. Until now only the first was, so the other phone could go on ringing, or the call go on
   being billed, until the service timed it out (#233).
+- A call hung up while it was still being placed or joined no longer makes the next call vanish
+  from the screen while the other phone rings (#234).
 - Attaching a very large photo, or picking one as a logo or for the booking page, says it is too
   large instead of running the app out of memory: only as much of the file is read as the 5 MB
   rule needs (#235).

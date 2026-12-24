@@ -169,7 +169,11 @@ class IncomingCallHostTest {
         answerable()
         tap(INCOMING_ANSWER_DESCRIPTION)
         assertEquals(IncomingCallPhase.IN_CALL, controller.state.value?.phase)
-        composeRule.onNodeWithTag(IN_CALL_UNHEARD_DESCRIPTION).assertExists()
+        assertSays(R.string.call_microphone_not_allowed)
+    }
+
+    private fun assertSays(message: Int) {
+        composeRule.onNodeWithText(str(message)).assertExists()
     }
 
     private fun tap(tag: String) {
@@ -229,7 +233,7 @@ class IncomingCallHostTest {
     fun `a microphone refused again is allowed in the settings, and comes on when the person is back`() {
         unheardCall()
         tap(IN_CALL_ALLOW_MIC_DESCRIPTION)
-        composeRule.onNodeWithText(str(R.string.call_microphone_blocked)).assertExists()
+        assertSays(R.string.call_microphone_blocked)
 
         tap(IN_CALL_ALLOW_MIC_DESCRIPTION)
         val opened = app.nextStartedActivity
@@ -243,6 +247,34 @@ class IncomingCallHostTest {
 
         comeBack(allowed = true)
         assertHeard()
+    }
+
+    @Test
+    fun `a microphone that stays off although it is allowed is not blamed on the permission`() {
+        app.grantPermissions(Manifest.permission.RECORD_AUDIO)
+        engine.microphoneFailure = IllegalStateException("publisher is not configured yet!")
+        answerable()
+        tap(INCOMING_ANSWER_DESCRIPTION)
+        assertSays(R.string.call_microphone_not_on)
+
+        tap(IN_CALL_ALLOW_MIC_DESCRIPTION)
+        assertSays(R.string.call_microphone_not_on)
+        assertEquals("nothing left to ask", 1, registry.launched.size)
+
+        engine.microphoneFailure = null
+        tap(IN_CALL_ALLOW_MIC_DESCRIPTION)
+        assertHeard()
+    }
+
+    @Test
+    fun `a microphone allowed in answer to the question but still off is no longer blamed on it`() {
+        unheardCall()
+        registry.permissionGranted = true
+        app.grantPermissions(Manifest.permission.RECORD_AUDIO)
+
+        tap(IN_CALL_ALLOW_MIC_DESCRIPTION)
+
+        assertSays(R.string.call_microphone_not_on)
     }
 
     @Test

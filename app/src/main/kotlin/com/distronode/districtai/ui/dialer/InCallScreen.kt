@@ -187,16 +187,12 @@ private fun ReconnectingBanner() {
 private fun UnheardNotice(access: MicrophoneAccess) {
     DistrictCard(modifier = Modifier.testTag(IN_CALL_UNHEARD_DESCRIPTION)) {
         Text(
-            text = stringResource(
-                if (access.inSettings) R.string.call_microphone_blocked else R.string.call_microphone_not_on,
-            ),
+            text = stringResource(access.step.message),
             style = MaterialTheme.typography.bodySmall,
             color = DistrictTheme.colors.mutedForeground,
         )
         DistrictButton(
-            text = stringResource(
-                if (access.inSettings) R.string.call_microphone_settings else R.string.call_microphone_turn_on,
-            ),
+            text = stringResource(access.step.button),
             onClick = access.onPress,
             modifier = Modifier
                 .padding(top = DistrictTheme.spacing.tight)

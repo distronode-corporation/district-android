@@ -864,6 +864,15 @@ tier = "T3"
 state = "reviewed"
 note = "── A live call ─────────────────────────────────────────────────────"
 
+[call.microphone_allow]
+en = "Allow microphone"
+fr = "Autoriser le microphone"
+ctx = "button"
+screen = "in call"
+tier = "T0"
+state = "draft"
+note = "Asks Android for the microphone permission during a live call."
+
 [call.microphone_blocked]
 en = "Microphone access is off, so the other person cannot hear you. Allow the microphone in Settings."
 fr = "L'accès au microphone est désactivé\u00A0: l'autre personne ne vous entend pas. Autorisez-le dans les Paramètres."
@@ -873,14 +882,23 @@ tier = "T0"
 state = "draft"
 note = "Shown on a live phone call whose microphone did not come on. The call stays up. After the person refused the permission question. Android's French says « paramètres »."
 
-[call.microphone_not_on]
-en = "Your microphone is not on, so the other person cannot hear you."
-fr = "Votre microphone n'est pas activé\u00A0: l'autre personne ne vous entend pas."
+[call.microphone_not_allowed]
+en = "Microphone access is off, so the other person cannot hear you. Allow the microphone to be heard."
+fr = "L'accès au microphone est désactivé\u00A0: l'autre personne ne vous entend pas. Autorisez-le pour qu'elle vous entende."
 ctx = "body"
 screen = "in call"
 tier = "T0"
 state = "draft"
-note = "Shown on a live phone call whose microphone did not come on. The call stays up. The reason is not known here: the permission, or the call service."
+note = "Shown on a live phone call while the app may not use the microphone. The call stays up. The button under it asks for the permission."
+
+[call.microphone_not_on]
+en = "Your microphone did not turn on, so the other person cannot hear you. Try again."
+fr = "Votre microphone ne s'est pas activé\u00A0: l'autre personne ne vous entend pas. Réessayez."
+ctx = "body"
+screen = "in call"
+tier = "T0"
+state = "draft"
+note = "Shown on a live phone call whose microphone did not come on although the app may use it. The call stays up. The app does not know the reason, so the text names none."
 
 [call.microphone_settings]
 en = "Open Settings"
@@ -898,7 +916,7 @@ ctx = "button"
 screen = "in call"
 tier = "T0"
 state = "draft"
-note = "Shown on a live phone call whose microphone did not come on. The call stays up. Asks for the permission when it is missing, then turns the microphone on."
+note = "Tries the microphone again in the same call, when the app may already use it."
 
 [call.speaker_off]
 en = "Speaker off"

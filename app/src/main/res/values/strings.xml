@@ -97,8 +97,10 @@
     <string name="call_hang_up">Hang up</string>
     <string name="call_mic_off">Unmute</string>
     <string name="call_mic_on">Mute</string>
+    <string name="call_microphone_allow">Allow microphone</string>
     <string name="call_microphone_blocked">Microphone access is off, so the other person cannot hear you. Allow the microphone in Settings.</string>
-    <string name="call_microphone_not_on">Your microphone is not on, so the other person cannot hear you.</string>
+    <string name="call_microphone_not_allowed">Microphone access is off, so the other person cannot hear you. Allow the microphone to be heard.</string>
+    <string name="call_microphone_not_on">Your microphone did not turn on, so the other person cannot hear you. Try again.</string>
     <string name="call_microphone_settings">Open Settings</string>
     <string name="call_microphone_turn_on">Turn on microphone</string>
     <string name="call_speaker_off">Speaker off</string>

@@ -241,7 +241,7 @@ data class IncomingCallHandlers(
     val onHangUp: () -> Unit,
     val onDismiss: () -> Unit,
     /** For a call answered without a microphone. See [MicrophoneAccess]. */
-    val microphoneAccess: MicrophoneAccess = MicrophoneAccess(inSettings = false) {},
+    val microphoneAccess: MicrophoneAccess = MicrophoneAccess {},
 )
 
 /** Stable handles for tests; a literal duplicated in a test drifts silently. */

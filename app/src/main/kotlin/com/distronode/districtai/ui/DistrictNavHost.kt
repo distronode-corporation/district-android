@@ -2235,7 +2235,7 @@ private fun NavGraphBuilder.dialerDestination(
             // first run on entry must not launch anything.
             if (state.microphoneRequest > 0) microphone.launch(Manifest.permission.RECORD_AUDIO)
         }
-        val microphoneAccess = rememberMicrophoneAccess(state.call?.unheard == true, viewModel::retryMicrophone)
+        val microphoneAccess = rememberMicrophoneAccess(@DontMemoize { viewModel.retryMicrophone() })
 
         DialerScreen(
             state = state,

@@ -8,6 +8,7 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DontMemoize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,7 +66,7 @@ internal fun IncomingCallHost(controller: IncomingCallController) {
         }
     }
     val call by controller.state.collectAsStateWithLifecycle()
-    val microphoneAccess = rememberMicrophoneAccess(call?.call?.unheard == true, controller::retryMicrophone)
+    val microphoneAccess = rememberMicrophoneAccess(@DontMemoize { controller.retryMicrophone() })
     val state = call ?: return
     IncomingCallScreen(
         state = state,

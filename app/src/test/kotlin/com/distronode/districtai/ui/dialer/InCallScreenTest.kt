@@ -50,15 +50,15 @@ class InCallScreenTest {
     private var dismissTaps = 0
     private var allowTaps = 0
 
-    private fun render(call: ActiveCallUiState, inSettings: Boolean = false) {
+    private fun render(call: ActiveCallUiState, step: MicrophoneStep = MicrophoneStep.RETRY) {
         composeRule.setContent {
             DistrictTheme {
-                InCallScreen(call = call, handlers = handlers(inSettings))
+                InCallScreen(call = call, handlers = handlers(step))
             }
         }
     }
 
-    private fun handlers(inSettings: Boolean = false) =
+    private fun handlers(step: MicrophoneStep = MicrophoneStep.RETRY) =
         DialerHandlers(
             onEntryChange = {},
             onCallBack = {},
@@ -70,7 +70,7 @@ class InCallScreenTest {
             onHangUp = { hangUpTaps++ },
             onDismissEndedCall = { dismissTaps++ },
             onBack = {},
-            microphoneAccess = MicrophoneAccess(inSettings) { allowTaps++ },
+            microphoneAccess = MicrophoneAccess(step) { allowTaps++ },
         )
 
     private fun call(
@@ -243,8 +243,17 @@ class InCallScreenTest {
     }
 
     @Test
+    fun `without the permission the notice says how to allow the microphone`() {
+        render(call(answered = true, micEnabled = false).copy(microphoneRefused = true), MicrophoneStep.ASK)
+
+        composeRule.onNodeWithText(str(R.string.call_microphone_not_allowed)).assertIsDisplayed()
+        composeRule.onNodeWithTag(IN_CALL_ALLOW_MIC_DESCRIPTION)
+            .assertTextEquals(str(R.string.call_microphone_allow))
+    }
+
+    @Test
     fun `after a refusal the notice names Settings`() {
-        render(call(answered = true, micEnabled = false).copy(microphoneRefused = true), inSettings = true)
+        render(call(answered = true, micEnabled = false).copy(microphoneRefused = true), MicrophoneStep.SETTINGS)
 
         composeRule.onNodeWithText(str(R.string.call_microphone_blocked)).assertIsDisplayed()
         composeRule.onNodeWithTag(IN_CALL_ALLOW_MIC_DESCRIPTION)

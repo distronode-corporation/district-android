@@ -364,6 +364,84 @@ class DialerServerHangUpTest {
     }
 
     @Test
+    fun `a request that fails with the connection is sent again when the person ends the call`() = runTest {
+        // ⛔ THE COMMON CASE: the room is lost because the device is offline, so the request sent at
+        // once fails too, and the other phone would stay on the call.
+        callControlApi.result = ApiResult.NetworkFailure(IOException("offline"))
+        val factory = FakeCallEngineFactory()
+        val vm = viewModel(factory = factory)
+        vm.dial()
+        advanceUntilIdle()
+        factory.engine.emitConnection(CallConnectionState.Disconnected())
+        advanceUntilIdle()
+        // ⚠️ Nothing is sent again by itself, also when the ended call changes on screen.
+        vm.toggleSpeaker()
+        advanceUntilIdle()
+        assertEquals(1, callControlApi.hangUps.size)
+
+        vm.hangUp {}
+        advanceUntilIdle()
+        assertEquals(2, callControlApi.hangUps.size)
+
+        callControlApi.result = ApiResult.Success(CallHangUpResponse(success = true, ended = true))
+        vm.clearEndedCall()
+        advanceUntilIdle()
+        assertEquals(List(3) { "ws-1" to placed.callId }, callControlApi.hangUps)
+
+        // ⚠️ And once it is answered, leaving sends nothing more.
+        vm.hangUp {}
+        advanceUntilIdle()
+        assertEquals(3, callControlApi.hangUps.size)
+    }
+
+    @Test
+    fun `leaving while the request is on its way sends it again only if it fails`() = runTest {
+        val factory = FakeCallEngineFactory()
+        val vm = viewModel(factory = factory)
+        val store = ViewModelStore().apply { put("dialer", vm) }
+        vm.dial()
+        advanceUntilIdle()
+        val answer = CompletableDeferred<Unit>()
+        callControlApi.gate = answer
+        callControlApi.result = ApiResult.NetworkFailure(IOException("offline"))
+        factory.engine.emitConnection(CallConnectionState.Disconnected())
+        runCurrent()
+
+        store.clear()
+        runCurrent()
+        assertEquals("the first is still on its way", 1, callControlApi.hangUps.size)
+        answer.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals("one more for the person, and no loop", 2, callControlApi.hangUps.size)
+    }
+
+    @Test
+    fun `a request that fails late says nothing about the next call`() = runTest {
+        val api = api()
+        val vm = viewModel(api)
+        vm.dial()
+        advanceUntilIdle()
+        val answer = CompletableDeferred<Unit>()
+        callControlApi.gate = answer
+        callControlApi.result = ApiResult.NetworkFailure(IOException("offline"))
+        vm.hangUp {}
+        runCurrent()
+        vm.clearEndedCall()
+
+        api.dialResult = ApiResult.Success(placed.copy(callId = SECOND_CALL))
+        vm.dial()
+        runCurrent()
+        answer.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("nobody hung the second call up", listOf("ws-1" to placed.callId), callControlApi.hangUps)
+
+        vm.hangUp {}
+        advanceUntilIdle()
+        assertEquals(listOf("ws-1" to placed.callId, "ws-1" to SECOND_CALL), callControlApi.hangUps)
+    }
+
+    @Test
     fun `a refused dial leaves nothing to hang up`() = runTest {
         // ⚠️ ONLY A PLACED CALL CARRIES AN ID. A refusal means no call reached the carrier, so
         // there is nothing to end.

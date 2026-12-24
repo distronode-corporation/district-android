@@ -8,6 +8,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.distronode.districtai.core.data.ComposerRepository
+import com.distronode.districtai.ui.readAtMost
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -54,12 +55,16 @@ fun interface AttachmentReader {
 /**
  * The production reader, over `ContentResolver`.
  *
- * ⛔ READS ON [io], NEVER ON THE CALLER'S DISPATCHER. `openInputStream().readBytes()` on a 5MB
- * item is a blocking read of a file that may be on a cloud provider, and the caller is
+ * ⛔ READS ON [io], NEVER ON THE CALLER'S DISPATCHER. Reading a 5MB item
+ * is a blocking read of a file that may be on a cloud provider, and the caller is
  * `viewModelScope`, i.e. `Dispatchers.Main.immediate`. Android's `PENALTY_DEATH_ON_NETWORK` does
  * not fire for a local file, so this would not crash — it would just jank the composer for as long
  * as the read took, which is the harder bug to attribute. Same reasoning as
  * `DistrictApiClient.io`.
+ *
+ * ⛔ THE READ STOPS ONE BYTE PAST [ComposerRepository.MAX_UPLOAD_BYTES], and that byte is what
+ * [isWithinSizeLimit] refuses. The size rule runs on the bytes returned here, so a reader that took
+ * the whole file ran out of memory on a very large photo before the rule could say "too large".
  *
  * ⚠️ NO READ PERMISSION IS REQUESTED OR NEEDED. `PickVisualMedia` returns a URI carrying a
  * one-shot read grant for exactly the item the user chose, so this app declares no
@@ -79,7 +84,7 @@ class ContentResolverAttachmentReader(
         // non-image as one and spend the upload to be refused server-side.
         val mimeType = resolver.getType(parsed) ?: return@withContext null
         val bytes = try {
-            resolver.openInputStream(parsed)?.use { it.readBytes() }
+            resolver.openInputStream(parsed)?.use { it.readAtMost(ComposerRepository.MAX_UPLOAD_BYTES + 1) }
         } catch (_: SecurityException) {
             // The read grant was revoked between the pick and this read. Reported as "could not
             // read" rather than crashing the composer.

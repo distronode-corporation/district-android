@@ -5,6 +5,7 @@
 package com.distronode.districtai.ui.hq.voice
 
 import com.distronode.districtai.core.data.HqVoiceRepository
+import com.distronode.districtai.core.media.EngineLifetime
 import com.distronode.districtai.core.media.HqVoiceEngine
 import com.distronode.districtai.core.media.HqVoiceEngineEvent
 import com.distronode.districtai.core.media.HqVoiceEngineFactory
@@ -71,7 +72,7 @@ class HqVoiceSession(
     val state: StateFlow<HqVoiceUiState> = _state.asStateFlow()
 
     private val phase: HqVoicePhase get() = _state.value.phase
-    private var engine: HqVoiceEngine? = null
+    private var room: HqVoiceRoom? = null
     private var credential: HqVoiceTokenResponse? = null
 
     /** ⚠️ A finished placeholder until the join, so ending never has to ask whether one exists. */
@@ -230,24 +231,29 @@ class HqVoiceSession(
         val key = credential.joinKey
         setPhase(HqVoicePhase.Connecting)
         val engine = engineFactory.create(scope, key)
-        this.engine = engine
+        val room = HqVoiceRoom(engine)
+        this.room = room
         listen(engine)
-        try {
-            engine.connect(credential.url, credential.token)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            // ⚠️ Whatever the SDK throws: the member reads one sentence, the session is discarded.
-            // A join that was already ended (and maybe replaced) finishes nothing.
-            if (this.engine === engine) finish(HqVoiceEndReason.JoinFailed)
-            return
+        var joined = false
+        room.lifetime.use {
+            try {
+                engine.connect(credential.url, credential.token)
+                joined = true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // ⚠️ Whatever the SDK throws: the member reads one sentence, the session is discarded.
+                // ⛔ Not finished from in here: `finish` waits for the engine to be free of its uses.
+            }
+            // ⛔ ENDED WHILE THE JOIN WAS IN FLIGHT (a Stop, the audio taken, the screen gone): `finish`
+            // has run already, and a connect that completes after it would leave the room joined.
+            if (joined && this.room !== room) engine.disconnect()
         }
-        // ⛔ ENDED WHILE THE JOIN WAS IN FLIGHT (a Stop, the audio taken, the screen gone): `finish`
-        // has run already, and a connect that completes after it would leave the room joined.
-        // ⛔ BY THE ENGINE, NOT THE PHASE: after a Stop and a quick new Talk, the NEW session's
-        // join is `Connecting` too, and this stale one must not take it over.
-        if (this.engine !== engine) {
-            engine.disconnect()
+        // ⛔ BY THE ROOM, NOT THE PHASE: after a Stop and a quick new Talk, the NEW session's
+        // join is `Connecting` too, and this stale one must not take it over (or finish it).
+        if (this.room !== room) return
+        if (!joined) {
+            finish(HqVoiceEndReason.JoinFailed)
             return
         }
         setPhase(HqVoicePhase.Live)
@@ -255,7 +261,7 @@ class HqVoiceSession(
         // ⛔ THE FIRST OPEN GOES THROUGH [setMicrophone] like every other change, so a mute tapped
         // while it publishes is applied after it, not overwritten by it.
         if (_state.value.micMode == HqMicMode.OPEN) setMicrophone(true)
-        if (this.engine !== engine) return
+        if (this.room !== room) return
         startTimer()
         // ⚠️ TALK IS ONLY ON THE HQ SCREEN, AND ON ANDROID THE SESSION ENDS WHEN HQ IS LEFT, so the
         // screen is reported once, as HQ.
@@ -271,10 +277,11 @@ class HqVoiceSession(
     private suspend fun setMicrophone(wanted: Boolean) {
         micWanted = wanted
         microphone.withLock {
-            val engine = engine
-            // ⚠️ NO ENGINE MEANS THE SESSION ENDED while this change waited its turn.
-            if (micWanted != wanted || engine == null) return
-            val applied = engine.setMicrophone(wanted)
+            val room = room
+            // ⚠️ NO ROOM MEANS THE SESSION ENDED while this change waited its turn.
+            if (micWanted != wanted || room == null) return
+            var applied = false
+            room.lifetime.use { applied = room.engine.setMicrophone(wanted) }
             if (micWanted == wanted && phase == HqVoicePhase.Live) {
                 _state.update { it.copy(isMicrophoneOn = applied) }
                 // ⚠️ A REFUSED CHANGE IS NOT WANTED ANY MORE: the next tap retries the state the
@@ -321,11 +328,11 @@ class HqVoiceSession(
         agentWindow?.cancel()
         agentWindow = null
         listening.cancel()
-        val engine = engine
-        this.engine = null
+        val room = room
+        this.room = null
         micWanted = false
         _state.update { it.copy(phase = HqVoicePhase.Ended(reason), isMicrophoneOn = false, agentState = null) }
-        val disconnecting = scope.launch { engine?.disconnect() }
+        val disconnecting = scope.launch { room?.leave() }
         if (credential != null && reason != HqVoiceEndReason.Disconnected) {
             if (wasLive) repository.end(workspaceId, credential.sessionId) else discard(credential)
         }
@@ -449,6 +456,20 @@ class HqVoiceSession(
         const val MILLIS = 1_000L
         const val HQ_PAGE = "hq"
         val REFUSAL_CODES = setOf(HqVoice.ALLOWANCE_REACHED_CODE, HqVoice.BUSY_CODE)
+    }
+}
+
+/** One session's engine, and when it may be freed. */
+private class HqVoiceRoom(val engine: HqVoiceEngine) {
+    val lifetime = EngineLifetime(engine::release)
+
+    /** Disconnect, then free the engine, also when the disconnect threw. */
+    suspend fun leave() {
+        try {
+            engine.disconnect()
+        } finally {
+            lifetime.release()
+        }
     }
 }
 

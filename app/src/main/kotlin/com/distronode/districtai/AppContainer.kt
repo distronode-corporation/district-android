@@ -59,6 +59,7 @@ import com.distronode.districtai.call.AndroidIncomingRinger
 import com.distronode.districtai.call.InboundCallSessionFactory
 import com.distronode.districtai.call.IncomingCallController
 import com.distronode.districtai.call.IncomingCallSurfaces
+import com.distronode.districtai.call.CallLine
 import com.distronode.districtai.core.data.InboundCallRepository
 import com.distronode.districtai.core.data.PreferencesWorkspaceSelectionStore
 import com.distronode.districtai.widget.HomeWidgetProvider
@@ -694,6 +695,12 @@ class AppContainer(
     val telecomBridge: TelecomBridge = seams.telecomBridge ?: AndroidTelecomBridge(appContext)
 
     /**
+     * The one telephone call this device may be on. ⛔ ONE FOR THE PROCESS: the dialler and the
+     * incoming-call controller must be handed the same one, or each sees only its own calls.
+     */
+    val callLine: CallLine = CallLine()
+
+    /**
      * Builds the one media engine a room ViewModel owns.
      *
      * ⛔ A FACTORY RATHER THAN AN ENGINE, AND THE SPLIT OF RESPONSIBILITIES IS THE POINT. This
@@ -804,6 +811,7 @@ class AppContainer(
                 sessions = InboundCallSessionFactory(callEngineFactory, telecomBridge),
                 foreground = AndroidForegroundCallHost(appContext),
                 ringer = AndroidIncomingRinger(appContext),
+                line = callLine,
             ),
             scope = appScope,
         )

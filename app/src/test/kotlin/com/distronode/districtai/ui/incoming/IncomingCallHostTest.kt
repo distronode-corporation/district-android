@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.distronode.districtai.call.CallLine
 import com.distronode.districtai.call.IncomingCallController
 import com.distronode.districtai.call.IncomingCallPhase
 import com.distronode.districtai.call.IncomingCallSurfaces
@@ -70,6 +71,7 @@ class IncomingCallHostTest {
             sessions = InboundCallSessionFactory(CallEngineFactory { FakeCallEngine() }, telecom),
             foreground = {},
             ringer = RecordingRinger(),
+            line = CallLine(),
         ),
         scope = scope,
     )

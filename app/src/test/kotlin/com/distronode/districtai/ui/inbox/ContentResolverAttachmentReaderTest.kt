@@ -110,6 +110,28 @@ class ContentResolverAttachmentReaderTest {
     }
 
     @Test
+    fun `a far too large image is read only as far as the size rule needs`() = runTest {
+        // ⛔ THE BUG THIS PINS: the whole file was read first and measured after, so a very large
+        // photo ran the app out of memory instead of being refused.
+        PickerProvider.reset(ByteArray(ComposerRepository.MAX_UPLOAD_BYTES * 2))
+
+        val picked = read("photo", StandardTestDispatcher(testScheduler))
+
+        assertEquals(ComposerRepository.MAX_UPLOAD_BYTES + 1, picked?.bytes?.size)
+        assertFalse("still refused as too large", picked!!.isWithinSizeLimit())
+    }
+
+    @Test
+    fun `an image exactly at the limit comes back whole`() = runTest {
+        PickerProvider.reset(ByteArray(ComposerRepository.MAX_UPLOAD_BYTES))
+
+        val picked = read("photo", StandardTestDispatcher(testScheduler))
+
+        assertEquals(ComposerRepository.MAX_UPLOAD_BYTES, picked?.bytes?.size)
+        assertTrue(picked!!.isWithinSizeLimit())
+    }
+
+    @Test
     fun `the size rule is one byte to the route's ceiling, inclusive`() {
         fun sized(size: Int) = PickedAttachment("a.png", "image/png", ByteArray(size))
 

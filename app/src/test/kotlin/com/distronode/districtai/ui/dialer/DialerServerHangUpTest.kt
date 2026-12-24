@@ -4,22 +4,29 @@
 
 package com.distronode.districtai.ui.dialer
 
+import androidx.lifecycle.ViewModelStore
 import com.distronode.districtai.core.data.CallControlRepository
 import com.distronode.districtai.core.data.CallsRepository
 import com.distronode.districtai.core.data.DialRepository
 import com.distronode.districtai.core.data.NumbersRepository
 import com.distronode.districtai.core.data.HangUpOutcome
+import com.distronode.districtai.core.media.CallEngine
+import com.distronode.districtai.core.media.CallEngineFactory
 import com.distronode.districtai.core.model.CallHangUpResponse
 import com.distronode.districtai.core.model.DialResponse
 import com.distronode.districtai.core.model.WorkspaceRole
 import com.distronode.districtai.core.network.ApiResult
+import com.distronode.districtai.core.network.DialRequest
+import com.distronode.districtai.ui.rooms.FakeCallEngine
 import com.distronode.districtai.ui.rooms.FakeCallEngineFactory
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -80,7 +87,7 @@ class DialerServerHangUpTest {
 
     private fun viewModel(
         api: FakeDistrictApi = api(),
-        factory: FakeCallEngineFactory = FakeCallEngineFactory(),
+        factory: CallEngineFactory = FakeCallEngineFactory(),
     ) = DialerViewModel(
         dialRepository = DialRepository(api),
         callsRepository = CallsRepository(api),
@@ -88,7 +95,8 @@ class DialerServerHangUpTest {
         sessions = SoftphoneSessionFactory(
             engineFactory = factory,
             telecom = telecom,
-            engineScopeFactory = { engineScope },
+            // ⚠️ One per call, as in production: ending a call cancels its scope.
+            engineScopeFactory = { CoroutineScope(dispatcher) },
             tickMillis = TICK,
         ),
         numbers = NumbersRepository(api),
@@ -148,6 +156,107 @@ class DialerServerHangUpTest {
     }
 
     @Test
+    fun `each call in a row ends its own carrier leg`() = runTest {
+        // ⛔ THE BUG THIS PINS: the once-only latch belonged to the screen, which outlives a call, so
+        // only the first call was ever hung up at the carrier.
+        val api = api()
+        val vm = viewModel(api)
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        advanceUntilIdle()
+        vm.clearEndedCall()
+
+        api.dialResult = ApiResult.Success(placed.copy(callId = SECOND_CALL))
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        vm.hangUp {}
+        advanceUntilIdle()
+
+        assertEquals(listOf("ws-1" to placed.callId, "ws-1" to SECOND_CALL), callControlApi.hangUps)
+    }
+
+    @Test
+    fun `a later call hung up before its dial answers ends that call and not the last one`() = runTest {
+        // ⚠️ THE FIRST CALL'S ID MUST BE GONE TOO: found here, it would take the latch, and the
+        // answer to this dial would then have nothing left to send.
+        val api = api()
+        val vm = viewModel(api)
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        advanceUntilIdle()
+        vm.clearEndedCall()
+
+        api.dialResult = ApiResult.Success(placed.copy(callId = SECOND_CALL))
+        vm.dial()
+        vm.hangUp {}
+        advanceUntilIdle()
+
+        assertEquals(listOf("ws-1" to placed.callId, "ws-1" to SECOND_CALL), callControlApi.hangUps)
+    }
+
+    @Test
+    fun `a hang-up during a dial that is then refused does not drop the next call`() = runTest {
+        // ⛔ THE BUG THIS PINS: "hung up while dialling" was cleared only by a dial that succeeded, so
+        // the call placed after a refused one was treated as abandoned while the callee's phone rang.
+        val api = api(dial = ApiResult.NetworkFailure(IOException("offline")))
+        val factory = FakeCallEngineFactory()
+        val vm = viewModel(api, factory)
+        vm.dial()
+        vm.hangUp {}
+        advanceUntilIdle()
+
+        api.dialResult = ApiResult.Success(placed)
+        vm.dial()
+        advanceUntilIdle()
+
+        assertEquals(CallPhase.RINGING, vm.state.value.call?.phase)
+        assertTrue(factory.engine.calls.any { it.startsWith("connect:") })
+        assertTrue("nobody hung this call up", callControlApi.hangUps.isEmpty())
+        vm.hangUp {}
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `a hang-up while the room is being joined does not drop the next call`() = runTest {
+        // ⚠️ THE DIAL HAS ANSWERED BY NOW, but the attempt runs until the join ends, so this hang-up
+        // is marked as one during a dial as well.
+        val gate = CompletableDeferred<Unit>()
+        val api = api()
+        var joins = 0
+        val vm = viewModel(
+            api,
+            CallEngineFactory {
+                val engine = FakeCallEngine()
+                object : CallEngine by engine {
+                    override suspend fun connect(url: String, token: String, e2eeKeyBase64: String?) {
+                        joins += 1
+                        if (joins == 1) gate.await()
+                        engine.connect(url, token, e2eeKeyBase64)
+                    }
+                }
+            },
+        )
+        vm.dial()
+        runCurrent()
+        vm.hangUp {}
+        gate.complete(Unit)
+        advanceUntilIdle()
+        vm.clearEndedCall()
+
+        api.dialResult = ApiResult.Success(placed.copy(callId = SECOND_CALL))
+        vm.dial()
+        advanceUntilIdle()
+
+        assertEquals(CallPhase.RINGING, vm.state.value.call?.phase)
+        assertEquals("only the first call was hung up", listOf("ws-1" to placed.callId), callControlApi.hangUps)
+        vm.hangUp {}
+        advanceUntilIdle()
+    }
+
+    @Test
     fun `a hang-up before any call was placed sends nothing`() = runTest {
         // ⚠️ THERE IS NO `callId` TO SEND. The keypad's End is reachable with no call in flight.
         val vm = viewModel()
@@ -178,6 +287,54 @@ class DialerServerHangUpTest {
         // ⛔ AND NO SESSION IS BUILT. A call screen back on top of a call the operator already
         // ended would be worse than the bill.
         assertEquals(null, vm.state.value.call)
+    }
+
+    @Test
+    fun `leaving the screen while the dial is in flight still ends the carrier leg, once`() = runTest {
+        // ⛔ THE BUG THIS PINS: clearing the screen cancelled the dial, its answer with the call id was
+        // thrown away, and the other phone went on ringing.
+        val answer = CompletableDeferred<Unit>()
+        val api = object : FakeDistrictApi() {
+            override suspend fun dial(request: DialRequest): ApiResult<DialResponse> {
+                answer.await()
+                return super.dial(request)
+            }
+        }.apply {
+            dialResult = ApiResult.Success(placed)
+            callsResult = ApiResult.Success(emptyList())
+        }
+        val factory = FakeCallEngineFactory()
+        val vm = viewModel(api, factory)
+        val store = ViewModelStore().apply { put("dialer", vm) }
+        vm.dial()
+        runCurrent()
+
+        store.clear()
+        runCurrent()
+        assertTrue("there is no id to send yet", callControlApi.hangUps.isEmpty())
+        answer.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf("ws-1" to placed.callId), callControlApi.hangUps)
+        assertTrue("nobody joins the room", factory.engine.calls.isEmpty())
+    }
+
+    @Test
+    fun `a call this device could not join is ended at the carrier, once`() = runTest {
+        // ⚠️ BEFORE THE OPERATOR PRESSES ANYTHING: the failed call stays on screen for as long as they
+        // like, and the other phone would ring all that time.
+        val factory = FakeCallEngineFactory()
+        factory.engine.connectFailure = IOException("no route")
+        val vm = viewModel(factory = factory)
+        vm.dial()
+        advanceUntilIdle()
+        assertEquals(CallPhase.FAILED, vm.state.value.call?.phase)
+        assertEquals(listOf("ws-1" to placed.callId), callControlApi.hangUps)
+
+        vm.hangUp {}
+        advanceUntilIdle()
+
+        assertEquals(1, callControlApi.hangUps.size)
     }
 
     @Test
@@ -229,5 +386,6 @@ class DialerServerHangUpTest {
 
     private companion object {
         const val TICK = 1000L
+        const val SECOND_CALL = "CAfedcba9876543210fedcba9876543210"
     }
 }

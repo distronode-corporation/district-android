@@ -253,6 +253,9 @@ data class ActiveCallUiState(
             else -> CallPhase.DIALING
         }
 
+    /** Nobody is on this call any more, whoever ended it. ⚠️ [ended] is only this device's own hang-up. */
+    val isOver: Boolean get() = phase == CallPhase.ENDED || phase == CallPhase.FAILED
+
     /**
      * ⚠️ A BANNER OVER A LIVE CALL, NEVER A PHASE. A phone handing over between wifi and its radio
      * reconnects routinely and the SDK recovers by itself; treating it as a failure would hang up

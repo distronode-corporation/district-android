@@ -77,6 +77,29 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 
 ### Fixed
 
+- Hanging up the second and later calls placed without leaving the dialler ends them at the carrier
+  too. Until now only the first was, so the other phone could go on ringing, or the call go on
+  being billed, until the service timed it out (#233).
+- A call hung up while it was still being placed or joined no longer makes the next call vanish
+  from the screen while the other phone rings (#234).
+- A call that comes in while you are on a call you placed no longer cuts the system's side of that
+  call, and can no longer be answered into a second room with the same microphone. It goes to the
+  service's own fallback, as a second incoming call already did (#229).
+- A placed call the other side has hung up, or that failed to connect, gives the audio back at
+  once instead of when its screen is closed. An answered call whose room closes on its own is over
+  at once too, so it no longer keeps later calls from ringing.
+- A call hung up before the system had set up its side of it no longer leaves a call open in the
+  system, which kept District HQ voice unavailable until the app was closed, or ended the next
+  call's.
+- Leaving the dialler while a call is being placed, or a placed call the app could not join, ends the
+  call at the carrier. The other phone used to go on ringing.
+- A microphone that cannot be opened as a call connects shows the call as failed instead of closing
+  the app, and the microphone button no longer says on when the microphone is not.
+- A finished call, meeting, supervised call or District HQ voice session gives back the memory and
+  audio threads it used. Until now each one kept them until the app was closed (#230).
+- Attaching a very large photo, or picking one as a logo or for the booking page, says it is too
+  large instead of running the app out of memory: only as much of the file is read as the 5 MB
+  rule needs (#235).
 - Studio, Persona: the preview can be run again after it is stopped or its dialog is closed.
   Until now every later preview joined, was ended at once and stayed on "Connecting", and each
   try used a preview session (#231).

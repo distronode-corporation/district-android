@@ -6,6 +6,7 @@ package com.distronode.districtai.call
 
 import com.distronode.districtai.core.media.CallConnectionState
 import com.distronode.districtai.core.media.CallEngine
+import com.distronode.districtai.core.media.EngineLifetime
 import com.distronode.districtai.telecom.TelecomBridge
 import com.distronode.districtai.ui.dialer.ActiveCallUiState
 import kotlinx.coroutines.CancellationException
@@ -64,8 +65,29 @@ internal class CallSessionCore(
 
     private var timer: Job? = null
 
+    /** ⛔ The join and every microphone change run through it, so [end] never frees the engine under one. */
+    private val lifetime = EngineLifetime(engine::release)
+
+    private var telecomTold = false
+
+    /**
+     * Tell Telecom this call is over, once.
+     *
+     * ⛔ A SECOND TIME CAN REACH ANOTHER CALL. Telecom holds one connection and does not ask whose end
+     * it is told of. A call that failed or was hung up at the far end keeps its screen until the
+     * user leaves it, a new call can ring meanwhile, and this one's own [end] would then end that.
+     */
+    private fun leaveTelecom() {
+        if (telecomTold) return
+        telecomTold = true
+        telecom.setDisconnected()
+    }
+
     /**
      * Mirror the engine's connection and microphone onto [state].
+     *
+     * ⛔ A ROOM THAT CLOSED UNDER THE CALL ENDS IT FOR TELECOM TOO. Left until the user pressed Hang up,
+     * the connection kept audio focus, and the ringer suppressed, for a call nobody was on.
      *
      * @param observeScope the owner's scope. ⚠️ The collectors feed the UI, so they should stop when
      *   the screen does; the disconnect is the one thing that must not, and it runs in [scope].
@@ -73,7 +95,12 @@ internal class CallSessionCore(
     fun observe(observeScope: CoroutineScope) {
         observeScope.launch {
             engine.connectionState.collect { connection ->
-                _state.value = _state.value.copy(connection = connection)
+                if (connection is CallConnectionState.Disconnected) leaveTelecom()
+                // ⛔ `Failed` STAYS UNTIL THE USER LEAVES. A room left because its microphone failed goes on
+                // to report Disconnected, which would draw the failed call as one that simply ended.
+                if (released || _state.value.connection !is CallConnectionState.Failed) {
+                    _state.value = _state.value.copy(connection = connection)
+                }
             }
         }
         observeScope.launch {
@@ -88,7 +115,9 @@ internal class CallSessionCore(
      *
      * ⚠️ A FAILED JOIN DOES NOT THROW. The engine sets its own state to `Failed` and rethrows;
      * swallowing that here is correct because the connection state IS the user-facing outcome, and
-     * letting it escape would crash the process over a network condition.
+     * letting it escape would crash the process over a network condition. ⛔ A MICROPHONE THAT CANNOT BE
+     * PUBLISHED IS A FAILED JOIN TOO: the SDK throws, and the far end would hear silence. The room was
+     * joined by then, so it is left again here.
      *
      * ⛔ CANCELLATION IS NOT A FAILED JOIN, AND IT IS RETHROWN. Reporting it as one told Telecom the
      * call was over and painted `Failed` with a coroutine-internals message over a teardown, and then
@@ -99,6 +128,12 @@ internal class CallSessionCore(
      *   audio focus and keeps the OS suppressing the ringer for a call that is not happening.
      */
     suspend fun connect(url: String, token: String): Boolean {
+        var mediaUp = false
+        lifetime.use { mediaUp = join(url, token) }
+        return mediaUp
+    }
+
+    private suspend fun join(url: String, token: String): Boolean {
         val failure = runCatching { engine.connect(url, token) }.exceptionOrNull()
         // ⛔ HUNG UP WHILE THE JOIN WAS IN FLIGHT: [end] already ran, told Telecom and launched its
         // disconnect, but that disconnect may have reached the engine BEFORE this connect resolved,
@@ -112,19 +147,31 @@ internal class CallSessionCore(
         if (failure is CancellationException) throw failure
         if (released) return false
         if (failure != null) {
-            telecom.setDisconnected()
-            _state.value = _state.value.copy(connection = CallConnectionState.Failed(failure.message))
+            fail(failure)
             return false
         }
         // ⚠️ UNCONDITIONALLY ON. Both the dial and the answer route exclude viewers server-side, so a
         // token that reached here always carries publish rights, and unlike a meeting there is no
         // listen-only seat worth having on a telephone call: the far end hears it as silence.
-        engine.setMicrophoneEnabled(true)
-        return true
+        val unheard = runCatching { engine.setMicrophoneEnabled(true) }.exceptionOrNull() ?: return true
+        if (unheard is CancellationException) throw unheard
+        // ⚠️ Hung up meanwhile: [end] leaves the room, and the call did not fail.
+        if (released) return false
+        fail(unheard)
+        withContext(NonCancellable) { runCatching { engine.disconnect() } }
+        return false
     }
 
+    private fun fail(failure: Throwable) {
+        leaveTelecom()
+        _state.value = _state.value.copy(connection = CallConnectionState.Failed(failure.message))
+    }
+
+    /** ⚠️ A change the SDK throws on leaves the microphone, and the button, where they were. */
     fun toggleMicrophone(observeScope: CoroutineScope) {
-        observeScope.launch { engine.setMicrophoneEnabled(!_state.value.micEnabled) }
+        observeScope.launch {
+            lifetime.use { runCatching { engine.setMicrophoneEnabled(!_state.value.micEnabled) } }
+        }
     }
 
     /**
@@ -156,12 +203,15 @@ internal class CallSessionCore(
         timer?.cancel()
         timer = null
         _state.value = _state.value.copy(ended = true)
-        telecom.setDisconnected()
+        leaveTelecom()
         scope.launch {
             try {
                 engine.disconnect()
             } finally {
                 onEnded()
+                // ⛔ ALSO WHEN THE DISCONNECT THREW. Not before [onEnded]: a join may take seconds to end,
+                // and the caller has nothing to wait for.
+                lifetime.release()
                 // ⚠️ LAST, AND FROM INSIDE THE SCOPE IT CANCELS. The disconnect is the only reason
                 // this scope outlives its owner; leaving it alive would leak the engine's collector.
                 scope.cancel()

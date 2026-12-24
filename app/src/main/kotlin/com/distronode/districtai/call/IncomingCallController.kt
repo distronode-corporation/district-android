@@ -7,6 +7,7 @@ package com.distronode.districtai.call
 import com.distronode.districtai.R
 import com.distronode.districtai.core.data.AnswerOutcome
 import com.distronode.districtai.core.data.InboundCallRepository
+import com.distronode.districtai.core.media.CallConnectionState
 import android.telecom.DisconnectCause
 import com.distronode.districtai.push.PushNotifier
 import com.distronode.districtai.push.RingCancelReason
@@ -102,7 +103,8 @@ data class IncomingCallUiState(
  * PSTN, which is the correct outcome for a person who is already on the phone. ⛔ "LIVE" MEANS
  * RINGING, ANSWERING OR IN_CALL, NOT ENDED: an ENDED summary waits for a Dismiss the user may never
  * give (a missed ring in a pocket, a Decline from the notification), and treating it as live dropped
- * every later call until they opened the app.
+ * every later call until they opened the app. ⛔ AND A CALL THE USER PLACED IS LIVE TOO. This class
+ * cannot see it (the dialler owns it), so both take the shared [CallLine] first.
  *
  * ⛔ **`setActive()` IS NOT CALLED WHEN ANSWER IS PRESSED.** It is called by [InboundCallSession]
  * after media connects, mirroring the outbound answer-latch. Telling the OS a call is ACTIVE while
@@ -210,6 +212,9 @@ internal class IncomingCallController(
         if (current != null && current.phase != IncomingCallPhase.ENDED) return
         // ⚠️ A ring that arrives after its own cancellation. See [cancelledCalls].
         if (callId in cancelledCalls) return
+        // ⛔ THE USER IS ON A CALL THEY PLACED. Before Telecom is told of this one: it would end the live
+        // connection to make room, while that call's media went on. Freed in [finish].
+        if (!surfaces.line.take(this)) return
         // ⚠️ AN ENDED CALL IS REPLACED, AND ITS MIRROR GOES WITH IT, exactly as [dismiss] would: the
         // old session emitting afterwards must not paint its finished call onto this ring.
         callScope?.cancel()
@@ -420,7 +425,13 @@ internal class IncomingCallController(
         callScope = watch
         live.begin(watch)
         watch.launch {
-            live.state.collect { call -> update { copy(call = call) } }
+            live.state.collect { call ->
+                update { copy(call = call) }
+                // ⛔ THE ROOM CLOSED ON ITS OWN: THE CALL IS OVER, AS IF HUNG UP HERE. Left IN_CALL it would
+                // hold the line, and every ring and every dial would be dropped until the user came back
+                // to this screen. ⚠️ Not on `Failed`: that is the join's own answer, which says why.
+                if (session === live && call.connection is CallConnectionState.Disconnected) finish(null)
+            }
         }
         val joined = live.connect(url, token, watch)
         // ⛔ A HANG-UP CAN LAND WHILE THE JOIN IS IN FLIGHT: a headset button or the OS's own call
@@ -455,6 +466,7 @@ internal class IncomingCallController(
         clearRing()
         notifier.cancelIncomingCall()
         foreground.setCallActive(false)
+        surfaces.line.free(this)
         val live = session
         session = null
         if (live == null) {
@@ -529,6 +541,8 @@ internal data class IncomingCallSurfaces(
     val foreground: ForegroundCallHost,
     /** ⛔ The ringtone and the vibration: started with the ring, stopped with it. See [IncomingRinger]. */
     val ringer: IncomingRinger,
+    /** ⛔ The same line the dialler takes, so a ring during a call the user placed is dropped. */
+    val line: CallLine,
 )
 
 /**

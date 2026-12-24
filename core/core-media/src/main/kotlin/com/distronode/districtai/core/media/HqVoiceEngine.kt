@@ -32,8 +32,11 @@ interface HqVoiceEngine {
     /** Turns the microphone on or off; answers the state the SDK is left in. */
     suspend fun setMicrophone(enabled: Boolean): Boolean
 
-    /** Leaves the room and releases the audio. Idempotent. */
+    /** Leaves the room and gives the audio back. Idempotent. */
     suspend fun disconnect()
+
+    /** Frees what the engine holds natively, for good. ⛔ [CallEngine.release]'s rules, all of them. */
+    fun release()
 }
 
 /** What an HQ voice room tells the session. */

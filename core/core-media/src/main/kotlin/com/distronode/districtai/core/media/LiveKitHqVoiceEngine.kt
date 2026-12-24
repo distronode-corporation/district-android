@@ -150,4 +150,8 @@ class LiveKitHqVoiceEngine(
         room.disconnect()
         channel.close()
     }
+
+    override fun release() {
+        room.release()
+    }
 }

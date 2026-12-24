@@ -7,9 +7,8 @@ package com.distronode.districtai.ui.settings.workspace
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
-import java.io.ByteArrayOutputStream
+import com.distronode.districtai.ui.readAtMost
 import java.io.IOException
-import java.io.InputStream
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -75,17 +74,3 @@ class ContentResolverKnowledgeFileReader(
             null
         }
 }
-
-/** Up to [limit] bytes from the start of the stream. */
-private fun InputStream.readAtMost(limit: Int): ByteArray {
-    val out = ByteArrayOutputStream()
-    val buffer = ByteArray(READ_BUFFER_BYTES)
-    while (out.size() < limit) {
-        val count = read(buffer, 0, minOf(buffer.size, limit - out.size()))
-        if (count < 0) break
-        out.write(buffer, 0, count)
-    }
-    return out.toByteArray()
-}
-
-private const val READ_BUFFER_BYTES = 64 * 1024

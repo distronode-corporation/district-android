@@ -11,6 +11,7 @@ import com.distronode.districtai.ui.dialer.FakeTelecomBridge
 import com.distronode.districtai.ui.rooms.FakeCallEngine
 import com.distronode.districtai.core.media.CallEngine
 import kotlin.coroutines.ContinuationInterceptor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -182,6 +183,78 @@ class InboundCallSessionTest {
         assertEquals(listOf("disconnected"), h.telecom.calls)
         assertTrue(h.session.state.value.connection is CallConnectionState.Failed)
         assertFalse("nothing was answered", h.session.state.value.answered)
+    }
+
+    @Test
+    fun `a microphone that cannot be published is a failed join, and the room is left`() = callTest { h ->
+        // ⛔ THE BUG THIS PINS: the SDK throws here, nothing caught it, and the app crashed. ⚠️ Leaving the
+        // room reports Disconnected, which must not draw the failed call as one that merely ended.
+        h.engine.microphoneFailure = IllegalStateException("publisher is not configured yet!")
+        h.session.begin(observeScope)
+
+        val connected = h.session.connect("wss://x", "t", observeScope)
+        advanceUntilIdle()
+
+        assertFalse(connected)
+        assertEquals(listOf("connect:wss://x:t", "mic:true", "disconnect"), h.engine.calls)
+        assertEquals(listOf("disconnected"), h.telecom.calls)
+        assertEquals(
+            CallConnectionState.Failed("publisher is not configured yet!"),
+            h.session.state.value.connection,
+        )
+        assertFalse("nothing was answered", h.session.state.value.answered)
+    }
+
+    @Test
+    fun `a cancellation while the microphone publishes is not a failed join`() = callTest { h ->
+        h.engine.microphoneFailure = CancellationException("left")
+        h.session.begin(observeScope)
+
+        val outcome = runCatching { h.session.connect("wss://x", "t", observeScope) }
+        settle()
+
+        assertTrue(outcome.exceptionOrNull() is CancellationException)
+        assertEquals(CallConnectionState.Connected, h.session.state.value.connection)
+        assertEquals(emptyList<String>(), h.telecom.calls)
+    }
+
+    @Test
+    fun `a hang-up while the microphone publishes and then fails stays a hang-up`() = callTest { h ->
+        val publishing = CompletableDeferred<Unit>()
+        val engine = object : CallEngine by h.engine {
+            override suspend fun setMicrophoneEnabled(enabled: Boolean) {
+                publishing.await()
+                error("the room is gone")
+            }
+        }
+        val session = InboundCallSessionFactory(CallEngineFactory { engine }, h.telecom, { CoroutineScope(dispatcher) })
+            .create()
+        session.begin(observeScope)
+        val joined = async { session.connect("wss://x", "t", observeScope) }
+        settle()
+
+        session.end {}
+        publishing.complete(Unit)
+        settle()
+
+        assertFalse(joined.await())
+        assertEquals(CallPhase.ENDED, session.state.value.phase)
+        assertEquals("Telecom is told once", listOf("disconnected"), h.telecom.calls)
+        assertEquals(1, h.engine.calls.count { it == "disconnect" })
+    }
+
+    @Test
+    fun `a mute the SDK throws on leaves the call and the button as they were`() = callTest { h ->
+        h.session.begin(observeScope)
+        h.session.connect("wss://x", "t", observeScope)
+        settle()
+        h.engine.microphoneFailure = IllegalStateException("audio device lost")
+
+        h.session.toggleMicrophone(observeScope)
+        settle()
+
+        assertTrue(h.session.state.value.micEnabled)
+        assertEquals(CallPhase.IN_CALL, h.session.state.value.phase)
     }
 
     @Test

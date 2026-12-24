@@ -25,6 +25,7 @@ class FakeHqVoiceEngine(val key: String) : HqVoiceEngine {
     val microphoneGates = ArrayDeque<CompletableDeferred<Unit>>()
     var microphoneAnswer: (Boolean) -> Boolean = { it }
     var disconnects = 0
+    var releases = 0
 
     override suspend fun connect(url: String, token: String) {
         joined += url to token
@@ -41,6 +42,10 @@ class FakeHqVoiceEngine(val key: String) : HqVoiceEngine {
     override suspend fun disconnect() {
         disconnects++
         channel.close()
+    }
+
+    override fun release() {
+        releases++
     }
 
     /** ⚠️ Fails loudly after [disconnect]: an event no session can hear proves nothing. */

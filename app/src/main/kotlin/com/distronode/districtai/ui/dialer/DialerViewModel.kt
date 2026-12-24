@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.distronode.districtai.R
+import com.distronode.districtai.call.CallLine
 import com.distronode.districtai.core.data.CallControlRepository
 import com.distronode.districtai.core.data.CallsRepository
 import com.distronode.districtai.core.data.DialOutcome
@@ -27,11 +28,13 @@ import com.distronode.districtai.ui.toFailureText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The outbound softphone's destination: the keypad, the call-back list, and one call at a time.
@@ -46,7 +49,8 @@ import kotlinx.coroutines.launch
  *     call to the same person, billed again.
  *  2. **One call at a time, and a second tap while one is live is dropped** — not queued, not
  *     allowed to replace. Two engines would fight over the device's audio focus, which is the
- *     failure `CallEngine` itself warns about, and the operator would be on two calls.
+ *     failure `CallEngine` itself warns about, and the operator would be on two calls. ⛔ AN INBOUND
+ *     CALL COUNTS: both directions share one [CallLine], taken before the dial goes out.
  *  3. **The microphone is required, unlike a meeting.** A room is joinable listen-only; a phone
  *     call is not. Placing one with no microphone bills the workspace for a call the callee
  *     experiences as silence, so a denied permission REFUSES the dial rather than degrading it.
@@ -141,7 +145,7 @@ class DialerViewModel(
     private var dialing = false
 
     /**
-     * The `Call.callSid` the dial answered with.
+     * The `Call.callSid` the latest dial answered with. ⛔ PER CALL: cleared by [placeCall].
      *
      * ⛔ THE ONLY IDENTIFIER THAT CAN END THE CARRIER LEG, and it exists for exactly as long as this
      * object does. It is not a room name and is not derivable from one.
@@ -152,6 +156,10 @@ class DialerViewModel(
      * ⚠️ EXACTLY-ONCE, NOT AT-MOST-ONCE-PER-PATH. The route is idempotent, so a second send would be
      * safe; this latch exists so that the two paths that can reach it — the ordinary hang-up and the
      * dial that comes back after one — do not both spend a request on a call nobody is on.
+     *
+     * ⛔ ONCE PER CALL, NOT ONCE PER SCREEN. This ViewModel is kept for a whole sequence of calls, so
+     * [placeCall] clears it. Left set by the first call, it stopped the hang-up of every later one,
+     * and each of those legs rang or billed until the server timed it out.
      */
     private var serverHangUpSent = false
 
@@ -161,6 +169,10 @@ class DialerViewModel(
      * may already be ringing somebody — and an operator who misdials hangs up in well under a
      * second. Discarding that response would throw away the only `callId` this client will ever
      * hold, and the phone at the far end would go on ringing.
+     *
+     * ⛔ IT BELONGS TO ONE ATTEMPT, AND [placeCall] CLEARS IT WHATEVER THE LAST ONE CAME TO. A dial that
+     * was refused, and one hung up while its room was still being joined, both used to leave it set,
+     * and the next call was then dropped as the abandoned one while the other phone rang.
      */
     private var dialAbandoned = false
 
@@ -309,6 +321,7 @@ class DialerViewModel(
         // awaiting a timeout here would hold the call screen open on a call the operator has
         // already finished with.
         requestServerHangUp()
+        sessions.line.free(this)
         // ⚠️ A dial still in flight is marked abandoned so its response tears itself down rather
         // than building a session for a call nobody is on.
         // ⛔ AND THE OPTIMISTIC CALL STATE GOES WITH IT, HERE RATHER THAN WHEN THE RESPONSE LANDS.
@@ -368,22 +381,43 @@ class DialerViewModel(
         hangUp {}
     }
 
+    /**
+     * Dial, and end the carrier leg at once when the operator has gone by the time it answers.
+     *
+     * ⛔ NOT CANCELLED WITH THE SCREEN. The server rings the other phone before it answers, and the answer
+     * holds the only `callId` this client will ever have: cancelled by a back gesture, the dial went
+     * on without anyone who could stop it. Everything that has to happen then is in here, because
+     * nothing after a cancelled scope's suspension is certain to run.
+     */
+    private suspend fun placeOrHangUp(number: String): DialOutcome = withContext(NonCancellable) {
+        dialRepository.dial(workspaceId, number).also { outcome ->
+            if (outcome is DialOutcome.Placed) {
+                placedCallId = outcome.session.callId
+                if (dialAbandoned) requestServerHangUp()
+            }
+        }
+    }
+
     private fun placeCall(number: String) {
+        // ⛔ A CALL CAN RING BETWEEN THE TAP AND THE PERMISSION'S ANSWER. The ringing screen is over
+        // this one by then, so the dial is dropped like any second call, with nothing to say here.
+        if (!sessions.line.take(this)) return
         dialing = true
+        // ⛔ AND THE LAST CALL'S MIRROR FIRST: its room may still be closing, and that news, landing during
+        // this dial, would free this call's line and draw the old call over it.
+        mirror?.cancel()
+        // ⛔ THE LAST CALL'S BOOKKEEPING GOES BEFORE THIS CALL'S STARTS. The id goes too: a hang-up
+        // before this dial answers must not find the last call's and spend the latch on it.
+        placedCallId = null
+        serverHangUpSent = false
+        dialAbandoned = false
         _state.value = _state.value.copy(call = ActiveCallUiState(number = number), refusal = null)
         viewModelScope.launch {
-            when (val outcome = dialRepository.dial(workspaceId, number)) {
+            when (val outcome = placeOrHangUp(number)) {
                 is DialOutcome.Placed -> {
-                    // ⛔ KEPT BEFORE ANYTHING ELSE. This is the only `callId` this client will ever
-                    // hold, and the branch below depends on having it.
-                    placedCallId = outcome.session.callId
                     if (dialAbandoned) {
-                        // ⛔ THE OPERATOR HUNG UP WHILE THE DIAL WAS IN FLIGHT, AND THE CARRIER LEG
-                        // IS LIVE. Building a session here would put a call screen back on top of a
-                        // call they have already ended; sending the carrier hang-up is the only
-                        // thing that stops the phone at the far end ringing.
-                        dialAbandoned = false
-                        requestServerHangUp()
+                        // ⛔ THE OPERATOR HUNG UP WHILE THE DIAL WAS IN FLIGHT. Building a session here
+                        // would put a call screen back on top of a call they have already ended.
                         // ⚠️ Belt and braces with the clear in `hangUp`: whichever ran first, the
                         // screen must not end up showing a call that was hung up before it existed.
                         _state.value = _state.value.copy(call = null)
@@ -395,13 +429,18 @@ class DialerViewModel(
                         // outlives the user's belief that they hung up — a live microphone they
                         // think is off.
                         live.begin(viewModelScope) { hangUp {} }
-                        mirror?.cancel()
                         mirror = viewModelScope.launch {
                             live.state.collect { call ->
+                                // ⛔ THE FAR END HANGING UP, OR A FAILED JOIN, ENDS THE CALL BUT NOT THE
+                                // SCREEN, which waits for the operator. The line is free already:
+                                // held until they come back, it would drop every ring meanwhile.
+                                if (call.isOver) sessions.line.free(this@DialerViewModel)
                                 _state.value = _state.value.copy(call = call)
                             }
                         }
-                        live.connect(outcome.session.url, outcome.session.token)
+                        // ⛔ NOT ON THE CALL, SO NOBODY IS: the carrier is still ringing the other phone,
+                        // and the operator may leave the failed call on screen for as long as they like.
+                        if (!live.connect(outcome.session.url, outcome.session.token)) requestServerHangUp()
                     }
                 }
                 // ⚠️ EVERY REFUSAL CLEARS THE CALL AND RETURNS TO THE KEYPAD. Nothing was placed, so
@@ -415,6 +454,8 @@ class DialerViewModel(
                 is DialOutcome.NotPlaced -> _state.refuse(outcome.failure.toFailureText())
             }
             dialing = false
+            // ⚠️ No session means no call: it was refused, or hung up before it began.
+            if (session == null) sessions.line.free(this@DialerViewModel)
         }
     }
 
@@ -426,6 +467,7 @@ class DialerViewModel(
             callControl: CallControlRepository,
             engineFactory: CallEngineFactory,
             telecom: TelecomBridge,
+            line: CallLine,
             numbers: NumbersRepository,
             countryMemory: DialerCountryMemory,
             workspaceId: String,
@@ -436,7 +478,7 @@ class DialerViewModel(
                     dialRepository = dialRepository,
                     callsRepository = callsRepository,
                     callControl = callControl,
-                    sessions = SoftphoneSessionFactory(engineFactory, telecom),
+                    sessions = SoftphoneSessionFactory(engineFactory, telecom, line = line),
                     numbers = numbers,
                     countryMemory = countryMemory,
                     workspaceId = workspaceId,

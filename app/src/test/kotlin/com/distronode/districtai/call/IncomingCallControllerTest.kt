@@ -117,6 +117,7 @@ class IncomingCallControllerTest {
         val notifier = RecordingPushNotifier()
         val foreground = RecordingForegroundHost()
         val ringer = RecordingRinger()
+        val line = CallLine()
         val controller = IncomingCallController(
             repository = InboundCallRepository(api),
             surfaces = IncomingCallSurfaces(
@@ -139,6 +140,7 @@ class IncomingCallControllerTest {
                 ),
                 foreground = foreground,
                 ringer = ringer,
+                line = line,
             ),
             scope = controllerScope,
             ringTimeoutMillis = RING_MILLIS,

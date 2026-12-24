@@ -14,6 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.distronode.districtai.ApiEnvironment
 import com.distronode.districtai.R
+import com.distronode.districtai.core.model.DialResponse
 import com.distronode.districtai.core.model.MeetingSummary
 import com.distronode.districtai.core.model.RoomTokenResponse
 import com.distronode.districtai.core.model.WorkspaceRole
@@ -36,6 +37,7 @@ import com.distronode.districtai.ui.settings.workspace.WORKSPACE_SETTINGS_PERSON
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.rules.RuleChain
@@ -202,10 +204,15 @@ class NavHostMediaTest {
     // and a bare national number is refused until a country is chosen (dialler design A).
     @Test
     fun `a dial asks for the microphone and dials on a grant`() {
+        harness.api.dialResult = ApiResult.Success(
+            DialResponse(success = true, callId = "CA1", roomName = "direct_1", token = "t", url = "wss://x"),
+        )
         dial("+14165550123")
 
         assertEquals(1, harness.registry.launched.count { it == Manifest.permission.RECORD_AUDIO })
         assertEquals(1, harness.api.dialRequests.size)
+        // ⛔ ON THE CONTAINER'S LINE, the one the incoming-call controller checks before it rings.
+        assertFalse(harness.container.callLine.take(this))
     }
 
     @Test

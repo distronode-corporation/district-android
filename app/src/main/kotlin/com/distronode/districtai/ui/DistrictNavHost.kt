@@ -2205,6 +2205,7 @@ private fun NavGraphBuilder.dialerDestination(
                 callControl = container.callControlRepository,
                 engineFactory = container.callEngineFactory,
                 telecom = container.telecomBridge,
+                line = container.callLine,
                 // ⚠️ The home country comes from the workspace's own numbers, a GET the app already
                 // decodes; no response field was added for it (dialler design A).
                 numbers = container.numbersRepository,

@@ -169,8 +169,8 @@ class LiveKitCallEngine(
     }
 
     override suspend fun setMicrophoneEnabled(enabled: Boolean) {
-        room.localParticipant.setMicrophoneEnabled(enabled)
-        _isMicrophoneEnabled.value = enabled
+        // ⚠️ THE SDK ANSWERS FALSE FOR A CHANGE IT COULD NOT MAKE, which leaves the microphone where it was.
+        if (room.localParticipant.setMicrophoneEnabled(enabled)) _isMicrophoneEnabled.value = enabled
     }
 
     override suspend fun setCameraEnabled(enabled: Boolean) {

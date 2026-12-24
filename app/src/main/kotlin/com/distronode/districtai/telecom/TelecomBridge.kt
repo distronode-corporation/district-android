@@ -12,6 +12,7 @@ import android.telecom.DisconnectCause
 import android.telecom.PhoneAccount
 import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
+import java.util.UUID
 
 /**
  * What the softphone tells the operating system about the call it is on.
@@ -144,14 +145,14 @@ class AndroidTelecomBridge(context: Context) : TelecomBridge {
         // ⛔ ARMED BEFORE `addNewIncomingCall`, NEVER AFTER — the same ordering rule the outbound
         // path states. The framework builds the connection on its own schedule and can call back
         // before this method returns.
-        DistrictCallRegistry.arm(onSystemHangUp = onSystemHangUp, onSystemAnswer = onSystemAnswer)
+        val id = DistrictCallRegistry.arm(onSystemHangUp = onSystemHangUp, onSystemAnswer = onSystemAnswer)
         try {
             manager.registerPhoneAccount(selfManagedAccount(handle))
-            // ⚠️ AN EMPTY EXTRAS BUNDLE, DELIBERATELY. `EXTRA_INCOMING_CALL_ADDRESS` is the only
-            // thing worth putting here and this client has no caller number to put in it; the
-            // framework accepts the call without one and the connection declares
-            // PRESENTATION_UNKNOWN, which is the honest statement.
-            manager.addNewIncomingCall(handle, Bundle())
+            // ⚠️ NO `EXTRA_INCOMING_CALL_ADDRESS`, DELIBERATELY: this client has no caller number to
+            // put in it. The framework accepts the call without one and the connection declares
+            // PRESENTATION_UNKNOWN, which is the honest statement. What does go in is this ring's own
+            // id: Telecom hands this bundle to the service as the request's extras.
+            manager.addNewIncomingCall(handle, callIdExtras(id))
         } catch (ignored: SecurityException) {
             // The OS declined to be told: an unregistered or revoked self-managed account. The
             // notification still rings and the call is still answerable.
@@ -167,7 +168,7 @@ class AndroidTelecomBridge(context: Context) : TelecomBridge {
         // schedule and can call back before this method returns; a handler installed afterwards
         // would leave a window in which a hang-up from the OS reaches a connection with nothing to
         // tell. See DistrictCallRegistry.
-        DistrictCallRegistry.arm(onSystemHangUp)
+        val id = DistrictCallRegistry.arm(onSystemHangUp)
         // ⛔ AN EXPLICIT `catch (SecurityException)` RATHER THAN `runCatching`, AND THE DIFFERENCE
         // IS A LINT ERROR RATHER THAN A STYLE PREFERENCE. `placeCall` is annotated
         // `@RequiresPermission(anyOf = {CALL_PHONE, MANAGE_OWN_CALLS})`, and CALL_PHONE is a
@@ -195,6 +196,9 @@ class AndroidTelecomBridge(context: Context) : TelecomBridge {
                     // the default dialer, which would place a SECOND, real, billed call on the
                     // carrier network while this app is already connected over SIP.
                     putBoolean(TelecomManager.EXTRA_START_CALL_WITH_VIDEO_STATE, false)
+                    // ⚠️ NESTED, unlike an incoming call's: only what is inside this bundle reaches the
+                    // service, as the request's extras.
+                    putBundle(TelecomManager.EXTRA_OUTGOING_CALL_EXTRAS, callIdExtras(id))
                 },
             )
         } catch (ignored: SecurityException) {
@@ -228,6 +232,11 @@ class AndroidTelecomBridge(context: Context) : TelecomBridge {
          * the account entry duplicating.
          */
         const val ACCOUNT_ID = "district-ai-softphone"
+
+        /** The request extra that says which armed call a connection is for. See [DistrictCallRegistry.arm]. */
+        const val EXTRA_CALL_ID = "com.distronode.districtai.telecom.CALL_ID"
+
+        private fun callIdExtras(id: String) = Bundle().apply { putString(EXTRA_CALL_ID, id) }
 
         fun phoneAccountHandle(context: Context): PhoneAccountHandle = PhoneAccountHandle(
             ComponentName(context, DistrictConnectionService::class.java),
@@ -311,15 +320,38 @@ internal object DistrictCallRegistry {
     @Volatile
     private var onSystemAnswer: (() -> Unit)? = null
 
+    /** Which call the handlers above are for, null when none is live. ⚠️ `@Volatile` for the same reason. */
+    @Volatile
+    private var armedId: String? = null
+
     fun current(): DistrictConnection? = connection
 
     /**
      * @param onSystemAnswer ⚠️ NULL FOR AN OUTBOUND CALL, which is why it defaults. See the ⛔ on
      *   [onSystemAnswer].
+     * @return this call's own id, which travels to Telecom and back in the request's extras.
+     *   ⛔ TELECOM BUILDS THE CONNECTION WHEN IT LIKES, which can be after the call was hung up here,
+     *   or after the next one began. Without an id such a late connection was taken for a live one:
+     *   nobody ever ended it, or it ended the newer call's. ⚠️ Random rather than counted, so one from
+     *   before the process died never matches.
      */
-    fun arm(onSystemHangUp: () -> Unit, onSystemAnswer: (() -> Unit)? = null) {
+    fun arm(onSystemHangUp: () -> Unit, onSystemAnswer: (() -> Unit)? = null): String {
         this.onSystemHangUp = onSystemHangUp
         this.onSystemAnswer = onSystemAnswer
+        return UUID.randomUUID().toString().also { armedId = it }
+    }
+
+    /**
+     * Whether the connection Telecom asks for is for the call armed now.
+     *
+     * ⚠️ A REQUEST THAT LOST ITS ID IS TAKEN WHILE ANY CALL IS ARMED: refusing it would end a live
+     * call's connection over a missing extra. With nothing armed, no call can want it.
+     */
+    fun awaits(id: String?): Boolean = armedId != null && (id == null || id == armedId)
+
+    /** Telecom refused the call [id]. ⛔ Only that one's handlers go: a late refusal must not reach a newer call. */
+    fun disarm(id: String?) {
+        if (id != null && id == armedId) disarm()
     }
 
     /**
@@ -329,6 +361,7 @@ internal object DistrictCallRegistry {
      * joining a stranger's conversation rather than ending your own.
      */
     fun disarm() {
+        armedId = null
         onSystemHangUp = null
         onSystemAnswer = null
     }
@@ -348,10 +381,11 @@ internal object DistrictCallRegistry {
 
     /**
      * ⚠️ DISCONNECTS THE PREVIOUS ONE RATHER THAN LEAKING IT. A connection Telecom still believes
-     * is live keeps audio focus and keeps the OS suppressing the ringer, indefinitely.
+     * is live keeps audio focus and keeps the OS suppressing the ringer, indefinitely, and so does one
+     * that was disconnected and never destroyed.
      */
     fun adopt(next: DistrictConnection) {
-        connection?.takeIf { it !== next }?.setDisconnected(DisconnectCause(DisconnectCause.LOCAL))
+        connection?.takeIf { it !== next }?.setDisconnectedAndDestroy(DisconnectCause(DisconnectCause.LOCAL))
         connection = next
     }
 

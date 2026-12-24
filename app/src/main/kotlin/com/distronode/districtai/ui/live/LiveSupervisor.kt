@@ -11,9 +11,11 @@ import com.distronode.districtai.core.data.SuperviseRepository
 import com.distronode.districtai.core.media.CallConnectionState
 import com.distronode.districtai.core.media.CallEngine
 import com.distronode.districtai.core.media.CallEngineFactory
+import com.distronode.districtai.core.media.EngineLifetime
 import com.distronode.districtai.ui.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
@@ -95,7 +97,7 @@ class LiveSupervisor(
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
-    private var engine: CallEngine? = null
+    private var room: SupervisedRoom? = null
     private var watch: Job? = null
     private var action: Job? = null
     private var released = false
@@ -124,11 +126,11 @@ class LiveSupervisor(
         released = true
         action?.cancel()
         watch?.cancel()
-        val last = engine
-        engine = null
+        val last = room
+        room = null
         engineScope.launch {
             try {
-                last?.disconnect()
+                last?.leave()
             } finally {
                 engineScope.cancel()
             }
@@ -166,11 +168,11 @@ class LiveSupervisor(
         }
     }
 
-    @Suppress("TooGenericExceptionCaught")
     private suspend fun join(callId: String, grant: LiveCallGrant, takeOver: Boolean, carried: UiText?) {
         leaveEngine()
         val joined = engineFactory.create(engineScope)
-        engine = joined
+        val entered = SupervisedRoom(joined)
+        room = entered
         _state.value = State(
             callId = callId,
             takenOver = takeOver,
@@ -180,26 +182,9 @@ class LiveSupervisor(
         )
         watch = scope.launch { joined.connectionState.collect(::follow) }
         var connected = false
-        val failure = try {
-            // ⛔ THE GRANT'S URL, VERBATIM: the room's deployment, never the workspace's default.
-            // ⚠️ A phone call's room carries no key today (it has a SIP leg); one the grant does
-            // carry is used, as the rooms use theirs, rather than joining a room it cannot hear.
-            joined.connect(grant.url, grant.token, grant.e2eeKey)
-            connected = true
-            if (takeOver) {
-                // ⛔ The one place this screen opens the microphone. At the ear, like a phone call.
-                joined.setSpeakerphoneOn(false)
-                joined.setMicrophoneEnabled(true)
-            } else {
-                joined.setSpeakerphoneOn(true)
-            }
-            null
-        } catch (cancelled: CancellationException) {
-            // ⛔ Left while joining: the room may have been joined anyway, so it is left again.
-            withContext(NonCancellable) { joined.disconnect() }
-            throw cancelled
-        } catch (thrown: Exception) {
-            thrown
+        var failure: Exception? = null
+        entered.lifetime.use {
+            failure = enter(joined, grant, takeOver) { connected = true }
         }
         // ⚠️ THE ROOM'S STATE AS THE JOIN ENDS, READ HERE: the watch collects a conflated flow, so a
         // room that connected and closed during the join may only ever show it `Disconnected`,
@@ -265,11 +250,64 @@ class LiveSupervisor(
     private fun leaveEngine() {
         watch?.cancel()
         watch = null
-        val leaving = engine ?: return
-        engine = null
-        engineScope.launch { leaving.disconnect() }
+        val leaving = room ?: return
+        room = null
+        // ⛔ NOT CANCELLED WITH THE SCOPE, AND STARTED AT ONCE: [release] ends the scope once the LAST
+        // room is left, and an earlier one may still be closing then.
+        engineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) { leaving.leave() }
+        }
     }
 }
+
+/** One room's engine, and when it may be freed. */
+private class SupervisedRoom(private val engine: CallEngine) {
+    val lifetime = EngineLifetime(engine::release)
+
+    /** Disconnect, then free the engine, also when the disconnect threw. */
+    suspend fun leave() {
+        try {
+            engine.disconnect()
+        } finally {
+            lifetime.release()
+        }
+    }
+}
+
+/**
+ * Join the room and open what the role needs: the microphone for a takeover, the speaker to listen.
+ *
+ * @param onConnected the room was joined, whatever comes after it.
+ * @return what went wrong, or null.
+ */
+@Suppress("TooGenericExceptionCaught")
+private suspend fun enter(
+    joined: CallEngine,
+    grant: LiveCallGrant,
+    takeOver: Boolean,
+    onConnected: () -> Unit,
+): Exception? =
+    try {
+        // ⛔ THE GRANT'S URL, VERBATIM: the room's deployment, never the workspace's default.
+        // ⚠️ A phone call's room carries no key today (it has a SIP leg); one the grant does
+        // carry is used, as the rooms use theirs, rather than joining a room it cannot hear.
+        joined.connect(grant.url, grant.token, grant.e2eeKey)
+        onConnected()
+        if (takeOver) {
+            // ⛔ The one place this screen opens the microphone. At the ear, like a phone call.
+            joined.setSpeakerphoneOn(false)
+            joined.setMicrophoneEnabled(true)
+        } else {
+            joined.setSpeakerphoneOn(true)
+        }
+        null
+    } catch (cancelled: CancellationException) {
+        // ⛔ Left while joining: the room may have been joined anyway, so it is left again.
+        withContext(NonCancellable) { joined.disconnect() }
+        throw cancelled
+    } catch (thrown: Exception) {
+        thrown
+    }
 
 /**
  * Why a joined room went away, from the engine's disconnect reason (LiveKit's `DisconnectReason`

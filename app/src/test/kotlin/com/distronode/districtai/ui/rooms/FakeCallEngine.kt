@@ -57,6 +57,9 @@ internal class FakeCallEngine : CallEngine {
     /** Set to make [connect] throw, as the real engine does on an unreachable media server. */
     var connectFailure: Throwable? = null
 
+    /** Set to make [setMicrophoneEnabled] throw, as the SDK does when it cannot publish the track. */
+    var microphoneFailure: Throwable? = null
+
     /**
      * The room key handed to the last [connect], or null if that join was unencrypted.
      *
@@ -97,6 +100,7 @@ internal class FakeCallEngine : CallEngine {
 
     override suspend fun setMicrophoneEnabled(enabled: Boolean) {
         calls += "mic:$enabled"
+        microphoneFailure?.let { throw it }
         _isMicrophoneEnabled.value = enabled
     }
 

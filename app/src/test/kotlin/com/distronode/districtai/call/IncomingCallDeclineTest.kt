@@ -75,6 +75,7 @@ class IncomingCallDeclineTest {
                 ),
                 foreground = ForegroundCallHost {},
                 ringer = ringer,
+                line = CallLine(),
             ),
             scope = controllerScope,
             ringTimeoutMillis = RING_MILLIS,

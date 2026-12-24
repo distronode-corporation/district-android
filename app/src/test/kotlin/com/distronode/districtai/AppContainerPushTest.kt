@@ -97,6 +97,22 @@ class AppContainerPushTest {
     }
 
     @Test
+    fun `the same push is dropped while the dialler is on a call`() {
+        // ⛔ THE CONTAINER'S OWN LINE, the one the dialler is handed: two of them would each be free.
+        store.session = PersistedSession(
+            refreshToken = "refresh-live",
+            refreshTokenExpiresAt = Long.MAX_VALUE,
+            deviceId = "device-abcdefgh",
+        )
+        container.callLine.take(this)
+
+        deliver(incomingCall)
+
+        assertNull(container.incomingCallController.state.value)
+        assertEquals(emptyList<String>(), telecom.calls)
+    }
+
+    @Test
     fun `the same push is dropped when no credential is stored`() {
         deliver(incomingCall)
 

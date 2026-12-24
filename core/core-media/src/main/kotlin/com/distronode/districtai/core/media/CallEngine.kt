@@ -72,9 +72,9 @@ interface CallEngine {
      * Free what the engine holds natively, for good: it cannot join again.
      *
      * ⛔ [disconnect] DOES NOT DO THIS. The SDK keeps a left room's audio and graphics resources
-     * until the room itself is released, so an owner that makes one engine after another calls it.
+     * until the room itself is released, so every owner calls it once its call or room is over.
      *
-     * ⚠️ AFTER ANY JOIN STILL IN FLIGHT HAS SETTLED, never under it.
+     * ⚠️ AFTER ANY JOIN STILL IN FLIGHT HAS SETTLED, never under it. [EngineLifetime] keeps that order.
      */
     fun release()
 

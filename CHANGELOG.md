@@ -93,8 +93,10 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   call's.
 - Leaving the dialler while a call is being placed, or a placed call the app could not join, ends the
   call at the carrier. The other phone used to go on ringing.
-- A microphone the media SDK fails on as a call connects shows the call as failed instead of closing
-  the app, and the microphone button no longer says on when the microphone is not.
+- A phone call that connects while the microphone is refused stays up and says that the other person
+  cannot hear you, with a button to turn the microphone on, or to allow it in Settings, without
+  dialling again. It used to close the app, or to look like a normal call the other person heard
+  only as silence. The microphone button no longer says on when the microphone is not.
 - A microphone or camera that cannot be turned on in a meeting no longer closes the app: you stay in
   the meeting and can try again. Pressing the camera button twice quickly turns it on and off again
   instead of leaving it on. A persona preview whose microphone cannot be turned on ends and says it

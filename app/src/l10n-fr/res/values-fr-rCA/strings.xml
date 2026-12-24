@@ -97,6 +97,10 @@
     <string name="call_hang_up">Raccrocher</string>
     <string name="call_mic_off">Rétablir le micro</string>
     <string name="call_mic_on">Couper le micro</string>
+    <string name="call_microphone_blocked">L\'accès au microphone est désactivé\u00A0: l\'autre personne ne vous entend pas. Autorisez-le dans les Paramètres.</string>
+    <string name="call_microphone_not_on">Votre microphone n\'est pas activé\u00A0: l\'autre personne ne vous entend pas.</string>
+    <string name="call_microphone_settings">Ouvrir les Paramètres</string>
+    <string name="call_microphone_turn_on">Activer le microphone</string>
     <string name="call_speaker_off">Haut-parleur désactivé</string>
     <string name="call_speaker_on">Haut-parleur activé</string>
     <string name="call_detail_action_items">Actions à faire</string>

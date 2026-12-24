@@ -404,6 +404,19 @@ internal class IncomingCallController(
         session?.toggleMicrophone(scope)
     }
 
+    /**
+     * The microphone may be allowed now: turn it on in the call that connected without it.
+     *
+     * ⛔ THE SERVICE IS STARTED AGAIN FIRST, so that it claims the `microphone` type it could not claim
+     * without the permission (see [foregroundServiceTypes]). Without it, Android 14 and later may silence
+     * the microphone once the app leaves the screen.
+     */
+    fun retryMicrophone() {
+        val live = session?.takeIf { it.state.value.unheard } ?: return
+        foreground.setCallActive(true)
+        live.retryMicrophone(scope)
+    }
+
     fun toggleSpeaker() {
         session?.toggleSpeaker()
     }

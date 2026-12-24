@@ -188,23 +188,141 @@ class InboundCallSessionTest {
     }
 
     @Test
-    fun `a microphone that cannot be published is a failed join, and the room is left`() = callTest { h ->
-        // ⛔ THE BUG THIS PINS: the SDK throws here, nothing caught it, and the app crashed. ⚠️ Leaving the
-        // room reports Disconnected, which must not draw the failed call as one that merely ended.
+    fun `a microphone the SDK throws on keeps the call, which says it is not heard`() = callTest { h ->
         h.engine.microphoneFailure = IllegalStateException("publisher is not configured yet!")
+        h.unheardCall()
+
+        assertEquals(listOf("connect:wss://x:t", "mic:true"), h.engine.calls)
+    }
+
+    @Test
+    fun `a microphone that stays off without an error keeps the call, which says it is not heard`() = callTest { h ->
+        h.engine.microphoneRefused = true
+        h.unheardCall()
+
+        assertEquals(listOf("connect:wss://x:t", "mic:true"), h.engine.calls)
+    }
+
+    private suspend fun Harness.unheardCall() {
+        session.begin(observeScope)
+        assertTrue(session.connect("wss://x", "t", observeScope))
+        dispatcher.scheduler.runCurrent()
+
+        assertTrue(session.state.value.unheard)
+        assertFalse("never drawn as on", session.state.value.micEnabled)
+        assertEquals(CallPhase.IN_CALL, session.state.value.phase)
+        assertEquals("the call is answered, and not ended", listOf("active"), telecom.calls)
+    }
+
+    @Test
+    fun `a microphone allowed later comes on in the same room, and a mute after that is only a mute`() = callTest { h ->
+        h.engine.microphoneRefused = true
+        h.unheardCall()
+
+        h.engine.microphoneRefused = false
+        h.session.retryMicrophone(observeScope)
+        settle()
+
+        assertTrue(h.session.state.value.micEnabled)
+        assertFalse(h.session.state.value.unheard)
+        assertEquals("joined once", listOf("connect:wss://x:t", "mic:true", "mic:true"), h.engine.calls)
+
+        h.session.toggleMicrophone(observeScope)
+        settle()
+        assertFalse(h.session.state.value.micEnabled)
+        assertFalse("the person's own choice", h.session.state.value.unheard)
+    }
+
+    @Test
+    fun `a retry that is refused again keeps the call and can be tried again`() = callTest { h ->
+        h.engine.microphoneFailure = IllegalStateException("publisher is not configured yet!")
+        h.unheardCall()
+
+        h.session.retryMicrophone(observeScope)
+        settle()
+        assertTrue(h.session.state.value.unheard)
+        assertEquals(CallPhase.IN_CALL, h.session.state.value.phase)
+
+        h.engine.microphoneFailure = null
+        h.session.retryMicrophone(observeScope)
+        settle()
+        assertTrue(h.session.state.value.micEnabled)
+    }
+
+    @Test
+    fun `two quick retries ask the microphone once`() = callTest { h ->
+        val gates = mutableListOf(CompletableDeferred(Unit))
+        val session = gatedCall(h) { gates.last() }
+        h.engine.microphoneRefused = true
+        session.connect("wss://x", "t", observeScope)
+        settle()
+        h.engine.microphoneRefused = false
+        val slow = CompletableDeferred<Unit>().also { gates += it }
+
+        session.retryMicrophone(observeScope)
+        session.retryMicrophone(observeScope)
+        settle()
+        slow.complete(Unit)
+        settle()
+
+        assertEquals(listOf("mic:true", "mic:true"), h.microphone())
+        assertTrue(session.state.value.micEnabled)
+        session.end {}
+        settle()
+    }
+
+    @Test
+    fun `a retry after the call is over asks for nothing, whoever ended it`() = callTest { h ->
+        h.engine.microphoneRefused = true
+        h.unheardCall()
+        h.engine.microphoneRefused = false
+
+        h.engine.emitConnection(CallConnectionState.Disconnected("ROOM_DELETED"))
+        settle()
+        assertFalse("nobody is there to hear", h.session.state.value.unheard)
+        h.session.retryMicrophone(observeScope)
+        settle()
+        h.session.end {}
+        h.session.retryMicrophone(observeScope)
+        settle()
+
+        assertEquals(listOf("mic:true"), h.microphone())
+    }
+
+    @Test
+    fun `a call with a working microphone is never unheard, and a retry on it does nothing`() = callTest { h ->
+        val seen = mutableListOf<Boolean>()
+        observeScope.launch { h.session.state.collect { seen += it.unheard } }
         h.session.begin(observeScope)
+        h.session.connect("wss://x", "t", observeScope)
+        settle()
 
-        val connected = h.session.connect("wss://x", "t", observeScope)
-        advanceUntilIdle()
+        h.session.retryMicrophone(observeScope)
+        settle()
 
-        assertFalse(connected)
-        assertEquals(listOf("connect:wss://x:t", "mic:true", "disconnect"), h.engine.calls)
+        assertEquals(setOf(false), seen.toSet())
+        assertEquals(listOf("mic:true"), h.microphone())
+        assertTrue(h.session.state.value.micEnabled)
+    }
+
+    @Test
+    fun `a room that closes while the microphone publishes is a call that ended`() = callTest { h ->
+        val publishing = CompletableDeferred<Unit>()
+        val session = gatedCall(h) { publishing }
+        h.engine.microphoneFailure = IllegalStateException("the room is gone")
+        val joined = async { session.connect("wss://x", "t", observeScope) }
+        settle()
+
+        h.engine.emitConnection(CallConnectionState.Disconnected("ROOM_DELETED"))
+        publishing.complete(Unit)
+        settle()
+
+        assertFalse(joined.await())
+        assertEquals(CallPhase.ENDED, session.state.value.phase)
+        assertFalse(session.state.value.unheard)
         assertEquals(listOf("disconnected"), h.telecom.calls)
-        assertEquals(
-            CallConnectionState.Failed("publisher is not configured yet!"),
-            h.session.state.value.connection,
-        )
-        assertFalse("nothing was answered", h.session.state.value.answered)
+        session.end {}
+        settle()
     }
 
     @Test
@@ -261,10 +379,12 @@ class InboundCallSessionTest {
     }
 
     /** A call whose every microphone change waits for [gate], as the SDK's own can. */
-    private fun slowCall(h: Harness, gate: CompletableDeferred<Unit>): InboundCallSession {
+    private fun slowCall(h: Harness, gate: CompletableDeferred<Unit>): InboundCallSession = gatedCall(h) { gate }
+
+    private fun gatedCall(h: Harness, gate: () -> CompletableDeferred<Unit>): InboundCallSession {
         val engine = object : CallEngine by h.engine {
             override suspend fun setMicrophoneEnabled(enabled: Boolean) {
-                gate.await()
+                gate().await()
                 h.engine.setMicrophoneEnabled(enabled)
             }
         }

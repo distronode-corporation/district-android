@@ -24,6 +24,7 @@ import com.distronode.districtai.R
 import com.distronode.districtai.core.designsystem.ButtonVariant
 import com.distronode.districtai.core.designsystem.ContentContainer
 import com.distronode.districtai.core.designsystem.DistrictButton
+import com.distronode.districtai.core.designsystem.DistrictCard
 import com.distronode.districtai.core.designsystem.DistrictScaffold
 import com.distronode.districtai.core.designsystem.DistrictTheme
 import com.distronode.districtai.core.media.CallConnectionState
@@ -74,6 +75,7 @@ fun InCallScreen(
                 PhaseLine(call)
                 if (call.reconnecting) ReconnectingBanner()
                 Spacer(modifier = Modifier.weight(1f))
+                if (call.unheard) UnheardNotice(handlers.microphoneAccess)
                 if (call.ended) EndedActions(handlers) else LiveControls(call, handlers)
             }
         }
@@ -177,6 +179,34 @@ private fun ReconnectingBanner() {
 }
 
 /**
+ * The call is up and this side is not heard.
+ *
+ * ⛔ SAID ON THE CALL, NEVER LEFT TO THE MUTE BUTTON: "Unmute" reads as a choice the person made.
+ */
+@Composable
+private fun UnheardNotice(access: MicrophoneAccess) {
+    DistrictCard(modifier = Modifier.testTag(IN_CALL_UNHEARD_DESCRIPTION)) {
+        Text(
+            text = stringResource(
+                if (access.inSettings) R.string.call_microphone_blocked else R.string.call_microphone_not_on,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = DistrictTheme.colors.mutedForeground,
+        )
+        DistrictButton(
+            text = stringResource(
+                if (access.inSettings) R.string.call_microphone_settings else R.string.call_microphone_turn_on,
+            ),
+            onClick = access.onPress,
+            modifier = Modifier
+                .padding(top = DistrictTheme.spacing.tight)
+                .fillMaxWidth()
+                .testTag(IN_CALL_ALLOW_MIC_DESCRIPTION),
+        )
+    }
+}
+
+/**
  * Mute, speaker, hang up.
  *
  * ⚠️ THREE CONTROLS, AND THE ABSENT FOURTH IS THE POINT — see the ⛔ on the screen. A softphone
@@ -192,7 +222,8 @@ private fun LiveControls(call: ActiveCallUiState, handlers: DialerHandlers) {
             text = stringResource(
                 if (call.micEnabled) R.string.call_mic_on else R.string.call_mic_off,
             ),
-            onClick = handlers.onToggleMicrophone,
+            // ⚠️ Unmute on a call that has had no microphone yet is the same wish as the notice's button.
+            onClick = if (call.unheard) handlers.microphoneAccess.onPress else handlers.onToggleMicrophone,
             variant = ButtonVariant.Secondary,
             modifier = Modifier
                 .weight(1f)
@@ -240,6 +271,8 @@ const val IN_CALL_ENDED_DESCRIPTION: String = "district-call-ended"
 const val IN_CALL_TIMER_DESCRIPTION: String = "district-call-timer"
 const val IN_CALL_LOG_NOTICE_DESCRIPTION: String = "district-call-log-notice"
 const val IN_CALL_RECONNECTING_DESCRIPTION: String = "district-call-reconnecting"
+const val IN_CALL_UNHEARD_DESCRIPTION: String = "district-call-unheard"
+const val IN_CALL_ALLOW_MIC_DESCRIPTION: String = "district-call-allow-mic"
 const val IN_CALL_MIC_DESCRIPTION: String = "district-call-mic"
 const val IN_CALL_SPEAKER_DESCRIPTION: String = "district-call-speaker"
 const val IN_CALL_HANG_UP_DESCRIPTION: String = "district-call-hang-up"

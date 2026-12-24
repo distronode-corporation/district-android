@@ -270,6 +270,8 @@ data class DialerHandlers(
     val onHangUp: () -> Unit,
     val onDismissEndedCall: () -> Unit,
     val onBack: () -> Unit,
+    /** For a call whose microphone did not come on. See [rememberMicrophoneAccess]. */
+    val microphoneAccess: MicrophoneAccess = MicrophoneAccess(inSettings = false) {},
 )
 
 /** ⚠️ Keyed on the call id, which is stable across a reload. */

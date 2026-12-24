@@ -208,6 +208,44 @@ class IncomingCallControllerTest {
     }
 
     @Test
+    fun `a microphone allowed during the call restarts the service, so that it can claim it`() = callTest { h ->
+        h.answerable()
+        h.engine.microphoneRefused = true
+        h.controller.onIncomingCall("ws-1", "CA1")
+        h.controller.answer()
+        settle()
+        assertEquals(IncomingCallPhase.IN_CALL, h.controller.state.value?.phase)
+        assertEquals(listOf(true), h.foreground.calls)
+
+        h.engine.microphoneRefused = false
+        h.controller.retryMicrophone()
+        settle()
+        assertEquals(true, h.controller.state.value?.call?.micEnabled)
+        assertEquals(listOf(true, true), h.foreground.calls)
+
+        h.controller.retryMicrophone()
+        settle()
+        assertEquals("it is on already", listOf(true, true), h.foreground.calls)
+    }
+
+    @Test
+    fun `a microphone allowed after the hang-up starts nothing`() = callTest { h ->
+        h.answerable()
+        h.engine.microphoneRefused = true
+        h.controller.onIncomingCall("ws-1", "CA1")
+        h.controller.answer()
+        settle()
+        h.controller.hangUp()
+        settle()
+
+        h.controller.retryMicrophone()
+        settle()
+
+        assertEquals(listOf(true, false), h.foreground.calls)
+        assertEquals(1, h.engine.calls.count { it == "mic:true" })
+    }
+
+    @Test
     fun `a push rings the OS and the notification shade together`() = callTest { h ->
 
         h.controller.onIncomingCall("ws-1", "CA1")

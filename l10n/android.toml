@@ -864,6 +864,42 @@ tier = "T3"
 state = "reviewed"
 note = "── A live call ─────────────────────────────────────────────────────"
 
+[call.microphone_blocked]
+en = "Microphone access is off, so the other person cannot hear you. Allow the microphone in Settings."
+fr = "L'accès au microphone est désactivé\u00A0: l'autre personne ne vous entend pas. Autorisez-le dans les Paramètres."
+ctx = "body"
+screen = "in call"
+tier = "T0"
+state = "draft"
+note = "Shown on a live phone call whose microphone did not come on. The call stays up. After the person refused the permission question. Android's French says « paramètres »."
+
+[call.microphone_not_on]
+en = "Your microphone is not on, so the other person cannot hear you."
+fr = "Votre microphone n'est pas activé\u00A0: l'autre personne ne vous entend pas."
+ctx = "body"
+screen = "in call"
+tier = "T0"
+state = "draft"
+note = "Shown on a live phone call whose microphone did not come on. The call stays up. The reason is not known here: the permission, or the call service."
+
+[call.microphone_settings]
+en = "Open Settings"
+fr = "Ouvrir les Paramètres"
+ctx = "button"
+screen = "in call"
+tier = "T0"
+state = "draft"
+note = "Opens the app's page in Android's settings."
+
+[call.microphone_turn_on]
+en = "Turn on microphone"
+fr = "Activer le microphone"
+ctx = "button"
+screen = "in call"
+tier = "T0"
+state = "draft"
+note = "Shown on a live phone call whose microphone did not come on. The call stays up. Asks for the permission when it is missing, then turns the microphone on."
+
 [call.speaker_off]
 en = "Speaker off"
 fr = "Haut-parleur désactivé"

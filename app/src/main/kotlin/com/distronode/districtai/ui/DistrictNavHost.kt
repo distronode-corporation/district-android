@@ -52,6 +52,7 @@ import com.distronode.districtai.ui.dialer.DialerHandlers
 import com.distronode.districtai.ui.dialer.DialerScreen
 import com.distronode.districtai.ui.dialer.DialerViewModel
 import com.distronode.districtai.ui.dialer.PreferencesDialerCountryMemory
+import com.distronode.districtai.ui.dialer.rememberMicrophoneAccess
 import com.distronode.districtai.ui.calls.CallDetailViewModel
 import com.distronode.districtai.ui.contacts.BlockedContactsScreen
 import com.distronode.districtai.ui.contacts.BlockedContactsViewModel
@@ -2234,6 +2235,7 @@ private fun NavGraphBuilder.dialerDestination(
             // first run on entry must not launch anything.
             if (state.microphoneRequest > 0) microphone.launch(Manifest.permission.RECORD_AUDIO)
         }
+        val microphoneAccess = rememberMicrophoneAccess(state.call?.unheard == true, viewModel::retryMicrophone)
 
         DialerScreen(
             state = state,
@@ -2259,6 +2261,7 @@ private fun NavGraphBuilder.dialerDestination(
                 // it — the emergency path, which is exactly right for an exit the operator made
                 // without hanging up.
                 onBack = { navController.popBackStack() },
+                microphoneAccess = microphoneAccess,
             ),
         )
     }

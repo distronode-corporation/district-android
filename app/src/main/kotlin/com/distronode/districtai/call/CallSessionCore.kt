@@ -73,6 +73,8 @@ internal class CallSessionCore(
         if (!released) engine.setMicrophoneEnabled(on)
     }
 
+    private var retry: Job? = null
+
     private var telecomTold = false
 
     /**
@@ -101,8 +103,8 @@ internal class CallSessionCore(
         observeScope.launch {
             engine.connectionState.collect { connection ->
                 if (connection is CallConnectionState.Disconnected) leaveTelecom()
-                // ⛔ `Failed` STAYS UNTIL THE USER LEAVES. A room left because its microphone failed goes on
-                // to report Disconnected, which would draw the failed call as one that simply ended.
+                // ⛔ `Failed` STAYS UNTIL THE USER LEAVES. A Disconnected that follows a failed join would
+                // draw the failed call as one that simply ended.
                 if (released || _state.value.connection !is CallConnectionState.Failed) {
                     _state.value = _state.value.copy(connection = connection)
                 }
@@ -110,7 +112,10 @@ internal class CallSessionCore(
         }
         observeScope.launch {
             engine.isMicrophoneEnabled.collect { on ->
-                _state.value = _state.value.copy(micEnabled = on)
+                _state.value = _state.value.copy(
+                    micEnabled = on,
+                    microphoneRefused = _state.value.microphoneRefused && !on,
+                )
             }
         }
     }
@@ -120,9 +125,12 @@ internal class CallSessionCore(
      *
      * ⚠️ A FAILED JOIN DOES NOT THROW. The engine sets its own state to `Failed` and rethrows;
      * swallowing that here is correct because the connection state IS the user-facing outcome, and
-     * letting it escape would crash the process over a network condition. ⛔ A MICROPHONE THAT CANNOT BE
-     * PUBLISHED IS A FAILED JOIN TOO: the SDK throws, and the far end would hear silence. The room was
-     * joined by then, so it is left again here.
+     * letting it escape would crash the process over a network condition.
+     *
+     * ⛔ A MICROPHONE THAT DOES NOT COME ON IS NOT A FAILED JOIN. The person can still hear the far end, so
+     * the call stays and [ActiveCallUiState.microphoneRefused] says they are not heard; [retryMicrophone]
+     * turns it on later in the same call. ⚠️ The engine's own flag decides, because the SDK answers a
+     * refusal either by throwing or by leaving the microphone off.
      *
      * ⛔ CANCELLATION IS NOT A FAILED JOIN, AND IT IS RETHROWN. Reporting it as one told Telecom the
      * call was over and painted `Failed` with a coroutine-internals message over a teardown, and then
@@ -138,6 +146,7 @@ internal class CallSessionCore(
         return mediaUp
     }
 
+    @Suppress("TooGenericExceptionCaught")
     private suspend fun join(url: String, token: String): Boolean {
         val failure = runCatching { engine.connect(url, token) }.exceptionOrNull()
         // ⛔ HUNG UP WHILE THE JOIN WAS IN FLIGHT: [end] already ran, told Telecom and launched its
@@ -158,16 +167,21 @@ internal class CallSessionCore(
         // ⚠️ UNCONDITIONALLY ON. Both the dial and the answer route exclude viewers server-side, so a
         // token that reached here always carries publish rights, and unlike a meeting there is no
         // listen-only seat worth having on a telephone call: the far end hears it as silence.
-        val unheard = runCatching { microphone.turnTo(true) }.exceptionOrNull()
-        // ⚠️ Hung up meanwhile: [end] leaves the room, and the call did not fail.
-        if (unheard == null) return !released
-        if (!released && unheard !is CancellationException) {
-            fail(unheard)
+        try {
+            attemptMedia { microphone.turnTo(true) }
+        } catch (broken: Error) {
+            // ⛔ A BROKEN NATIVE LIBRARY IS NOT A REFUSED MICROPHONE: it goes on up, once the room is left.
+            fail(broken)
             withContext(NonCancellable) { runCatching { engine.disconnect() } }
+            throw broken
         }
-        // ⛔ AN `Error` (a broken native library) IS NOT A REFUSED MICROPHONE: it goes on up, once the room is left.
-        if (unheard is CancellationException || unheard !is Exception) throw unheard
-        return false
+        // ⚠️ Hung up meanwhile: [end] leaves the room, and the call did not fail.
+        if (released) return false
+        if (engine.isMicrophoneEnabled.value) return true
+        // ⚠️ The room closed meanwhile, which is why nothing was published: the call is over, not unheard.
+        if (engine.connectionState.value is CallConnectionState.Disconnected) return false
+        _state.value = _state.value.copy(microphoneRefused = true)
+        return true
     }
 
     private fun fail(failure: Throwable) {
@@ -179,6 +193,19 @@ internal class CallSessionCore(
     fun toggleMicrophone(observeScope: CoroutineScope) {
         observeScope.launch {
             lifetime.use { microphone.press() }
+        }
+    }
+
+    /**
+     * Turn on a microphone that did not come on with the call, in the same room: nothing is dialled again.
+     *
+     * ⛔ ONE AT A TIME, and a call that is over, or whose microphone has been on, asks for nothing. The
+     * permission question behind this can be answered long after the far end hung up.
+     */
+    fun retryMicrophone(observeScope: CoroutineScope) {
+        if (!_state.value.unheard || retry?.isActive == true) return
+        retry = observeScope.launch {
+            lifetime.use { attemptMedia { microphone.turnTo(true) } }
         }
     }
 

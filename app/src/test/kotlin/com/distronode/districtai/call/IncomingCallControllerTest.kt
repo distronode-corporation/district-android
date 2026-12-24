@@ -208,7 +208,7 @@ class IncomingCallControllerTest {
     }
 
     @Test
-    fun `a microphone allowed during the call restarts the service, so that it can claim it`() = callTest { h ->
+    fun `a microphone allowed during the call starts the service once more`() = callTest { h ->
         h.answerable()
         h.engine.microphoneRefused = true
         h.controller.onIncomingCall("ws-1", "CA1")

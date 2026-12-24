@@ -55,7 +55,8 @@ data class MicrophoneAccess(val step: MicrophoneStep = MicrophoneStep.RETRY, val
  * ⚠️ [onAllowed] can therefore arrive after the call has ended, and must do nothing then.
  *
  * ⚠️ ANDROID STOPS SHOWING THE QUESTION AFTER TWO REFUSALS and answers no at once. So after any no the
- * button opens the app's settings, and coming back from them with the microphone allowed is enough.
+ * button opens the app's settings. Coming back with the microphone allowed is enough, however the person
+ * got to the settings. ⚠️ [onAllowed] can then arrive on a call the person has muted, and must leave it so.
  */
 @Composable
 internal fun rememberMicrophoneAccess(onAllowed: () -> Unit): MicrophoneAccess {
@@ -64,7 +65,8 @@ internal fun rememberMicrophoneAccess(onAllowed: () -> Unit): MicrophoneAccess {
     // ⚠️ A second question while one is open is answered no by Android, over the first one's dialog.
     var asking by remember { mutableStateOf(false) }
     // ⚠️ Read again at every return: Android changes the permission only from its own dialog or settings.
-    var allowed by remember { mutableStateOf(context.mayRecord()) }
+    // ⛔ SAVED, so that a screen built again meanwhile still sees that the answer has changed.
+    var allowed by rememberSaveable { mutableStateOf(context.mayRecord()) }
     val question = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
         @DontMemoize { granted ->
@@ -77,8 +79,9 @@ internal fun rememberMicrophoneAccess(onAllowed: () -> Unit): MicrophoneAccess {
     LifecycleEventEffect(
         Lifecycle.Event.ON_RESUME,
         onEvent = @DontMemoize {
+            val before = allowed
             allowed = context.mayRecord()
-            if (denied && allowed) {
+            if (allowed && !before) {
                 denied = false
                 onAllowed()
             }

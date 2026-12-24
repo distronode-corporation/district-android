@@ -68,9 +68,20 @@ internal class CallSessionCore(
     /** ⛔ The join and every microphone change run through it, so [end] never frees the engine under one. */
     private val lifetime = EngineLifetime(engine::release)
 
+    /** The microphone has been on in this call, so being off is the person's own mute. */
+    private var microphoneCameOn = false
+
     // ⚠️ A press still waiting its turn when the call ends reaches nothing.
+    // ⛔ THE FLAG IS READ INSIDE THE TURN. After it, the presses that waited may already have turned the
+    // microphone on and off again, and a mute would be taken for a microphone that never came on.
     private val microphone = MediaSwitch({ engine.isMicrophoneEnabled.value }) { on ->
-        if (!released) engine.setMicrophoneEnabled(on)
+        if (!released) {
+            engine.setMicrophoneEnabled(on)
+            if (engine.isMicrophoneEnabled.value) {
+                microphoneCameOn = true
+                _state.value = _state.value.copy(microphoneRefused = false)
+            }
+        }
     }
 
     private var retry: Job? = null
@@ -112,10 +123,7 @@ internal class CallSessionCore(
         }
         observeScope.launch {
             engine.isMicrophoneEnabled.collect { on ->
-                _state.value = _state.value.copy(
-                    micEnabled = on,
-                    microphoneRefused = _state.value.microphoneRefused && !on,
-                )
+                _state.value = _state.value.copy(micEnabled = on)
             }
         }
     }
@@ -177,7 +185,7 @@ internal class CallSessionCore(
         }
         // ⚠️ Hung up meanwhile: [end] leaves the room, and the call did not fail.
         if (released) return false
-        if (engine.isMicrophoneEnabled.value) return true
+        if (microphoneCameOn) return true
         // ⚠️ The room closed meanwhile, which is why nothing was published: the call is over, not unheard.
         if (engine.connectionState.value is CallConnectionState.Disconnected) return false
         _state.value = _state.value.copy(microphoneRefused = true)

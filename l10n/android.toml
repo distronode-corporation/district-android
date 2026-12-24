@@ -870,7 +870,7 @@ fr = "Autoriser le microphone"
 ctx = "button"
 screen = "in call"
 tier = "T0"
-state = "draft"
+state = "reviewed"
 note = "Asks Android for the microphone permission during a live call."
 
 [call.microphone_blocked]
@@ -879,7 +879,7 @@ fr = "L'accès au microphone est désactivé\u00A0: l'autre personne ne vous ent
 ctx = "body"
 screen = "in call"
 tier = "T0"
-state = "draft"
+state = "reviewed"
 note = "Shown on a live phone call whose microphone did not come on. The call stays up. After the person refused the permission question. Android's French says « paramètres »."
 
 [call.microphone_not_allowed]
@@ -888,7 +888,7 @@ fr = "L'accès au microphone est désactivé\u00A0: l'autre personne ne vous ent
 ctx = "body"
 screen = "in call"
 tier = "T0"
-state = "draft"
+state = "reviewed"
 note = "Shown on a live phone call while the app may not use the microphone. The call stays up. The button under it asks for the permission."
 
 [call.microphone_not_on]
@@ -897,7 +897,7 @@ fr = "Votre microphone ne s'est pas activé\u00A0: l'autre personne ne vous ente
 ctx = "body"
 screen = "in call"
 tier = "T0"
-state = "draft"
+state = "reviewed"
 note = "Shown on a live phone call whose microphone did not come on although the app may use it. The call stays up. The app does not know the reason, so the text names none."
 
 [call.microphone_settings]
@@ -906,7 +906,7 @@ fr = "Ouvrir les Paramètres"
 ctx = "button"
 screen = "in call"
 tier = "T0"
-state = "draft"
+state = "reviewed"
 note = "Opens the app's page in Android's settings."
 
 [call.microphone_turn_on]
@@ -915,7 +915,7 @@ fr = "Activer le microphone"
 ctx = "button"
 screen = "in call"
 tier = "T0"
-state = "draft"
+state = "reviewed"
 note = "Tries the microphone again in the same call, when the app may already use it."
 
 [call.speaker_off]

@@ -23,6 +23,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -443,6 +444,30 @@ class InboundCallSessionTest {
         assertTrue(session.state.value.micEnabled)
         session.end {}
         settle()
+    }
+
+    @Test
+    fun `Unmute and then Mute while the join still turns the microphone on is a mute, not a refusal`() = callTest { h ->
+        // ⚠️ The presses run at once when their turn comes, as on `Main.immediate`: a queued dispatcher lets
+        // the join go on first and hides it.
+        val gate = CompletableDeferred<Unit>()
+        val session = slowCall(h, gate)
+        val presses = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+        val joined = async { session.connect("wss://x", "t", observeScope) }
+        settle()
+
+        session.toggleMicrophone(presses)
+        session.toggleMicrophone(presses)
+        gate.complete(Unit)
+        settle()
+
+        assertTrue(joined.await())
+        assertEquals(listOf("mic:true", "mic:true", "mic:false"), h.microphone())
+        assertFalse(session.state.value.micEnabled)
+        assertFalse("the person muted it", session.state.value.unheard)
+        session.end {}
+        settle()
+        presses.cancel()
     }
 
     @Test

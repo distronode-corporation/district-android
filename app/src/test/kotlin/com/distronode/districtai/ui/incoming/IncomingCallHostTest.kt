@@ -250,6 +250,31 @@ class IncomingCallHostTest {
     }
 
     @Test
+    fun `a microphone allowed in the settings comes on, without a question asked or a press first`() {
+        unheardCall()
+
+        comeBack(allowed = true)
+
+        assertHeard()
+        assertEquals("the answer's own", 1, registry.launched.size)
+    }
+
+    @Test
+    fun `a microphone the person muted stays muted when they come back with it newly allowed`() {
+        answerable()
+        tap(INCOMING_ANSWER_DESCRIPTION)
+        assertHeard()
+        tap(IN_CALL_MIC_DESCRIPTION)
+        assertEquals(false, controller.state.value?.call?.micEnabled)
+
+        comeBack(allowed = true)
+
+        assertEquals(false, controller.state.value?.call?.micEnabled)
+        composeRule.onNodeWithTag(IN_CALL_UNHEARD_DESCRIPTION).assertDoesNotExist()
+        assertEquals(1, engine.calls.count { it == "mic:true" })
+    }
+
+    @Test
     fun `a microphone that stays off although it is allowed is not blamed on the permission`() {
         app.grantPermissions(Manifest.permission.RECORD_AUDIO)
         engine.microphoneFailure = IllegalStateException("publisher is not configured yet!")

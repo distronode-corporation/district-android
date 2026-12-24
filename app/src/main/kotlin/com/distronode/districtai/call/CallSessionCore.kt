@@ -159,12 +159,14 @@ internal class CallSessionCore(
         // token that reached here always carries publish rights, and unlike a meeting there is no
         // listen-only seat worth having on a telephone call: the far end hears it as silence.
         val unheard = runCatching { microphone.turnTo(true) }.exceptionOrNull()
-        if (unheard is CancellationException) throw unheard
         // ⚠️ Hung up meanwhile: [end] leaves the room, and the call did not fail.
-        if (released) return false
-        if (unheard == null) return true
-        fail(unheard)
-        withContext(NonCancellable) { runCatching { engine.disconnect() } }
+        if (unheard == null) return !released
+        if (!released && unheard !is CancellationException) {
+            fail(unheard)
+            withContext(NonCancellable) { runCatching { engine.disconnect() } }
+        }
+        // ⛔ AN `Error` (a broken native library) IS NOT A REFUSED MICROPHONE: it goes on up, once the room is left.
+        if (unheard is CancellationException || unheard !is Exception) throw unheard
         return false
     }
 

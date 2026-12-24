@@ -36,6 +36,7 @@ import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.distronode.districtai.core.network.testing.FakePersonaApi
@@ -354,6 +355,29 @@ class PersonaPreviewViewModelTest {
                 assertTrue(vm.state.value.micEnabled)
             }
         }
+
+    @Test
+    fun `a broken media library is not a refused microphone, and nothing billed is left running`() {
+        val factory = EnginePerSession()
+        factory.nextMicrophoneFailure = NoClassDefFoundError("livekit/org/webrtc/AudioTrack")
+        lateinit var vm: PersonaPreviewViewModel
+
+        // ⚠️ `runTest` rethrows what a coroutine let through, which on a device is a crash report.
+        assertThrows(NoClassDefFoundError::class.java) {
+            runTest {
+                vm = viewModel(api(), factory)
+                advanceUntilIdle()
+                vm.audition()
+                advanceUntilIdle()
+            }
+        }
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(joined + "disconnect", factory.engines.single().calls)
+        assertEquals(1, factory.engines.single().releases)
+        assertFalse("nothing of it is left running", engineScopes.last().isActive)
+        assertEquals(PersonaPreviewPhase.Failed, vm.state.value.phase)
+    }
 
     @Test
     fun `an audition whose microphone the SDK says it did not open fails the same way`() = runTest {

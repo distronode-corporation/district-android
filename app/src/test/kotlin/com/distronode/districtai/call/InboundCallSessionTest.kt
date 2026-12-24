@@ -30,6 +30,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -205,6 +206,21 @@ class InboundCallSessionTest {
         )
         assertFalse("nothing was answered", h.session.state.value.answered)
     }
+
+    @Test
+    fun `a broken media library is not a refused microphone, and the room is left before it goes on up`() =
+        callTest { h ->
+            val broken = NoClassDefFoundError("livekit/org/webrtc/AudioTrack")
+            h.engine.microphoneFailure = broken
+            h.session.begin(observeScope)
+
+            val outcome = runCatching { h.session.connect("wss://x", "t", observeScope) }
+            advanceUntilIdle()
+
+            assertSame(broken, outcome.exceptionOrNull())
+            assertEquals(listOf("connect:wss://x:t", "mic:true", "disconnect"), h.engine.calls)
+            assertEquals(listOf("disconnected"), h.telecom.calls)
+        }
 
     @Test
     fun `a cancellation while the microphone publishes is not a failed join`() = callTest { h ->

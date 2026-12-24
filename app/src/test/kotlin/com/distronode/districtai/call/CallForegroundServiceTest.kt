@@ -115,7 +115,7 @@ class CallForegroundServiceTest {
     }
 
     @Test
-    fun `a service started again once the microphone is allowed claims the microphone type too`() {
+    fun `a second start command after the microphone is allowed adds the microphone type`() {
         val (service, _) = start()
         assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL, service.foregroundServiceType)
 

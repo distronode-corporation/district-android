@@ -5,12 +5,16 @@
 package com.distronode.districtai.ui.dialer
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -50,14 +54,17 @@ class InCallScreenLayoutTest {
 
     private var hangUpTaps = 0
 
-    private fun render(step: MicrophoneStep, fontScale: Float) {
-        val call = ActiveCallUiState(
+    private var call by mutableStateOf(
+        ActiveCallUiState(
             number = "+14165550100",
             connection = CallConnectionState.Connected,
             answered = true,
             micEnabled = false,
             microphoneRefused = true,
-        )
+        ),
+    )
+
+    private fun render(step: MicrophoneStep, fontScale: Float) {
         val handlers = DialerHandlers(
             {}, {}, {}, {}, {}, {}, {}, { hangUpTaps++ }, {}, {}, microphoneAccess = MicrophoneAccess(step) {},
         )
@@ -117,6 +124,54 @@ class InCallScreenLayoutTest {
         assertUsable(MicrophoneStep.SETTINGS, 2f)
 
     @Test
+    fun `at twice the font size while the call reconnects`() {
+        call = call.copy(connection = CallConnectionState.Reconnecting)
+        assertUsable(MicrophoneStep.ASK, 2f)
+        composeRule.onNodeWithTag(IN_CALL_RECONNECTING_DESCRIPTION).performScrollTo().assertIsDisplayed()
+    }
+
+    /** ⚠️ As much of the notice as fits is on the screen, from its start, without a scroll by the test. */
+    private fun assertNoticeInView() {
+        val notice = composeRule.onNodeWithTag(IN_CALL_UNHEARD_DESCRIPTION).fetchSemanticsNode()
+        val visible = composeRule.onNode(hasScrollAction()).fetchSemanticsNode().boundsInRoot.height
+        assertEquals("the notice's start is on the screen", notice.positionInRoot.y, notice.boundsInRoot.top, 1f)
+        assertEquals("and as much of it as fits", minOf(notice.size.height.toFloat(), visible), notice.boundsInRoot.height, 1f)
+
+        val sentence = composeRule.onNodeWithText(str(R.string.call_microphone_blocked), useUnmergedTree = true)
+            .fetchSemanticsNode()
+        assertEquals("the sentence's start too", sentence.positionInRoot.y, sentence.boundsInRoot.top, 1f)
+        assertTrue("${sentence.boundsInRoot.height} px of the sentence are visible", sentence.boundsInRoot.height > 0f)
+    }
+
+    @Test
+    fun `the notice is scrolled into view when it appears during the call`() {
+        val unheard = call
+        call = call.copy(micEnabled = true, microphoneRefused = false)
+        render(MicrophoneStep.SETTINGS, 2f)
+        composeRule.onNodeWithTag(IN_CALL_UNHEARD_DESCRIPTION).assertDoesNotExist()
+
+        call = unheard
+        composeRule.waitForIdle()
+
+        assertNoticeInView()
+    }
+
+    @Test
+    fun `the notice is in view on a call that opens without a microphone, and the person can scroll away`() {
+        render(MicrophoneStep.SETTINGS, 2f)
+        assertNoticeInView()
+
+        composeRule.onNodeWithTag(IN_CALL_NUMBER_DESCRIPTION).performScrollTo().assertIsDisplayed()
+        repeat(TICKS) {
+            call = call.copy(elapsedSeconds = call.elapsedSeconds + 1)
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithTag(IN_CALL_NUMBER_DESCRIPTION).assertIsDisplayed()
+        val number = composeRule.onNodeWithTag(IN_CALL_NUMBER_DESCRIPTION).fetchSemanticsNode()
+        assertEquals("the number is not cut", number.size.height.toFloat(), number.boundsInRoot.height, 1f)
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun `on a phone held upright the notice sits right above the controls`() {
         render(MicrophoneStep.RETRY, 1f)
@@ -144,5 +199,7 @@ class InCallScreenLayoutTest {
 
         /** Above the row spacing and a button's touch margin, far below the free space on a tall screen. */
         val NEAR = 32.dp
+
+        const val TICKS = 3
     }
 }

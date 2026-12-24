@@ -11,11 +11,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -198,10 +202,15 @@ private fun ReconnectingBanner() {
  * The call is up and this side is not heard.
  *
  * ⛔ SAID ON THE CALL, NEVER LEFT TO THE MUTE BUTTON: "Unmute" reads as a choice the person made.
+ *
+ * ⚠️ SCROLLED INTO VIEW ONCE, WHEN IT APPEARS: on a phone held sideways it starts below what is visible.
+ * After that the scrolling is the person's own.
  */
 @Composable
 private fun UnheardNotice(access: MicrophoneAccess) {
-    DistrictCard(modifier = Modifier.testTag(IN_CALL_UNHEARD_DESCRIPTION)) {
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(Unit) { requester.bringIntoView() }
+    DistrictCard(modifier = Modifier.bringIntoViewRequester(requester).testTag(IN_CALL_UNHEARD_DESCRIPTION)) {
         Text(
             text = stringResource(access.step.message),
             style = MaterialTheme.typography.bodySmall,

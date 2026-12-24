@@ -95,15 +95,14 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   call at the carrier. The other phone used to go on ringing.
 - A microphone the media SDK fails on as a call connects shows the call as failed instead of closing
   the app, and the microphone button no longer says on when the microphone is not.
-- A microphone or camera that the call service refuses in a meeting no longer closes the app: you
-  stay in the meeting and can try again. Pressing the camera button twice quickly turns it on and
-  off again instead of leaving it on. A persona preview whose microphone the call service refuses
-  ends and says it could not be started (#246).
+- A microphone or camera that cannot be turned on in a meeting no longer closes the app: you stay in
+  the meeting and can try again. Pressing the camera button twice quickly turns it on and off again
+  instead of leaving it on. A persona preview whose microphone cannot be turned on ends and says it
+  could not be started (#246).
 - Pressing mute twice quickly in a phone call mutes it and turns the microphone on again. Both
   presses could ask for the same thing, which left the call muted (#247).
-- Taking over a call by voice no longer says you are on the call when the call service did not
-  accept your microphone. A message says so, and you are put back to listening if the call is still
-  going (#248).
+- Taking over a call by voice no longer says you are on the call when your microphone could not be
+  turned on. A message says so, and you are put back to listening if the call is still going (#248).
 - A finished call, meeting, supervised call or District HQ voice session gives back the memory and
   audio threads it used. Until now each one kept them until the app was closed (#230).
 - Attaching a very large photo, or picking one as a logo or for the booking page, says it is too

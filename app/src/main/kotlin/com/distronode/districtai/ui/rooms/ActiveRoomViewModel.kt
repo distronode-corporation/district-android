@@ -9,6 +9,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.distronode.districtai.call.MediaSwitch
+import com.distronode.districtai.call.attemptMedia
 import com.distronode.districtai.core.data.MeetingsRepository
 import com.distronode.districtai.core.media.CallConnectionState
 import com.distronode.districtai.core.media.CallEngine
@@ -113,6 +115,14 @@ class ActiveRoomViewModel(
      * cancellation of [engineScope].
      */
     private var released = false
+
+    // ⚠️ A press still waiting its turn when the person leaves turns nothing on.
+    private val microphone = MediaSwitch({ engine.isMicrophoneEnabled.value }) { on ->
+        if (!released) engine.setMicrophoneEnabled(on)
+    }
+    private val camera = MediaSwitch({ engine.isCameraEnabled.value }) { on ->
+        if (!released) engine.setCameraEnabled(on)
+    }
 
     init {
         // ⚠️ Collected in `viewModelScope`, not `engineScope`: these only feed the UI, so they
@@ -229,9 +239,11 @@ class ActiveRoomViewModel(
         // well-known way to have a meeting where nobody realises they are inaudible; joining with
         // the camera live is a well-known way to be seen before you meant to be. Granting the
         // camera permission is consent to USE it, not consent to be on it. Both respect
-        // canPublish, because a viewer's token would have the server refuse either.
+        // canPublish, because a viewer's token would have the server refuse either. ⚠️ A microphone the
+        // SDK cannot publish leaves the person in the room, shown as muted: they can still listen, and
+        // press Unmute to try again.
         if (_state.value.canPublish && _state.value.permissions.microphoneGranted) {
-            engine.setMicrophoneEnabled(true)
+            attemptMedia { microphone.turnTo(true) }
         }
     }
 
@@ -239,17 +251,17 @@ class ActiveRoomViewModel(
      * ⚠️ NO-OP WITHOUT PUBLISH RIGHTS OR THE PERMISSION, rather than attempting and failing. The
      * media server would refuse a viewer outright, and the OS would hand an unpermitted engine a
      * silent track — which looks like a working microphone to everyone except the people who
-     * cannot hear it.
+     * cannot hear it. A change the SDK throws on leaves the control where it was. See [MediaSwitch].
      */
     fun toggleMicrophone() {
         if (!_state.value.canPublish || !_state.value.permissions.microphoneGranted) return
-        viewModelScope.launch { lifetime.use { engine.setMicrophoneEnabled(!_state.value.micEnabled) } }
+        viewModelScope.launch { lifetime.use { microphone.press() } }
     }
 
     /** ⚠️ Same gating as [toggleMicrophone], against the camera permission. */
     fun toggleCamera() {
         if (!_state.value.canPublish || !_state.value.permissions.cameraGranted) return
-        viewModelScope.launch { lifetime.use { engine.setCameraEnabled(!_state.value.cameraEnabled) } }
+        viewModelScope.launch { lifetime.use { camera.press() } }
     }
 
     /**
@@ -258,7 +270,7 @@ class ActiveRoomViewModel(
      */
     fun flipCamera() {
         if (!_state.value.cameraEnabled) return
-        viewModelScope.launch { lifetime.use { engine.flipCamera() } }
+        viewModelScope.launch { lifetime.use { attemptMedia { engine.flipCamera() } } }
     }
 
     /**

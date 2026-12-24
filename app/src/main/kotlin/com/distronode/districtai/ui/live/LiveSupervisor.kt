@@ -297,6 +297,9 @@ private suspend fun enter(
             // ⛔ The one place this screen opens the microphone. At the ear, like a phone call.
             joined.setSpeakerphoneOn(false)
             joined.setMicrophoneEnabled(true)
+            // ⛔ THE SDK CAN ALSO REFUSE WITHOUT THROWING, and only the engine's flag says so. Let through, the
+            // card would say "on the call" for a supervisor nobody hears.
+            check(joined.isMicrophoneEnabled.value) { "the microphone was not published" }
         } else {
             joined.setSpeakerphoneOn(true)
         }

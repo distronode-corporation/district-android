@@ -32,9 +32,11 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.distronode.districtai.core.network.testing.FakePersonaApi
@@ -325,6 +327,118 @@ class PersonaPreviewViewModelTest {
     }
 
     @Test
+    fun `an audition whose microphone cannot be published fails, ends its billed session and can be run again`() =
+        runTest {
+            // ⛔ UNCAUGHT, IT ENDED THE APP (#246). Caught and left at that, the agent would talk on, billed, to
+            // somebody it cannot hear. ⚠️ A cancellation from inside the SDK is the same thing to the person.
+            for (failure in listOf(IllegalStateException("no publisher"), CancellationException("the SDK gave up"))) {
+                val factory = EnginePerSession()
+                val vm = viewModel(api(), factory)
+                advanceUntilIdle()
+                factory.nextMicrophoneFailure = failure
+
+                vm.audition()
+                runCurrent()
+
+                assertEquals(PersonaPreviewPhase.Failed, vm.state.value.phase)
+                assertFalse(vm.state.value.micEnabled)
+                assertTrue("the cooldown runs here too", vm.state.value.cooling)
+                assertEquals(joined + "disconnect", factory.engines.single().calls)
+                assertEquals(1, factory.engines.single().releases)
+                assertFalse("nothing of it is left running", engineScopes.last().isActive)
+
+                factory.nextMicrophoneFailure = null
+                advanceUntilIdle()
+                vm.audition()
+                advanceUntilIdle()
+                assertEquals(PersonaPreviewPhase.Waiting, vm.state.value.phase)
+                assertTrue(vm.state.value.micEnabled)
+            }
+        }
+
+    @Test
+    fun `a broken media library is not a refused microphone, and nothing billed is left running`() {
+        val factory = EnginePerSession()
+        factory.nextMicrophoneFailure = NoClassDefFoundError("livekit/org/webrtc/AudioTrack")
+        lateinit var vm: PersonaPreviewViewModel
+
+        // ⚠️ `runTest` rethrows what a coroutine let through, which on a device is a crash report.
+        assertThrows(NoClassDefFoundError::class.java) {
+            runTest {
+                vm = viewModel(api(), factory)
+                advanceUntilIdle()
+                vm.audition()
+                advanceUntilIdle()
+            }
+        }
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(joined + "disconnect", factory.engines.single().calls)
+        assertEquals(1, factory.engines.single().releases)
+        assertFalse("nothing of it is left running", engineScopes.last().isActive)
+        assertEquals(PersonaPreviewPhase.Failed, vm.state.value.phase)
+    }
+
+    @Test
+    fun `an audition whose microphone the SDK says it did not open fails the same way`() = runTest {
+        // ⚠️ THE SDK ANSWERS false, AND THROWS NOTHING, when the server never confirms the track.
+        val engine = FakeCallEngine()
+        val vm = viewModel(
+            api(),
+            CallEngineFactory {
+                object : CallEngine by engine {
+                    override suspend fun setMicrophoneEnabled(enabled: Boolean) {
+                        // The agent is already in the room by then, greeting.
+                        engine.emitParticipants(listOf(agent.copy(isSpeaking = true)))
+                        yield()
+                    }
+                }
+            },
+        )
+        advanceUntilIdle()
+
+        vm.audition()
+        runCurrent()
+
+        assertEquals(PersonaPreviewPhase.Failed, vm.state.value.phase)
+        assertFalse("the agent is gone with the room", vm.state.value.agentPresent || vm.state.value.agentSpeaking)
+        assertEquals("disconnect", engine.calls.last())
+        assertEquals(1, engine.releases)
+    }
+
+    @Test
+    fun `a stop or a drop while the microphone opens is not reported as a failure`() = runTest {
+        for (stopped in listOf(true, false)) {
+            val gate = CompletableDeferred<Unit>()
+            val engine = FakeCallEngine()
+            val vm = viewModel(
+                api(),
+                CallEngineFactory {
+                    object : CallEngine by engine {
+                        override suspend fun setMicrophoneEnabled(enabled: Boolean) {
+                            withContext(NonCancellable) { gate.await() }
+                            error("the room is gone")
+                        }
+                    }
+                },
+            )
+            advanceUntilIdle()
+            vm.audition()
+            runCurrent()
+            if (stopped) vm.stop() else engine.emitConnection(CallConnectionState.Disconnected("ROOM_DELETED"))
+            runCurrent()
+            val ended = vm.state.value.phase
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertTrue(ended is PersonaPreviewPhase.Ended)
+            assertEquals(ended, vm.state.value.phase)
+            assertEquals("left once", 1, engine.calls.count { it == "disconnect" })
+            assertEquals(1, engine.releases)
+        }
+    }
+
+    @Test
     fun `stopping a sheet that never started has nothing to tear down, and does not cool down`() =
         runTest {
             // ⚠️ An engine exists only while a session does, so opening and closing the sheet builds
@@ -565,8 +679,11 @@ class PersonaPreviewViewModelTest {
     private class EnginePerSession(private val firstJoin: CompletableDeferred<Unit>? = null) : CallEngineFactory {
         val engines = mutableListOf<FakeCallEngine>()
 
+        /** Given to every engine made from now on. */
+        var nextMicrophoneFailure: Throwable? = null
+
         override fun create(scope: CoroutineScope): CallEngine {
-            val engine = FakeCallEngine()
+            val engine = FakeCallEngine().also { it.microphoneFailure = nextMicrophoneFailure }
             engines += engine
             if (firstJoin == null || engines.size > 1) return engine
             return object : CallEngine by engine {

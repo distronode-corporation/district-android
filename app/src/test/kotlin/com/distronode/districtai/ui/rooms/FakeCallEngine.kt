@@ -60,6 +60,9 @@ internal class FakeCallEngine : CallEngine {
     /** Set to make [setMicrophoneEnabled] throw, as the SDK does when it cannot publish the track. */
     var microphoneFailure: Throwable? = null
 
+    /** Set to make [setCameraEnabled] and [flipCamera] throw, as the SDK does for a camera it cannot use. */
+    var cameraFailure: Throwable? = null
+
     /**
      * The room key handed to the last [connect], or null if that join was unencrypted.
      *
@@ -106,11 +109,13 @@ internal class FakeCallEngine : CallEngine {
 
     override suspend fun setCameraEnabled(enabled: Boolean) {
         calls += "camera:$enabled"
+        cameraFailure?.let { throw it }
         _isCameraEnabled.value = enabled
     }
 
     override suspend fun flipCamera() {
         calls += "flip"
+        cameraFailure?.let { throw it }
     }
 
     override fun setSpeakerphoneOn(on: Boolean) {

@@ -221,6 +221,9 @@ data class NumberProvisioningUiState(
             (it is NumberWriteState.Done && it.released) || (it is NumberWriteState.Failed && !it.resubmitAllowed)
         }
 
+    /** Whether a release got no clear answer, so the owned list offers to be read again. */
+    val releaseUnclear: Boolean get() = numberWrites.values.any { it.refusedRepeat }
+
     fun numberWrite(phoneNumber: String): NumberWriteState = numberWrites[phoneNumber] ?: NumberWriteState.Idle
 }
 

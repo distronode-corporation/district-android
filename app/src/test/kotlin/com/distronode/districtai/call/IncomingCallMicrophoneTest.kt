@@ -226,4 +226,24 @@ class IncomingCallMicrophoneTest {
             assertNotNull(h.call)
             assertEquals(true, h.call?.micEnabled)
         }
+
+    @Test
+    fun `a claim still waiting when its call ends does not hold up the next call`() = callTest { h ->
+        answer(h, "CA1")
+        // ⚠️ The service never answers this one, as when the platform dropped the start.
+        h.host.gate = CompletableDeferred()
+        comeBack(h)
+        h.controller.hangUp()
+        runCurrent()
+        h.controller.dismiss()
+
+        h.host.gate = null
+        answer(h, "CA2")
+        h.allow()
+        comeBack(h)
+
+        assertEquals("asked again, for this call", 2, h.host.claims)
+        assertEquals(true, h.call?.micEnabled)
+        assertEquals("the call that ended is left alone", 1, h.engines[0].calls.count { it == "mic:true" })
+    }
 }

@@ -78,12 +78,12 @@ class InCallScreenLayoutTest {
     /** Hang up is whole, on the screen and works; the notice and its button can be reached and are whole. */
     private fun assertUsable(step: MicrophoneStep, fontScale: Float) {
         render(step, fontScale)
-        val density = Density(composeRule.density.density)
+        val fullHeight = with(Density(composeRule.density.density)) { FULL_HEIGHT.roundToPx() }
         val screen = composeRule.onNodeWithTag(IN_CALL_ROOT_DESCRIPTION).fetchSemanticsNode().boundsInRoot
 
         listOf(IN_CALL_MIC_DESCRIPTION, IN_CALL_SPEAKER_DESCRIPTION, IN_CALL_HANG_UP_DESCRIPTION).forEach { tag ->
             val node = composeRule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode()
-            assertTrue("$tag is ${node.size.height} px high", node.size.height >= with(density) { FULL_HEIGHT.roundToPx() })
+            assertTrue("$tag is ${node.size.height} px high", node.size.height >= fullHeight)
             assertEquals("$tag is not clipped", node.size.height.toFloat(), node.boundsInRoot.height, 1f)
             assertTrue("$tag is on the screen", node.boundsInRoot.bottom <= screen.bottom)
         }
@@ -135,7 +135,8 @@ class InCallScreenLayoutTest {
         val notice = composeRule.onNodeWithTag(IN_CALL_UNHEARD_DESCRIPTION).fetchSemanticsNode()
         val visible = composeRule.onNode(hasScrollAction()).fetchSemanticsNode().boundsInRoot.height
         assertEquals("the notice's start is on the screen", notice.positionInRoot.y, notice.boundsInRoot.top, 1f)
-        assertEquals("and as much of it as fits", minOf(notice.size.height.toFloat(), visible), notice.boundsInRoot.height, 1f)
+        val fits = minOf(notice.size.height.toFloat(), visible)
+        assertEquals("and as much of it as fits", fits, notice.boundsInRoot.height, 1f)
 
         val sentence = composeRule.onNodeWithText(str(R.string.call_microphone_blocked), useUnmergedTree = true)
             .fetchSemanticsNode()

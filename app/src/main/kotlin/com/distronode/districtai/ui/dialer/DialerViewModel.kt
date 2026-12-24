@@ -434,7 +434,12 @@ class DialerViewModel(
                                 // ⛔ THE FAR END HANGING UP, OR A FAILED JOIN, ENDS THE CALL BUT NOT THE
                                 // SCREEN, which waits for the operator. The line is free already:
                                 // held until they come back, it would drop every ring meanwhile.
-                                if (call.isOver) sessions.line.free(this@DialerViewModel)
+                                // ⛔ AND THE CARRIER IS TOLD, for the same reason: a room lost for good leaves
+                                // the other phone on the call. A reconnect is not over and sends nothing.
+                                if (call.isOver) {
+                                    sessions.line.free(this@DialerViewModel)
+                                    requestServerHangUp()
+                                }
                                 _state.value = _state.value.copy(call = call)
                             }
                         }

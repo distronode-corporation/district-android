@@ -10,6 +10,7 @@ import com.distronode.districtai.core.data.CallsRepository
 import com.distronode.districtai.core.data.DialRepository
 import com.distronode.districtai.core.data.NumbersRepository
 import com.distronode.districtai.core.data.HangUpOutcome
+import com.distronode.districtai.core.media.CallConnectionState
 import com.distronode.districtai.core.media.CallEngine
 import com.distronode.districtai.core.media.CallEngineFactory
 import com.distronode.districtai.core.model.CallHangUpResponse
@@ -334,6 +335,31 @@ class DialerServerHangUpTest {
         vm.hangUp {}
         advanceUntilIdle()
 
+        assertEquals(1, callControlApi.hangUps.size)
+    }
+
+    @Test
+    fun `a call that loses its room for good is ended at the carrier, once`() = runTest {
+        // ⚠️ BEFORE THE OPERATOR PRESSES ANYTHING, as for a call that could not join: the other phone
+        // may still be on it.
+        val factory = FakeCallEngineFactory()
+        val vm = viewModel(factory = factory)
+        vm.dial()
+        advanceUntilIdle()
+
+        factory.engine.emitConnection(CallConnectionState.Reconnecting)
+        advanceUntilIdle()
+        factory.engine.emitConnection(CallConnectionState.Connected)
+        advanceUntilIdle()
+        assertTrue("a drop that comes back ends nothing", callControlApi.hangUps.isEmpty())
+
+        factory.engine.emitConnection(CallConnectionState.Disconnected())
+        advanceUntilIdle()
+        assertEquals(CallPhase.ENDED, vm.state.value.call?.phase)
+        assertEquals(listOf("ws-1" to placed.callId), callControlApi.hangUps)
+
+        vm.hangUp {}
+        advanceUntilIdle()
         assertEquals(1, callControlApi.hangUps.size)
     }
 

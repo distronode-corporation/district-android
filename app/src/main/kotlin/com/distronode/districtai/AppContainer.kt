@@ -5,6 +5,8 @@
 package com.distronode.districtai
 
 import android.content.Context
+import com.distronode.districtai.call.AndroidNetworkReturn
+import com.distronode.districtai.call.NetworkReturn
 import com.distronode.districtai.core.network.FileReadCache
 import com.distronode.districtai.core.network.SavedReads
 import java.io.File
@@ -699,6 +701,9 @@ class AppContainer(
      * incoming-call controller must be handed the same one, or each sees only its own calls.
      */
     val callLine: CallLine = CallLine()
+
+    /** When a hang-up that failed with the connection is sent again. */
+    val networkReturn: NetworkReturn = seams.networkReturn ?: AndroidNetworkReturn(appContext)
 
     /**
      * Builds the one media engine a room ViewModel owns.

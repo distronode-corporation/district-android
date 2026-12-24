@@ -211,9 +211,15 @@ data class NumberProvisioningUiState(
     val a2pDraft: A2PDraft = A2PDraft(),
     val tollFreeDraft: TollFreeDraft = TollFreeDraft(),
 ) {
-    /** How many numbers were released here; the owned list is read again when it grows. */
+    /**
+     * How many numbers were released here, or may have been: the owned list is read again when it grows.
+     * ⚠️ A failure that must not be sent again is a release without a clear answer; nothing else on a
+     * number is sent only once.
+     */
     val releases: Int
-        get() = numberWrites.values.count { it is NumberWriteState.Done && it.released }
+        get() = numberWrites.values.count {
+            (it is NumberWriteState.Done && it.released) || (it is NumberWriteState.Failed && !it.resubmitAllowed)
+        }
 
     fun numberWrite(phoneNumber: String): NumberWriteState = numberWrites[phoneNumber] ?: NumberWriteState.Idle
 }

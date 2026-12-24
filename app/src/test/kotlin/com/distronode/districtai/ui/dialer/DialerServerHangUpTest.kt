@@ -5,6 +5,7 @@
 package com.distronode.districtai.ui.dialer
 
 import androidx.lifecycle.ViewModelStore
+import com.distronode.districtai.call.NetworkReturn
 import com.distronode.districtai.core.data.CallControlRepository
 import com.distronode.districtai.core.data.CallsRepository
 import com.distronode.districtai.core.data.DialRepository
@@ -58,6 +59,10 @@ class DialerServerHangUpTest {
 
     private lateinit var engineScope: CoroutineScope
 
+    /** ⚠️ Offline until a test completes it. */
+    private val connection = CompletableDeferred<Unit>()
+    private val networkReturn = NetworkReturn { connection.await() }
+
     private val telecom = FakeTelecomBridge()
 
     private val callControlApi = FakeCallControlApi()
@@ -93,6 +98,7 @@ class DialerServerHangUpTest {
         dialRepository = DialRepository(api),
         callsRepository = CallsRepository(api),
         callControl = CallControlRepository(callControlApi),
+        networkReturn = networkReturn,
         sessions = SoftphoneSessionFactory(
             engineFactory = factory,
             telecom = telecom,
@@ -414,6 +420,105 @@ class DialerServerHangUpTest {
         advanceUntilIdle()
 
         assertEquals("one more for the person, and no loop", 2, callControlApi.hangUps.size)
+    }
+
+    @Test
+    fun `a request that fails with the connection is sent once more when it is back`() = runTest {
+        callControlApi.result = ApiResult.NetworkFailure(IOException("offline"))
+        val factory = FakeCallEngineFactory()
+        val vm = viewModel(factory = factory)
+        val store = ViewModelStore().apply { put("dialer", vm) }
+        vm.dial()
+        advanceUntilIdle()
+        factory.engine.emitConnection(CallConnectionState.Disconnected())
+        runCurrent()
+        // ⚠️ The person has left for good, so nobody but the app can send it.
+        store.clear()
+        runCurrent()
+        assertEquals(2, callControlApi.hangUps.size)
+
+        connection.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("once, though it failed again", List(3) { "ws-1" to placed.callId }, callControlApi.hangUps)
+    }
+
+    @Test
+    fun `the repeat still ends its own call after another one is placed`() = runTest {
+        val api = api()
+        val vm = viewModel(api)
+        vm.dial()
+        advanceUntilIdle()
+        callControlApi.result = ApiResult.NetworkFailure(IOException("offline"))
+        vm.hangUp {}
+        runCurrent()
+        vm.clearEndedCall()
+        runCurrent()
+        callControlApi.hangUps.clear()
+
+        callControlApi.result = ApiResult.Success(CallHangUpResponse(success = true, ended = true))
+        api.dialResult = ApiResult.Success(placed.copy(callId = SECOND_CALL))
+        vm.dial()
+        runCurrent()
+        connection.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("ws-1" to placed.callId), callControlApi.hangUps)
+
+        vm.hangUp {}
+        advanceUntilIdle()
+        assertEquals(listOf("ws-1" to placed.callId, "ws-1" to SECOND_CALL), callControlApi.hangUps)
+    }
+
+    @Test
+    fun `a repeat the connection comes too late for is dropped`() = runTest {
+        callControlApi.result = ApiResult.NetworkFailure(IOException("offline"))
+        val vm = viewModel()
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        // ⚠️ Runs the ten minutes out.
+        advanceUntilIdle()
+        connection.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(1, callControlApi.hangUps.size)
+    }
+
+    @Test
+    fun `a refusal is not repeated by itself`() = runTest {
+        connection.complete(Unit)
+        callControlApi.result = ApiResult.Forbidden("signed out")
+        val vm = viewModel()
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        advanceUntilIdle()
+        assertEquals("a refusal stays one", 1, callControlApi.hangUps.size)
+    }
+
+    @Test
+    fun `a call nobody heard, lost for good, is ended at the carrier like any other`() = runTest {
+        // ⚠️ THE TWO FAULTS TOGETHER: the microphone is refused, so the call goes on unheard, and then the
+        // room is lost.
+        val factory = FakeCallEngineFactory()
+        factory.engine.microphoneRefused = true
+        val vm = viewModel(factory = factory)
+        vm.dial()
+        advanceUntilIdle()
+        assertTrue("an unheard call goes on", callControlApi.hangUps.isEmpty())
+        assertEquals(false, vm.state.value.call?.isOver)
+
+        factory.engine.emitConnection(CallConnectionState.Disconnected())
+        advanceUntilIdle()
+        assertEquals(CallPhase.ENDED, vm.state.value.call?.phase)
+        assertEquals(listOf("ws-1" to placed.callId), callControlApi.hangUps)
+
+        // ⛔ The microphone allowed now has no call to come on in.
+        val before = factory.engine.calls.toList()
+        factory.engine.microphoneRefused = false
+        vm.retryMicrophone()
+        advanceUntilIdle()
+        assertEquals(before, factory.engine.calls)
+        assertEquals(1, callControlApi.hangUps.size)
     }
 
     @Test

@@ -4,6 +4,7 @@
 
 package com.distronode.districtai
 
+import com.distronode.districtai.call.NetworkReturn
 import com.distronode.districtai.core.network.AccountApi
 import com.distronode.districtai.core.network.AccountSecurityApi
 import com.distronode.districtai.l10n.SavedLanguage
@@ -110,6 +111,7 @@ data class AppContainerSeams(
     val callEngineFactory: CallEngineFactory? = null,
     /** What the softphone tells the OS; Robolectric does not model `TelecomManager`. */
     val telecomBridge: TelecomBridge? = null,
+    val networkReturn: NetworkReturn? = null,
     val schedulingAdminApi: SchedulingAdminApi? = null,
     /** The account-language write, and where its last saved value is kept. */
     val accountApi: AccountApi? = null,

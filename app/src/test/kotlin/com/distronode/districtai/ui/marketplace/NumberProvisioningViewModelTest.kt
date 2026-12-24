@@ -8,6 +8,7 @@ import com.distronode.districtai.R
 import com.distronode.districtai.core.data.NumberProvisioningRepository
 import com.distronode.districtai.core.model.CountryRequirements
 import com.distronode.districtai.core.model.ListedNumber
+import com.distronode.districtai.core.model.NumberConfigureResponse
 import com.distronode.districtai.core.model.NumberLookupInfo
 import com.distronode.districtai.core.model.NumberRegistration
 import com.distronode.districtai.core.model.NumberRegistrationsResponse
@@ -235,6 +236,20 @@ class NumberProvisioningViewModelTest {
         vm.configure("+1")
         advanceUntilIdle()
         assertEquals(sent, numbers.calls.size)
+    }
+
+    @Test
+    fun `routing that was not reapplied says so and can be tried again`() = runTest(dispatcher) {
+        val vm = viewModel()
+        numbers.configureResult = ApiResult.NetworkFailure(IOException("offline"))
+        vm.configure("+1")
+        advanceUntilIdle()
+        assertTrue((vm.now.numberWrite("+1") as NumberWriteState.Failed).resubmitAllowed)
+
+        numbers.configureResult = ApiResult.Success(NumberConfigureResponse(success = true))
+        vm.configure("+1")
+        advanceUntilIdle()
+        assertTrue(vm.now.numberWrite("+1") is NumberWriteState.Done)
     }
 
     @Test

@@ -417,13 +417,13 @@ internal class IncomingCallController(
      * the next return to the app comes here again.
      *
      * ⚠️ UNDISPATCHED, so the service is asked before a hang-up can come between. The answer can arrive
-     * after one, and turns on nothing then.
+     * after one, and turns on nothing then: the end of a call cancels its question.
      */
     fun retryMicrophone() {
         val live = session?.takeIf { it.state.value.unheard } ?: return
         if (claim?.isActive == true) return
         claim = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            if (foreground.claimMicrophone() && session === live) live.retryMicrophone(scope)
+            if (foreground.claimMicrophone()) live.retryMicrophone(scope)
         }
     }
 

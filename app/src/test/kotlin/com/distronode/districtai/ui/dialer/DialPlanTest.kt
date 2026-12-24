@@ -461,6 +461,25 @@ class DialPlanTest {
     }
 
     @Test
+    fun `a plus alone finds nothing, and a code with no calling code is not found by digits`() {
+        assertEquals(emptyList<String>(), DialCountryNames.search("+", en))
+        assertEquals(listOf("DE"), DialCountryNames.search("49", en, listOf("ZZ", "DE")))
+    }
+
+    @Test
+    fun `a country with no trunk prefix reads a national number as it is typed`() {
+        assertEquals(emptyList<String>(), DialCountries.nationalPrefixes("ES"))
+        val reading = DialPlan.read("612345678", "ES")
+        assertEquals("+34612345678", reading.e164)
+        assertEquals("612345678", reading.national.filter(Char::isDigit))
+    }
+
+    @Test
+    fun `a number with an unknown calling code is shown with all its digits`() {
+        assertEquals("9995550123456", displayNumber("+9995550123456").filter(Char::isDigit))
+    }
+
+    @Test
     fun `the list is alphabetical in the app's language`() {
         assertEquals("AF", DialCountryNames.sorted(en).first())
         val french = DialCountryNames.sorted(fr)

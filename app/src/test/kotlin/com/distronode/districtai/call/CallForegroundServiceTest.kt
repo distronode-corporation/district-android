@@ -18,6 +18,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.distronode.districtai.R
 import com.distronode.districtai.push.AndroidPushNotifier
 import com.distronode.districtai.ui.ROBOLECTRIC_SDK
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -56,6 +59,7 @@ class RefusingMicrophoneServiceShadow : ShadowService() {
  * call category, ongoing, no actions), the foreground type it is asked to back, and that a refusal
  * stops the service instead of crashing the process in the middle of a call.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [ROBOLECTRIC_SDK])
 class CallForegroundServiceTest {
@@ -204,5 +208,46 @@ class CallForegroundServiceTest {
         host.setCallActive(true)
         host.setCallActive(false)
         assertNull(shadowOf(application).nextStartedService)
+    }
+
+    /** A context that hands every start to a real service, the way the platform does. */
+    private fun starting(): ContextWrapper {
+        val service = Robolectric.buildService(CallForegroundService::class.java).create().get()
+        return object : ContextWrapper(application) {
+            override fun getApplicationContext(): Context = this
+
+            override fun startForegroundService(intent: Intent?): ComponentName? = startService(intent)
+
+            override fun startService(intent: Intent?): ComponentName? =
+                null.also { service.onStartCommand(intent, 0, 1) }
+        }
+    }
+
+    @Test
+    fun `the microphone is claimed once the service has its type`() = runTest {
+        grantMicrophone()
+
+        assertTrue(AndroidForegroundCallHost(starting()).claimMicrophone())
+    }
+
+    @Test
+    fun `without the permission there is no microphone type to claim`() = runTest {
+        assertFalse(AndroidForegroundCallHost(starting()).claimMicrophone())
+    }
+
+    @Test
+    @Config(shadows = [RefusingMicrophoneServiceShadow::class])
+    fun `a service that fell back to the phone-call type has not claimed the microphone`() = runTest {
+        grantMicrophone()
+
+        assertFalse(AndroidForegroundCallHost(starting()).claimMicrophone())
+    }
+
+    @Test
+    fun `a start that never reaches the service is a no`() = runTest {
+        grantMicrophone()
+
+        assertFalse(AndroidForegroundCallHost(application).claimMicrophone())
+        assertEquals(CallForegroundService.CLAIM_BUDGET_MILLIS, currentTime)
     }
 }

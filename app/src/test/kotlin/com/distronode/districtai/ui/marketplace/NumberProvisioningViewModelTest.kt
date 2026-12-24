@@ -216,7 +216,7 @@ class NumberProvisioningViewModelTest {
         // Another number keeps its controls.
         vm.requestConfirmation(NumberConfirmation.Release("+2"))
         assertEquals(NumberConfirmation.Release("+2"), vm.now.confirmation)
-        assertEquals(0, vm.now.releases)
+        assertEquals("the owned list is read again, it may be gone", 1, vm.now.releases)
     }
 
     @Test

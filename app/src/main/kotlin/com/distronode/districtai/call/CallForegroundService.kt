@@ -16,6 +16,10 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.distronode.districtai.R
 import com.distronode.districtai.push.AndroidPushNotifier
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onSubscription
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Keeps the process alive while a call is connected.
@@ -79,14 +83,16 @@ class CallForegroundService : Service() {
             Manifest.permission.RECORD_AUDIO,
         ) == PackageManager.PERMISSION_GRANTED
         val notification = ongoingCallNotification(this)
-        val started = runCatching {
+        val asked = runCatching {
             ServiceCompat.startForeground(
                 this,
                 AndroidPushNotifier.NOTIFICATION_ID_ONGOING_CALL,
                 notification,
                 foregroundServiceTypes(microphoneGranted),
             )
-        }.recoverCatching {
+        }
+        microphoneClaims.tryEmit(asked.isSuccess && microphoneGranted)
+        val started = asked.recoverCatching {
             ServiceCompat.startForeground(
                 this,
                 AndroidPushNotifier.NOTIFICATION_ID_ONGOING_CALL,
@@ -96,6 +102,18 @@ class CallForegroundService : Service() {
         }.isSuccess
         if (!started) stopSelf()
         return START_NOT_STICKY
+    }
+
+    internal companion object {
+        /**
+         * Whether each start got the `microphone` type, for [AndroidForegroundCallHost.claimMicrophone].
+         *
+         * ⚠️ PROCESS-WIDE, because a started service has no other way to answer the one who started it.
+         */
+        internal val microphoneClaims = MutableSharedFlow<Boolean>(extraBufferCapacity = 1)
+
+        /** A start the platform dropped answers nothing, and is then a no. */
+        internal const val CLAIM_BUDGET_MILLIS: Long = 5_000L
     }
 }
 
@@ -182,4 +200,9 @@ internal class AndroidForegroundCallHost(context: Context) : ForegroundCallHost 
             }
         }
     }
+
+    override suspend fun claimMicrophone(): Boolean =
+        withTimeoutOrNull(CallForegroundService.CLAIM_BUDGET_MILLIS) {
+            CallForegroundService.microphoneClaims.onSubscription { setCallActive(true) }.first()
+        } ?: false
 }

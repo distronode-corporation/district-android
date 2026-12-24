@@ -64,7 +64,10 @@ class NumberReleaseRereadTest {
         composeRule.waitForIdle()
         assertEquals(0, reads)
 
-        val refused = NumberWriteState.Failed(FailureText(UiText.Literal("no"), retryable = true), resubmitAllowed = true)
+        val refused = NumberWriteState.Failed(
+            FailureText(UiText.Literal("no"), retryable = true),
+            resubmitAllowed = true,
+        )
         state.value = NumberProvisioningUiState(numberWrites = mapOf("+2" to refused))
         composeRule.waitForIdle()
         assertEquals("nothing was released", 0, reads)
@@ -83,7 +86,10 @@ class NumberReleaseRereadTest {
         assertEquals(1, reads)
 
         // ⛔ A release without a clear answer may have gone through, and only the list can tell.
-        val unclear = NumberWriteState.Failed(FailureText(UiText.Literal("no"), retryable = false), resubmitAllowed = false)
+        val unclear = NumberWriteState.Failed(
+            FailureText(UiText.Literal("no"), retryable = false),
+            resubmitAllowed = false,
+        )
         state.value = state.value.copy(numberWrites = state.value.numberWrites + ("+2" to unclear))
         composeRule.waitForIdle()
         assertEquals(2, reads)

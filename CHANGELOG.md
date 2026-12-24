@@ -100,7 +100,9 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 - A phone call that connects while the microphone is refused goes on, and says that the microphone is
   off and how to allow it, or to try again when it is allowed already. The microphone then comes on
   in the same call. It used to close the app, or to look like a normal call the other person heard
-  only as silence. The microphone button no longer says on when the microphone is not.
+  only as silence. The microphone button no longer says on when the microphone is not. In an answered
+  call the message stays until Android lets the call use the microphone, and each return to the app
+  tries again.
 - A microphone or camera that cannot be turned on in a meeting no longer closes the app: you stay in
   the meeting and can try again. Pressing the camera button twice quickly turns it on and off again
   instead of leaving it on. A persona preview whose microphone cannot be turned on ends and says it

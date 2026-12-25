@@ -28,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -1018,6 +1020,7 @@ fun DistrictNavHost(
                     // — and after a session change the cached history could belong to another
                     // account, which is why load() drops it rather than keeping it.
                     OnSessionChanged(sessionEpoch, viewModel::load)
+                    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.recheck() }
 
                     WorkflowsScreen(
                         state = state,

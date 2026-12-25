@@ -145,6 +145,13 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   again from the screen (#232).
 - Signing out is final even while the app is refreshing your sign-in: a refresh that finishes
   afterwards no longer signs you back in or saves anything for an account that has gone.
+- Workflows: when the answer to pausing or resuming the campaign, or to a workflow's switch, is
+  lost, the app reads what it changed again instead of leaving the old value there as if nothing
+  had happened. The failure stays until a later read, because the service may still be at work;
+  coming back to the app reads once more. Nothing is sent again by itself.
+- Workflows: a read asked for before a change no longer undoes it. A run history whose first page
+  could not be read can be tried again, and a run written while the history is being read is no
+  longer listed twice.
 
 ### Security
 

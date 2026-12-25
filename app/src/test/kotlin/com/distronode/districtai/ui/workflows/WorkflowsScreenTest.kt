@@ -682,18 +682,37 @@ class WorkflowsScreenTest {
     }
 
     @Test
-    fun `a first page that failed says so and does NOT claim the workflow never ran`() {
+    fun `a first page that failed says so, offers another try, and does NOT claim the workflow never ran`() {
+        var asked = 0
         composeRule.setContent {
             DistrictTheme {
                 RunHistoryPanel(
                     history = RunHistory(failure = FailureText(UiText.Literal("Server error"))),
-                    onLoadMore = {},
+                    onLoadMore = { asked += 1 },
                 )
             }
         }
 
         composeRule.onNodeWithTag(WORKFLOWS_RUNS_FAILURE_DESCRIPTION).assertIsDisplayed()
         composeRule.onNodeWithText(str(R.string.workflows_runs_empty)).assertDoesNotExist()
+        // ⛔ With no page there is no "Load more", so this is the only way out.
+        composeRule.onNodeWithTag(WORKFLOWS_RUNS_RETRY_DESCRIPTION).performClick()
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun `a first page that trying again cannot fix offers no button`() {
+        composeRule.setContent {
+            DistrictTheme {
+                RunHistoryPanel(
+                    history = RunHistory(failure = FailureText(UiText.Literal("No."), retryable = false)),
+                    onLoadMore = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(WORKFLOWS_RUNS_FAILURE_DESCRIPTION).assertIsDisplayed()
+        composeRule.onNodeWithTag(WORKFLOWS_RUNS_RETRY_DESCRIPTION).assertDoesNotExist()
     }
 
     @Test

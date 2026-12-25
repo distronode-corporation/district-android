@@ -141,6 +141,19 @@ class CallLogScreenPagingTest {
     }
 
     @Test
+    fun `pulling down an empty log reads it again`() {
+        renderAnswers()
+        composeRule.onNodeWithTag(CALL_LOG_EMPTY_DESCRIPTION, useUnmergedTree = true).assertIsDisplayed()
+        val before = reads
+
+        answer = listOf(named("First"))
+        pullDown()
+
+        assertEquals(before + 1, reads)
+        composeRule.onNodeWithText("First").assertIsDisplayed()
+    }
+
+    @Test
     fun `a failed pull keeps the rows, and trying again reads the log`() {
         answer = listOf(named("Earlier"))
         renderAnswers()

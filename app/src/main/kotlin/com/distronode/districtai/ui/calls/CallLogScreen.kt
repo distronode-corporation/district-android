@@ -114,11 +114,30 @@ fun CallLogScreen(
                     description = CALL_LOG_FAILURE_DESCRIPTION,
                 )
                 // ⚠️ Only reachable once refresh SUCCEEDED, so this means "no calls".
-                else -> PagedListEmpty(
-                    description = CALL_LOG_EMPTY_DESCRIPTION,
-                    title = stringResource(R.string.call_log_empty_title),
-                    body = stringResource(R.string.overview_recent_empty),
-                )
+                else -> EmptyLog(onRefresh = calls::refresh)
+            }
+        }
+    }
+}
+
+/** ⚠️ IN A LIST OF ONE, the size of the screen: a pull is seen only over something that scrolls. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EmptyLog(onRefresh: () -> Unit) {
+    PullToRefreshBox(
+        isRefreshing = false,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize().testTag(CALL_LOG_PULL_TAG),
+    ) {
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            item {
+                Box(modifier = Modifier.fillParentMaxSize()) {
+                    PagedListEmpty(
+                        description = CALL_LOG_EMPTY_DESCRIPTION,
+                        title = stringResource(R.string.call_log_empty_title),
+                        body = stringResource(R.string.overview_recent_empty),
+                    )
+                }
             }
         }
     }

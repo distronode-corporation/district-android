@@ -132,16 +132,17 @@ class OverviewRepositoryTest {
 
     @Test
     fun `a caller without a number is absent, and a contact named like one is not`() = runTest {
-        val texts = listOf("Inbound SIP Caller", "Outbound Campaign Caller")
+        val texts = listOf("Inbound SIP Caller", "Outbound Campaign Caller", "anonymous", " Blocked ")
         val result = load(
             OverviewResponse(
                 success = true,
                 recentCalls = texts.map { call(id = it, callerName = "Unknown", from = it) } +
+                    texts.map { call(id = "twice $it", callerName = it, from = it) } +
                     texts.map { call(id = "named $it", callerName = it, from = "+14165550160") },
             ),
         )
 
-        assertEquals(listOf(null, null) + texts, result.recentCalls.map { it.displayName })
+        assertEquals((texts + texts).map { null } + texts, result.recentCalls.map { it.displayName })
     }
 
     @Test

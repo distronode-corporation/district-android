@@ -224,10 +224,10 @@ class CallLogScreenTest {
 
     @Test
     fun `renders the placeholder for a caller without a number`() {
-        val texts = listOf("Inbound SIP Caller", "Outbound Campaign Caller")
+        val texts = listOf("Inbound SIP Caller", "Outbound Campaign Caller", "anonymous", " Blocked ")
         render(texts.map { testCall(id = it).copy(number = it, from = it, callerName = "Unknown") })
 
-        composeRule.onAllNodesWithText(str(R.string.overview_no_caller_id)).assertCountEquals(2)
+        composeRule.onAllNodesWithText(str(R.string.overview_no_caller_id)).assertCountEquals(texts.size)
         texts.forEach { composeRule.onNodeWithText(it).assertDoesNotExist() }
     }
 
@@ -236,6 +236,13 @@ class CallLogScreenTest {
         render(listOf(testCall(id = "c1").copy(number = "Inbound SIP Caller", callerName = "Inbound SIP Caller")))
 
         composeRule.onNodeWithText("Inbound SIP Caller").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a contact named like a withheld number still shows`() {
+        render(listOf(testCall(id = "c1").copy(number = "Private", callerName = "Private")))
+
+        composeRule.onNodeWithText("Private").assertIsDisplayed()
     }
 
     @Test

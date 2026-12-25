@@ -66,6 +66,8 @@ class CallsCallbacksTest {
                 call("in-2", direction = "inbound", from = null),
                 call("in-3", direction = "inbound", from = "  "),
                 call("in-4", direction = "inbound", from = "Inbound SIP Caller"),
+                call("in-5", direction = "inbound", from = "anonymous"),
+                call("in-6", direction = "inbound", from = "Unknown"),
             ),
         )
 

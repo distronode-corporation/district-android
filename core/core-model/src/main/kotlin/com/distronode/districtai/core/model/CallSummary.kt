@@ -125,16 +125,30 @@ data class CallSummary(
 )
 
 /**
- * Whether [CallSummary.from] is one of the two descriptions the server stores for a caller that sent
- * no number, rather than a number.
+ * Whether [CallSummary.from] holds something other than a number: nothing, the word a carrier sends
+ * for a withheld one, or one of the server's own two descriptions of such a caller.
  *
  * ⛔ ASK THIS OF `from`, NEVER OF A NAME. The server puts a contact's name in `number` and
  * `callerName`, and a contact may be called anything, one of these included.
  */
 val CallSummary.hasNoCallerNumber: Boolean
-    get() = from in NO_CALLER_NUMBER
+    get() = from.orEmpty().trim().lowercase().let { it.isEmpty() || it in NO_CALLER_NUMBER }
 
-private val NO_CALLER_NUMBER = setOf("Inbound SIP Caller", "Outbound Campaign Caller")
+/**
+ * ⛔ THE LIST OF `isWithheldCallerId` IN THE SERVER'S `src/lib/district/withheld-caller-id.ts`, in
+ * lower case. Keep the two equal.
+ */
+private val NO_CALLER_NUMBER = setOf(
+    "anonymous",
+    "restricted",
+    "unknown",
+    "private",
+    "unavailable",
+    "withheld",
+    "blocked",
+    "inbound sip caller",
+    "outbound campaign caller",
+)
 
 /**
  * The post-call analysis blob.

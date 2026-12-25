@@ -89,8 +89,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   came or ended meanwhile is there. The calls already shown stay while it is read, and stay if it
   cannot be read; the screen then says so and offers Try again.
 - A caller that sent no number reads as "No caller ID" on the overview, in the call log and on the
-  call's screen, not as the service's own description of such a call, and the dialler no longer
-  offers to call it back.
+  call's screen, not as the service's own description of such a call or the carrier's word for a
+  withheld number, such as "anonymous", and the dialler no longer offers to call it back.
 - A call's transcript that could not be loaded can be tried again on the call's screen. It showed
   only the reason.
 - "Show transcript" is there only for a call that has a transcript, or one still in progress. For a

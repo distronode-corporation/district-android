@@ -74,9 +74,7 @@ class CallsRepository(
             // empty result is a legitimate "nobody has called yet", which no guard could tell from
             // a broken read anyway.
             is ApiResult.Success -> ApiResult.Success(
-                result.value.filter {
-                    it.direction == INBOUND && !it.from.isNullOrBlank() && !it.hasNoCallerNumber
-                },
+                result.value.filter { it.direction == INBOUND && !it.hasNoCallerNumber },
             )
             is ApiResult.Failure -> result
         }

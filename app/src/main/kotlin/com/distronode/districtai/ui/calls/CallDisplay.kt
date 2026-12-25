@@ -88,7 +88,7 @@ internal data class CallDisplay(
 internal fun CallSummary.toDisplay(): CallDisplay = CallDisplay(
     id = id,
     // ⚠️ `number == from` is "no contact was found": a contact that has one of the server's
-    // descriptions as its name arrives with its own number in `from` and still shows.
+    // words for a missing number as its name arrives with its own number in `from` and still shows.
     displayName = number.takeUnless {
         it.isBlank() || it == UNKNOWN_CALLER || (it == from && hasNoCallerNumber)
     },

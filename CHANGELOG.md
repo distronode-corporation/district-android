@@ -77,6 +77,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 
 ### Fixed
 
+- Scheduling: an action the service does not know is reported as a fault in the app again. The check
+  read the general code beside the answer's name, so it never matched.
 - A refused account change or number filing that comes without a sentence says what the screen knows
   about it, instead of "Something went wrong. Please try again."
 - An error on the devices list, a dashboard hand-off and other account requests shows its sentence

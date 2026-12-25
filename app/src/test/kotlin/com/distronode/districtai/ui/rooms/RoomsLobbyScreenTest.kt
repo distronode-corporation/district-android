@@ -118,7 +118,7 @@ class RoomsLobbyScreenTest {
     }
 
     @Test
-    fun `rejoin passes the stored room name, never a rebuilt one`() {
+    fun `rejoin names the meeting it belongs to`() {
         render(ready(liveMeeting))
 
         composeRule
@@ -126,7 +126,14 @@ class RoomsLobbyScreenTest {
             .performScrollTo()
             .performClick()
 
-        assertEquals(listOf("meet_ws-abc_standup"), rejoined)
+        assertEquals(listOf("m-live"), rejoined)
+    }
+
+    @Test
+    fun `rejoin waits while the last press is still being answered`() {
+        render(ready(liveMeeting).copy(rejoining = "m-live"))
+
+        composeRule.onNodeWithTag(meetingRejoinDescription("m-live")).assertIsNotEnabled()
     }
 
     @Test

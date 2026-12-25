@@ -111,6 +111,20 @@ class NavHostMediaTest {
         assertEquals("meet_ws-1_standup", harness.argument(ARG_ROOM_NAME))
     }
 
+    @Test
+    fun `a listed meeting that has ended meanwhile is not started again`() {
+        val meeting = MeetingSummary(id = "m1", roomName = "meet_ws-1_standup", status = STATUS_IN_PROGRESS)
+        harness.api.meetingsResult = ApiResult.Success(listOf(meeting))
+        harness.render()
+        harness.navigate(Routes.rooms("ws-1", WorkspaceRole.AGENCY))
+        harness.api.meetingsResult = ApiResult.Success(listOf(meeting.copy(status = "completed")))
+
+        harness.tap(meetingRejoinDescription("m1"))
+
+        assertEquals(Routes.ROOMS, harness.route())
+        assertTrue(harness.engines.isEmpty())
+    }
+
     // ── One live room ──────────────────────────────────────────────────────────────────────
 
     private fun enterRoom(role: WorkspaceRole = WorkspaceRole.AGENCY) {

@@ -40,7 +40,7 @@ import com.distronode.districtai.ui.resolve
  * learns to hang up on something that was about to fix itself.
  */
 @Composable
-internal fun ConnectionBanner(connection: CallConnectionState) {
+internal fun ConnectionBanner(connection: CallConnectionState, dropped: Boolean) {
     val banner = when (connection) {
         CallConnectionState.Idle ->
             Banner(R.string.room_state_idle, Tone.Neutral, ROOM_BANNER_IDLE_DESCRIPTION)
@@ -50,6 +50,9 @@ internal fun ConnectionBanner(connection: CallConnectionState) {
         // to hang up on something that was about to fix itself.
         CallConnectionState.Reconnecting ->
             Banner(R.string.room_state_reconnecting, Tone.Warning, ROOM_BANNER_RECONNECTING_DESCRIPTION)
+        // ⛔ NOT "You have left": the person did not. It does not guess why, nor say the meeting is over.
+        is CallConnectionState.Disconnected if dropped ->
+            Banner(R.string.room_state_dropped, Tone.Warning, ROOM_BANNER_DROPPED_DESCRIPTION)
         is CallConnectionState.Disconnected ->
             Banner(R.string.room_state_left, Tone.Neutral, ROOM_BANNER_LEFT_DESCRIPTION)
         is CallConnectionState.Failed ->

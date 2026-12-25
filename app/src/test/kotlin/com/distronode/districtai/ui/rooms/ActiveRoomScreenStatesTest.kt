@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -98,6 +100,33 @@ class ActiveRoomScreenStatesTest {
 
         composeRule.onNodeWithTag(ROOM_BANNER_LEFT_DESCRIPTION).assertIsDisplayed()
         composeRule.onNodeWithTag(ROOM_BANNER_CONNECTING_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a room that ended by itself says so, turns its controls off and does not call it empty`() {
+        render(
+            ActiveRoomUiState(
+                connection = CallConnectionState.Disconnected("PARTICIPANT_REMOVED"),
+                dropped = true,
+                permissions = RoomPermissions(requested = true, microphoneGranted = true, cameraGranted = true),
+            ),
+        )
+
+        composeRule.onNodeWithTag(ROOM_BANNER_DROPPED_DESCRIPTION).assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.room_state_dropped)).assertExists()
+        composeRule.onNodeWithTag(ROOM_BANNER_LEFT_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag(ROOM_ALONE_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
+        for (control in listOf(ROOM_MIC_DESCRIPTION, ROOM_CAMERA_DESCRIPTION, ROOM_SPEAKER_DESCRIPTION)) {
+            composeRule.onNodeWithTag(control).assertIsNotEnabled()
+        }
+        composeRule.onNodeWithTag(ROOM_LEAVE_DESCRIPTION).assertIsEnabled()
+    }
+
+    @Test
+    fun `nobody is called absent before the room is joined`() {
+        render(ActiveRoomUiState(connection = CallConnectionState.Connecting))
+
+        composeRule.onNodeWithTag(ROOM_ALONE_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

@@ -84,13 +84,13 @@ fun ActiveRoomScreen(
                     .padding(DistrictTheme.spacing.gutter),
                 verticalArrangement = Arrangement.spacedBy(DistrictTheme.spacing.row),
             ) {
-                ConnectionBanner(state.connection)
+                ConnectionBanner(state.connection, state.dropped)
                 state.joinFailure?.let { JoinFailure(it) }
                 if (state.companionPresent) CompanionChip()
                 PermissionNotices(state)
 
                 Box(modifier = Modifier.weight(1f)) {
-                    ParticipantGrid(state.participants)
+                    ParticipantGrid(state)
                 }
 
                 RoomControlsRow(state, controls)
@@ -109,8 +109,16 @@ fun ActiveRoomScreen(
  * contract. A self-tile drawn from the same source double-counts on reconnect.
  */
 @Composable
-private fun ParticipantGrid(participants: List<MediaParticipant>) {
+private fun ParticipantGrid(state: ActiveRoomUiState) {
+    val participants = state.participants
     if (participants.isEmpty()) {
+        // ⛔ "Nobody else is here" IS SAID ONLY FROM INSIDE THE ROOM. Before the join and after the end
+        // the list is empty because nobody has looked.
+        if (state.connection != CallConnectionState.Connected &&
+            state.connection != CallConnectionState.Reconnecting
+        ) {
+            return
+        }
         EmptyState(
             title = stringResource(R.string.room_alone_title),
             body = stringResource(R.string.room_alone_body),
@@ -197,7 +205,7 @@ private fun RoomControlsRow(state: ActiveRoomUiState, controls: RoomControls) {
             onClick = controls.onToggleMicrophone,
             variant = ButtonVariant.Secondary,
             size = ButtonSize.Md,
-            enabled = state.canPublish && state.permissions.microphoneGranted,
+            enabled = state.canPublish && state.permissions.microphoneGranted && !state.ended,
             modifier = Modifier.testTag(ROOM_MIC_DESCRIPTION),
         )
         DistrictButton(
@@ -207,7 +215,7 @@ private fun RoomControlsRow(state: ActiveRoomUiState, controls: RoomControls) {
             onClick = controls.onToggleCamera,
             variant = ButtonVariant.Secondary,
             size = ButtonSize.Md,
-            enabled = state.canPublish && state.permissions.cameraGranted,
+            enabled = state.canPublish && state.permissions.cameraGranted && !state.ended,
             modifier = Modifier.testTag(ROOM_CAMERA_DESCRIPTION),
         )
         DistrictButton(
@@ -217,7 +225,7 @@ private fun RoomControlsRow(state: ActiveRoomUiState, controls: RoomControls) {
             size = ButtonSize.Md,
             // ⚠️ Only while the camera is publishing — flipping an off camera does nothing visible,
             // so an enabled control would report success for an action with no effect.
-            enabled = state.cameraEnabled,
+            enabled = state.cameraEnabled && !state.ended,
             modifier = Modifier.testTag(ROOM_FLIP_DESCRIPTION),
         )
         DistrictButton(
@@ -227,6 +235,7 @@ private fun RoomControlsRow(state: ActiveRoomUiState, controls: RoomControls) {
             onClick = controls.onToggleSpeaker,
             variant = ButtonVariant.Ghost,
             size = ButtonSize.Md,
+            enabled = !state.ended,
             modifier = Modifier.testTag(ROOM_SPEAKER_DESCRIPTION),
         )
     }
@@ -291,6 +300,7 @@ const val ROOM_BANNER_IDLE_DESCRIPTION: String = "district-room-banner-idle"
 const val ROOM_BANNER_CONNECTING_DESCRIPTION: String = "district-room-banner-connecting"
 const val ROOM_BANNER_RECONNECTING_DESCRIPTION: String = "district-room-banner-reconnecting"
 const val ROOM_BANNER_LEFT_DESCRIPTION: String = "district-room-banner-left"
+const val ROOM_BANNER_DROPPED_DESCRIPTION: String = "district-room-banner-dropped"
 const val ROOM_BANNER_FAILED_DESCRIPTION: String = "district-room-banner-failed"
 const val ROOM_JOIN_FAILURE_DESCRIPTION: String = "district-room-join-failure"
 const val ROOM_VIEWER_NOTICE_DESCRIPTION: String = "district-room-viewer-notice"

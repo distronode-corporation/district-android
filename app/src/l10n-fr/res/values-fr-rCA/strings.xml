@@ -853,6 +853,7 @@
     <string name="room_speaker_off">Haut-parleur désactivé</string>
     <string name="room_speaker_on">Haut-parleur activé</string>
     <string name="room_state_connecting">Connexion…</string>
+    <string name="room_state_dropped">Votre connexion à cette salle a été coupée.</string>
     <string name="room_state_failed">La connexion à cette salle a été perdue.</string>
     <string name="room_state_idle">Pas encore de connexion.</string>
     <string name="room_state_left">Vous avez quitté cette salle.</string>

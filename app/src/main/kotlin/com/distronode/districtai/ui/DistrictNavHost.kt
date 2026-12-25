@@ -26,6 +26,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -2052,6 +2054,8 @@ private fun NavGraphBuilder.roomsLobbyDestination(
         // is unconditionally safe. The typed room name is deliberately NOT reset with
         // it — that is the user's input, not server state.
         OnSessionChanged(sessionEpoch) { viewModel.load(refreshing = true) }
+        LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.away() }
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.shownAgain() }
 
         RoomsLobbyScreen(
             state = state,
@@ -2062,14 +2066,14 @@ private fun NavGraphBuilder.roomsLobbyDestination(
                 // produce `meet_<ws>_`, which the server rejects as a malformed room —
                 // a 400 that reads as a server fault for what is really an empty field.
                 viewModel.roomNameToJoin()?.let { roomName ->
-                    navController.navigate(
-                        Routes.activeRoom(workspaceId, role, roomName),
-                    )
+                    // ⛔ `launchSingleTop`: two quick presses are one room, not two of them holding the
+                    // microphone.
+                    navController.navigate(Routes.activeRoom(workspaceId, role, roomName)) { launchSingleTop = true }
                 }
             },
-            onRejoin = { roomName ->
-                viewModel.rejoinName(roomName)?.let {
-                    navController.navigate(Routes.activeRoom(workspaceId, role, it))
+            onRejoin = { meetingId ->
+                viewModel.rejoin(meetingId) { roomName ->
+                    navController.navigate(Routes.activeRoom(workspaceId, role, roomName)) { launchSingleTop = true }
                 }
             },
             onOpenMeeting = viewModel::openMeeting,

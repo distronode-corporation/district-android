@@ -7585,6 +7585,15 @@ tier = "T3"
 state = "reviewed"
 note = "── A live room ─────────────────────────────────────────────────────── ⛔ \"Reconnecting\" IS WORDED AS A WAIT, NOT AS A FAILURE. A phone handing over between wifi and its radio does this routinely and the SDK recovers by itself; wording it as an error teaches people to hang up on something that was about to come back."
 
+[room.state_dropped]
+en = "You were disconnected from this room."
+fr = "Votre connexion à cette salle a été coupée."
+ctx = "body"
+screen = "meeting room"
+tier = "T2"
+state = "reviewed"
+note = "⛔ IT DOES NOT GUESS WHY, AND IT DOES NOT SAY THE MEETING IS OVER. Being removed, the room being closed and the same person joining elsewhere all end the room for this device, and the meeting may well still be running for everybody else. The same words as on iPhone and Mac."
+
 [room.state_failed]
 en = "The connection to this room was lost."
 fr = "La connexion à cette salle a été perdue."

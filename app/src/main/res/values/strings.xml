@@ -860,6 +860,7 @@
     <string name="room_speaker_off">Speaker off</string>
     <string name="room_speaker_on">Speaker on</string>
     <string name="room_state_connecting">Connecting…</string>
+    <string name="room_state_dropped">You were disconnected from this room.</string>
     <string name="room_state_failed">The connection to this room was lost.</string>
     <string name="room_state_idle">Not connected yet.</string>
     <string name="room_state_left">You have left this room.</string>

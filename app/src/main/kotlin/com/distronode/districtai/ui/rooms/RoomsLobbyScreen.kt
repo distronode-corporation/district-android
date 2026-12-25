@@ -82,7 +82,8 @@ fun RoomsLobbyScreen(
                 Eyebrow(stringResource(R.string.rooms_history_label))
                 when (val list = state.meetings) {
                     MeetingsListState.Loading -> LoadingRows()
-                    is MeetingsListState.Ready -> MeetingList(list.meetings, onRejoin, onOpenMeeting)
+                    is MeetingsListState.Ready ->
+                        MeetingList(list.meetings, state.rejoining == null, onRejoin, onOpenMeeting)
                     is MeetingsListState.Failed -> InlineFailure(
                         title = stringResource(R.string.rooms_history_failed),
                         failure = list.failure,
@@ -112,6 +113,7 @@ private fun LoadingRows() {
 @Composable
 private fun MeetingList(
     meetings: List<MeetingSummary>,
+    canRejoin: Boolean,
     onRejoin: (String) -> Unit,
     onOpenMeeting: (String) -> Unit,
 ) {
@@ -124,13 +126,14 @@ private fun MeetingList(
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(DistrictTheme.spacing.row)) {
-        meetings.forEach { meeting -> MeetingCard(meeting, onRejoin, onOpenMeeting) }
+        meetings.forEach { meeting -> MeetingCard(meeting, canRejoin, onRejoin, onOpenMeeting) }
     }
 }
 
 @Composable
 private fun MeetingCard(
     meeting: MeetingSummary,
+    canRejoin: Boolean,
     onRejoin: (String) -> Unit,
     onOpenMeeting: (String) -> Unit,
 ) {
@@ -191,9 +194,10 @@ private fun MeetingCard(
             if (live) {
                 DistrictButton(
                     text = stringResource(R.string.rooms_rejoin),
-                    onClick = { onRejoin(meeting.roomName) },
+                    onClick = { onRejoin(meeting.id) },
                     variant = ButtonVariant.Secondary,
                     size = ButtonSize.Sm,
+                    enabled = canRejoin,
                     modifier = Modifier.testTag(meetingRejoinDescription(meeting.id)),
                 )
             }

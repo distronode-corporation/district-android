@@ -43,12 +43,13 @@ class CallLogViewModel(
     }
 
     /**
-     * Whether the log's screen starts after it was left, so it is worth reading again.
+     * Whether the log's screen starts after it was left, near enough to its top ([firstRow]) that it
+     * is worth reading again. See [REREAD_WITHIN_ROWS].
      *
      * ⚠️ HELD HERE, NOT SAVED: once the system has ended the process, the rows are gone with this
      * instance and are being read anyway.
      */
-    fun onStarted(): Boolean = left.also { left = false }
+    fun onStarted(firstRow: Int): Boolean = left.also { left = false } && firstRow < REREAD_WITHIN_ROWS
 
     companion object {
         /**

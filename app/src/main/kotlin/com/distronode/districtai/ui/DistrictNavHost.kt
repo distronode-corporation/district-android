@@ -467,11 +467,8 @@ fun DistrictNavHost(
                     // front), so a call that came or ended meanwhile is there.
                     val listState = rememberLazyListState()
                     val activity = LocalActivity.current
-                    LifecycleStartEffect(viewModel) {
-                        val back = viewModel.onStarted()
-                        if (back && listState.firstVisibleItemIndex < CallLogViewModel.REREAD_WITHIN_ROWS) {
-                            calls.refresh()
-                        }
+                    LifecycleStartEffect(viewModel) @DontMemoize {
+                        if (viewModel.onStarted(listState.firstVisibleItemIndex)) calls.refresh()
                         onStopOrDispose { viewModel.onStopped(activity?.isChangingConfigurations == true) }
                     }
 
@@ -1020,7 +1017,7 @@ fun DistrictNavHost(
                     // — and after a session change the cached history could belong to another
                     // account, which is why load() drops it rather than keeping it.
                     OnSessionChanged(sessionEpoch, viewModel::load)
-                    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.recheck() }
+                    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) @DontMemoize { viewModel.recheck() }
 
                     WorkflowsScreen(
                         state = state,
@@ -1335,7 +1332,7 @@ fun DistrictNavHost(
                     OnSessionChanged(sessionEpoch, viewModel::load)
 
                     // ⚠️ The overview holds the name the title and the switcher show.
-                    LaunchedEffect(state.storedName) {
+                    LaunchedEffect(state.storedName) @DontMemoize {
                         state.storedName?.let { overviewViewModel.workspaceRenamed(workspaceId, it) }
                     }
 
@@ -2078,14 +2075,14 @@ private fun NavGraphBuilder.roomsLobbyDestination(
         OnSessionChanged(sessionEpoch) { viewModel.load(refreshing = true) }
         // ⛔ NOT `LifecycleEventEffect(ON_STOP)`: a screen pushed on top disposes this composition
         // before its entry stops, so only the dispose half of this effect hears of it.
-        LifecycleStartEffect(viewModel) {
+        LifecycleStartEffect(viewModel) @DontMemoize {
             viewModel.shownAgain()
             onStopOrDispose { viewModel.away() }
         }
         // ⛔ ONLY FROM THE SCREEN IN FRONT. While another one slides in, this one is still composed and
         // still takes presses and answers. `launchSingleTop`: two quick presses are one room, not two of
         // them holding the microphone.
-        val openRoom = { roomName: String ->
+        val openRoom = @DontMemoize { roomName: String ->
             if (entry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 navController.navigate(Routes.activeRoom(workspaceId, role, roomName)) { launchSingleTop = true }
             }
@@ -2094,14 +2091,14 @@ private fun NavGraphBuilder.roomsLobbyDestination(
         RoomsLobbyScreen(
             state = state,
             onRoomNameChange = viewModel::onRoomNameChange,
-            onJoin = {
+            onJoin = @DontMemoize {
                 // ⛔ THE NAME IS MINTED BY THE ViewModel THROUGH MeetRoomName, AND THE
                 // NULL CASE IS A REFUSAL RATHER THAN A FALLBACK. An empty suffix would
                 // produce `meet_<ws>_`, which the server rejects as a malformed room —
                 // a 400 that reads as a server fault for what is really an empty field.
                 viewModel.roomNameToJoin()?.let(openRoom)
             },
-            onRejoin = { meetingId -> viewModel.rejoin(meetingId, openRoom) },
+            onRejoin = @DontMemoize { meetingId -> viewModel.rejoin(meetingId, openRoom) },
             onOpenMeeting = viewModel::openMeeting,
             onCloseMeeting = viewModel::closeMeeting,
             onRetry = viewModel::load,

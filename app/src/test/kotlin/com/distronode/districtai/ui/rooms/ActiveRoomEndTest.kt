@@ -131,6 +131,34 @@ class ActiveRoomEndTest {
         assertFalse(vm.state.value.cameraEnabled)
     }
 
+    @Test
+    fun `a microphone still being changed when the room ends is waited for, and turned on no more`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val engine = FakeCallEngine()
+        val slow = object : CallEngine by engine {
+            override suspend fun setMicrophoneEnabled(enabled: Boolean) {
+                gate.await()
+                engine.setMicrophoneEnabled(enabled)
+            }
+        }
+        val vm = roomOn(slow)
+        vm.onPermissionsResult(microphoneGranted = true, cameraGranted = false)
+        runCurrent()
+        // ⚠️ The join's own change is the one that is running; these wait their turn behind it.
+        repeat(2) { vm.toggleMicrophone() }
+        runCurrent()
+
+        engine.emitConnection(CallConnectionState.Disconnected())
+        runCurrent()
+        assertEquals("not under the change that is running", 0, engine.releases)
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf("mic:true"), engine.calls.filter { it.startsWith("mic:") })
+        assertEquals(1, engine.releases)
+        assertFalse("the engine's own flag is not this room's any more", vm.state.value.micEnabled)
+    }
+
     /** An engine that reports [reported], one after the other, inside its join. */
     private fun reporting(engine: FakeCallEngine, vararg reported: CallConnectionState, failure: Throwable? = null) =
         object : CallEngine by engine {

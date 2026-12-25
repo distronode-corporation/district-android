@@ -135,8 +135,7 @@ val CallSummary.hasNoCallerNumber: Boolean
     get() = from.orEmpty().trim().lowercase().let { it.isEmpty() || it in NO_CALLER_NUMBER }
 
 /**
- * ⛔ THE LIST OF `isWithheldCallerId` IN THE SERVER'S `src/lib/district/withheld-caller-id.ts`, in
- * lower case. Keep the two equal.
+ * ⛔ THE SAME LIST AS THE SERVICE'S OWN CHECK FOR A WITHHELD NUMBER, in lower case. Keep the two equal.
  */
 private val NO_CALLER_NUMBER = setOf(
     "anonymous",

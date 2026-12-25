@@ -127,6 +127,29 @@ class ActiveRoomScreenStatesTest {
     }
 
     @Test
+    fun `a camera that was on when the connection was lost cannot be flipped`() {
+        // ⚠️ The engine's own flag still says on: nothing turned the camera off.
+        render(
+            ActiveRoomUiState(
+                connection = CallConnectionState.Failed("lost"),
+                cameraEnabled = true,
+                permissions = RoomPermissions(requested = true, microphoneGranted = true, cameraGranted = true),
+            ),
+        )
+
+        composeRule.onNodeWithTag(ROOM_FLIP_DESCRIPTION).assertIsNotEnabled()
+        composeRule.onNodeWithTag(ROOM_REJOIN_DESCRIPTION).assertIsEnabled()
+    }
+
+    @Test
+    fun `someone alone in the room is still told so while the connection comes back`() {
+        render(ActiveRoomUiState(connection = CallConnectionState.Reconnecting))
+
+        composeRule.onNodeWithTag(ROOM_ALONE_DESCRIPTION).assertExists()
+        composeRule.onNodeWithTag(ROOM_REJOIN_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `nobody is called absent before the room is joined, and there is nothing to rejoin`() {
         render(ActiveRoomUiState(connection = CallConnectionState.Connecting))
 

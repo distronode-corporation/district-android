@@ -17,6 +17,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.DontMemoize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -114,7 +115,7 @@ fun CallLogScreen(
                     description = CALL_LOG_FAILURE_DESCRIPTION,
                 )
                 // ⚠️ Only reachable once refresh SUCCEEDED, so this means "no calls".
-                else -> EmptyLog(onRefresh = calls::refresh)
+                else -> EmptyLog(onRefresh = @DontMemoize { calls.refresh() })
             }
         }
     }
@@ -161,7 +162,7 @@ private fun LoadedLog(
     ShowNewestAtTop(calls, listState)
     PullToRefreshBox(
         isRefreshing = refresh is LoadState.Loading,
-        onRefresh = calls::refresh,
+        onRefresh = @DontMemoize { calls.refresh() },
         modifier = Modifier.fillMaxSize().testTag(CALL_LOG_PULL_TAG),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -170,7 +171,7 @@ private fun LoadedLog(
                     InlineFailure(
                         title = null,
                         failure = refresh.error.toPagedFailure(FALLBACK_MESSAGE),
-                        onRetry = calls::retry,
+                        onRetry = @DontMemoize { calls.retry() },
                         onSignIn = onSignIn,
                         description = CALL_LOG_REREAD_FAILURE_DESCRIPTION,
                     )
@@ -189,7 +190,7 @@ private fun LoadedLog(
  */
 @Composable
 private fun ShowNewestAtTop(calls: LazyPagingItems<CallSummary>, listState: LazyListState) {
-    DisposableEffect(calls.peek(0)?.id) {
+    DisposableEffect(calls.peek(0)?.id) @DontMemoize {
         if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
             listState.requestScrollToItem(0)
         }

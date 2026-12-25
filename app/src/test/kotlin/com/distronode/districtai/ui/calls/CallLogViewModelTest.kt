@@ -58,14 +58,26 @@ class CallLogViewModelTest {
     @Test
     fun `only a log that was left is read again when its screen starts`() {
         val subject = CallLogViewModel(repository(), workspaceId = "ws-1")
-        assertFalse("the first start", subject.onStarted())
+        assertFalse("the first start", subject.onStarted(firstRow = 0))
 
         subject.onStopped(recreating = true)
-        assertFalse("a rotation", subject.onStarted())
+        assertFalse("a rotation", subject.onStarted(firstRow = 0))
 
         subject.onStopped(recreating = false)
-        assertTrue("back from a call", subject.onStarted())
-        assertFalse("once", subject.onStarted())
+        assertTrue("back from a call", subject.onStarted(firstRow = 0))
+        assertFalse("once", subject.onStarted(firstRow = 0))
+    }
+
+    @Test
+    fun `someone past the first page keeps their place when they come back`() {
+        val subject = CallLogViewModel(repository(), workspaceId = "ws-1")
+        val last = CallLogViewModel.REREAD_WITHIN_ROWS
+
+        subject.onStopped(recreating = false)
+        assertFalse(subject.onStarted(firstRow = last))
+
+        subject.onStopped(recreating = false)
+        assertTrue(subject.onStarted(firstRow = last - 1))
     }
 
     @Test

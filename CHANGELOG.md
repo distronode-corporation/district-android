@@ -263,6 +263,10 @@ Google Play showed the notes above; this is what they cover.
 
 - Signing out is final even while the app is refreshing your sign-in: a refresh that finishes
   afterwards no longer signs you back in or saves anything for an account that has gone.
+- Inbox: a message whose answer was lost is looked for in the thread. If it is there, it is not shown
+  as failed, and it is no longer in the box to be sent again. If it is not, sending it again within
+  ten minutes carries the same key, so the server can tell that it is the same message.
+- Inbox: reading a thread again no longer hides why a reply failed.
 
 #### Security
 

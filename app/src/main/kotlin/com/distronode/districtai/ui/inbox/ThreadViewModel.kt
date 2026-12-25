@@ -14,6 +14,7 @@ import com.distronode.districtai.R
 import com.distronode.districtai.core.data.ComposerRepository
 import com.distronode.districtai.core.data.InboxRepository
 import com.distronode.districtai.core.model.ReplyTarget
+import com.distronode.districtai.core.model.SendMessageRequest
 import com.distronode.districtai.core.model.TimelineEvent
 import com.distronode.districtai.core.model.UploadedMedia
 import com.distronode.districtai.core.model.WorkspaceRole
@@ -203,13 +204,30 @@ class ThreadViewModel(
         }
         viewModelScope.launch {
             when (val result = repository.thread(target.workspaceId, target.contactId, target.address)) {
-                is ApiResult.Success ->
-                    _state.value = ThreadUiState.Content(
+                is ApiResult.Success -> {
+                    val latest = _state.value as? ThreadUiState.Content
+                    // ⚠️ What is on its way stays so, and a reply that failed stays said: this read may
+                    // be the one that looks for it.
+                    val base = latest ?: ThreadUiState.Content(emptyList(), attachments = parkedAttachments)
+                    _state.value = base.copy(
                         events = result.value.events,
                         hasMore = result.value.hasMore,
                         olderCursor = result.value.cursor,
-                        attachments = (_state.value as? ThreadUiState.Content)?.attachments ?: parkedAttachments,
+                        refreshFailure = null,
+                        loadingOlder = false,
+                        olderFailure = null,
                     )
+                    val out = channels.wentOut(result.value.events)
+                    if (out.latest) _state.withContent { it.copy(sendFailure = null) }
+                    // ⛔ A reply that went out is not there to be sent again.
+                    val media = (_state.value as? ThreadUiState.Content)?.attachments.orEmpty().map { it.url }
+                    if (out.messages.any { it.isReply(composerText.value, media) }) {
+                        autosaveJob?.cancel()
+                        savedState[KEY_COMPOSER] = ""
+                        _state.withContent { it.copy(attachments = emptyList()) }
+                        composer.deleteDraft(target.workspaceId, target.threadKey)
+                    }
+                }
                 is ApiResult.Failure -> {
                     val latest = _state.value
                     _state.value = if (shown != null && latest is ThreadUiState.Content && !result.isRefusal()) {
@@ -345,10 +363,7 @@ class ThreadViewModel(
         val recipient = via.selected ?: return
         val current = _state.value
         if (current !is ThreadUiState.Content || current.sending) return
-        // ⛔ A closed WhatsApp window takes only a template, and attachments go by SMS only: the
-        // controls say so, and this is the same rule for a send that reaches here anyway.
-        if (body.isBlank() || !via.allowsFreeText) return
-        if (current.attachments.isNotEmpty() && !via.attachmentsAllowed) return
+        if (body.isBlank() || !via.takes(current)) return
 
         val media = current.attachments.map { it.url }
 
@@ -395,6 +410,8 @@ class ThreadViewModel(
                             sendFailure = result.toFailureText(),
                         )
                     }
+                    // ⛔ It may have gone out though its answer was lost: the thread says.
+                    if (repository.mayHaveGone(recipient.to, result)) load()
                 }
             }
         }
@@ -611,6 +628,17 @@ class ThreadViewModel(
  */
 private fun refusal(resourceId: Int) =
     FailureText(message = UiText.Resource(resourceId), retryable = false)
+
+/**
+ * ⛔ A closed WhatsApp window takes only a template, and attachments go by SMS only: the controls say so,
+ * and this is the same rule for a send that reaches [ThreadViewModel.send] anyway.
+ */
+private fun ReplyChannelState.takes(content: ThreadUiState.Content): Boolean =
+    allowsFreeText && (content.attachments.isEmpty() || attachmentsAllowed)
+
+/** Whether this is [body] with [media], typed: not a template, which has its own sheet. */
+private fun SendMessageRequest.isReply(body: String, media: List<String>): Boolean =
+    templateId == null && this.body == body && mediaUrls == media
 
 /**
  * Apply [block] only while the thread is loaded; a failure state has no composer to update.

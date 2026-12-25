@@ -36,6 +36,8 @@ import com.distronode.districtai.core.network.DistrictApi
  */
 class InboxRepository(private val api: DistrictApi) {
 
+    private val retries = MessageRetryKeys()
+
     /**
      * The Inbox list, plus whether it is complete.
      *
@@ -187,8 +189,9 @@ class InboxRepository(private val api: DistrictApi) {
         )
     }
 
-    private suspend fun dispatch(request: SendMessageRequest): ApiResult<String> =
-        when (val result = api.sendMessage(request)) {
+    private suspend fun dispatch(message: SendMessageRequest): ApiResult<String> {
+        val request = retries.keyed(message)
+        val answer = when (val result = api.sendMessage(request)) {
             is ApiResult.Success ->
                 if (result.value.success) {
                     ApiResult.Success(result.value.message?.id.orEmpty())
@@ -197,6 +200,18 @@ class InboxRepository(private val api: DistrictApi) {
                 }
             is ApiResult.Failure -> result
         }
+        retries.answered(request, answer)
+        return answer
+    }
+
+    /**
+     * Whether a message to [to] that failed with [failure] may have gone out all the same. ⛔ The thread
+     * is read again then, before anything else is sent.
+     */
+    fun mayHaveGone(to: String, failure: ApiResult.Failure): Boolean = retries.mayHaveGone(to, failure)
+
+    /** The messages to [to] that failed and that its thread, read again, shows gone out in [events]. */
+    fun wentOut(to: String, events: List<TimelineEvent>): WentOut = retries.wentOut(to, events)
 
     /**
      * Mark a thread read.

@@ -9,6 +9,7 @@ import com.distronode.districtai.core.model.SendMessageRequest
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.After
@@ -93,6 +94,18 @@ class InboxRequestBodyTest {
         // survivable there — but the same setting governs every other request body this client
         // builds, and a route that validates presence rather than type would reject one.
         assertFalse("an SMS must not carry a subject key at all", "subject" in body.keys)
+    }
+
+    @Test
+    fun `a send with a key names it`() = runTest {
+        server.enqueue(okSend())
+        val key = "retry-of-one-message"
+
+        api().sendMessage(
+            SendMessageRequest(workspaceId = "ws-1", to = "+1", body = "b", channel = "sms", idempotencyKey = key),
+        )
+
+        assertEquals(JsonPrimitive(key), recordedBody()["idempotencyKey"])
     }
 
     @Test

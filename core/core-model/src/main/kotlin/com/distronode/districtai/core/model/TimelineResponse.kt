@@ -225,6 +225,14 @@ data class SendMessageRequest(
      * array. Null (omitted) is only right when [templateId] is null too.
      */
     val templateVariables: List<String>? = null,
+    /**
+     * A UUID minted once per message, not per attempt.
+     *
+     * ⛔ THE SERVER SENDS ONE MESSAGE FOR A KEY, however often it is asked, and answers a repeat with the
+     * first one's answer. Omitted when null, and then every request sends. A key it has answered
+     * `message_send_unconfirmed` never sends again.
+     */
+    val idempotencyKey: String? = null,
 )
 
 @Serializable

@@ -93,6 +93,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   offers to call it back.
 - A call's transcript that could not be loaded can be tried again on the call's screen. It showed
   only the reason.
+- "Show transcript" is there only for a call that has a transcript, or one still in progress. For a
+  missed call it could only answer that there is none.
 - A placed call the other side has hung up, or that failed to connect, gives the audio back at
   once instead of when its screen is closed. An answered call whose room closes on its own is over
   at once too, so it no longer keeps later calls from ringing.

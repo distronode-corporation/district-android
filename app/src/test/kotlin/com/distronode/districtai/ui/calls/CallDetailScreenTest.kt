@@ -295,12 +295,20 @@ class CallDetailScreenTest {
         // ⚠️ Transcripts are large enough that the timeline stopped embedding them, so Idle offers
         // a control rather than showing content.
         var shows = 0
-        render(content(), onShowTranscript = { shows++ })
+        render(content(testCall().copy(hasTranscript = true)), onShowTranscript = { shows++ })
 
         composeRule.onNodeWithTag(CALL_DETAIL_SHOW_TRANSCRIPT_DESCRIPTION)
             .performScrollTo().performClick()
 
         assertEquals(1, shows)
+    }
+
+    @Test
+    fun `a call without a transcript offers none`() {
+        render(content(testCall(status = "no-answer").copy(hasTranscript = false)))
+
+        composeRule.onNodeWithTag(CALL_DETAIL_SHOW_TRANSCRIPT_DESCRIPTION, useUnmergedTree = true)
+            .assertDoesNotExist()
     }
 
     @Test

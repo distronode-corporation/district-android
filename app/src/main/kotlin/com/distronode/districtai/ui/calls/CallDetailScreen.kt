@@ -197,21 +197,31 @@ private fun Content(
         if (live != null && !live.fallsBack) {
             LiveTranscriptSection(live)
         } else {
-            TranscriptSection(state, onShowTranscript)
+            TranscriptSection(state, offered = call.hasTranscript || display.live, onShowTranscript)
         }
     }
 }
 
 @Composable
-private fun TranscriptSection(state: CallDetailUiState.Content, onShowTranscript: () -> Unit) {
+private fun TranscriptSection(
+    state: CallDetailUiState.Content,
+    /**
+     * Whether there is a transcript to ask for. ⚠️ True for a call in progress whatever its row
+     * says: the row was written before the transcript was.
+     */
+    offered: Boolean,
+    onShowTranscript: () -> Unit,
+) {
     when (val transcript = state.transcript) {
         // Not fetched until asked for — transcripts are large enough that the timeline stopped
         // embedding them.
-        TranscriptState.Idle -> TextButton(
-            onClick = onShowTranscript,
-            modifier = Modifier.testTag(CALL_DETAIL_SHOW_TRANSCRIPT_DESCRIPTION),
-        ) {
-            Text(stringResource(R.string.call_detail_transcript_show))
+        TranscriptState.Idle -> if (offered) {
+            TextButton(
+                onClick = onShowTranscript,
+                modifier = Modifier.testTag(CALL_DETAIL_SHOW_TRANSCRIPT_DESCRIPTION),
+            ) {
+                Text(stringResource(R.string.call_detail_transcript_show))
+            }
         }
 
         TranscriptState.Loading -> CircularProgressIndicator(color = DistrictTheme.colors.district)

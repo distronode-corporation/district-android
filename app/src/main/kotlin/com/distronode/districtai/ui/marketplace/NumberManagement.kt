@@ -53,7 +53,7 @@ internal fun ProvisioningDialogs(ui: ProvisioningUi) {
         NumberActionsDialog(
             number = number,
             canProvision = ui.canProvision,
-            write = state.numberWrite,
+            write = state.numberWrite(number.phoneNumber),
             onConfigure = { ui.onConfigure(number.phoneNumber) },
             onRelease = { ui.handlers.onRequestConfirmation(NumberConfirmation.Release(number.phoneNumber)) },
             onClose = ui.onCloseNumber,

@@ -115,6 +115,20 @@ class CallForegroundServiceTest {
     }
 
     @Test
+    fun `a second start command after the microphone is allowed adds the microphone type`() {
+        val (service, _) = start()
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL, service.foregroundServiceType)
+
+        grantMicrophone()
+        service.onStartCommand(Intent(application, CallForegroundService::class.java), 0, 2)
+
+        assertEquals(
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+            service.foregroundServiceType,
+        )
+    }
+
+    @Test
     @Config(shadows = [RefusingMicrophoneServiceShadow::class])
     fun `a refused microphone type falls back to a phone-call service rather than none`() {
         grantMicrophone()
@@ -150,6 +164,28 @@ class CallForegroundServiceTest {
         host.setCallActive(false)
         val stopped = shadowOf(application).nextStoppedService
         assertEquals(ComponentName(application, CallForegroundService::class.java), stopped.component)
+    }
+
+    @Test
+    fun `only the first start of a call has to answer with a foreground notification`() {
+        val starts = mutableListOf<String>()
+        val recording = object : ContextWrapper(application) {
+            override fun getApplicationContext(): Context = this
+
+            override fun startForegroundService(service: Intent?): ComponentName? = null.also { starts += "foreground" }
+
+            override fun startService(service: Intent?): ComponentName? = null.also { starts += "plain" }
+
+            override fun stopService(name: Intent?): Boolean = true.also { starts += "stop" }
+        }
+        val host = AndroidForegroundCallHost(recording)
+
+        host.setCallActive(true)
+        host.setCallActive(true)
+        host.setCallActive(false)
+        host.setCallActive(true)
+
+        assertEquals(listOf("foreground", "plain", "stop", "foreground"), starts)
     }
 
     @Test

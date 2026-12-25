@@ -71,10 +71,12 @@ data class CallSummary(
      * Whether `GET /api/district/calls/{callId}/transcript` has a transcript to return.
      *
      * ⛔ THE TEXT IS NOT ON THIS ROW. It would be the largest value on the feed and ride every
-     * page load; fetch it with [CallTranscriptResponse] when a call is opened. Defaults
-     * to false so a response from an older server, which sends no such key, still decodes.
+     * page load; fetch it with [CallTranscriptResponse] when a call is opened.
+     *
+     * ⚠️ NULL IS "NOT STATED", NOT "NO": a server that sends no such key says nothing about the
+     * transcript, so only a stated `false` may hide the way to it.
      */
-    val hasTranscript: Boolean = false,
+    val hasTranscript: Boolean? = null,
 
     // ── Fields the web console also consumes; the handler calls these
     // "compatibility fields". They overlap the above on purpose.

@@ -197,7 +197,7 @@ private fun Content(
         if (live != null && !live.fallsBack) {
             LiveTranscriptSection(live)
         } else {
-            TranscriptSection(state, offered = call.hasTranscript || display.live, onShowTranscript)
+            TranscriptSection(state, display.live, onShowTranscript)
         }
     }
 }
@@ -205,17 +205,16 @@ private fun Content(
 @Composable
 private fun TranscriptSection(
     state: CallDetailUiState.Content,
-    /**
-     * Whether there is a transcript to ask for. ⚠️ True for a call in progress whatever its row
-     * says: the row was written before the transcript was.
-     */
-    offered: Boolean,
+    inProgress: Boolean,
     onShowTranscript: () -> Unit,
 ) {
     when (val transcript = state.transcript) {
         // Not fetched until asked for — transcripts are large enough that the timeline stopped
         // embedding them.
-        TranscriptState.Idle -> if (offered) {
+        //
+        // ⚠️ OFFERED FOR A CALL IN PROGRESS WHATEVER ITS ROW SAYS: the row was written before the
+        // transcript was.
+        TranscriptState.Idle -> if (state.call.hasTranscript != false || inProgress) {
             TextButton(
                 onClick = onShowTranscript,
                 modifier = Modifier.testTag(CALL_DETAIL_SHOW_TRANSCRIPT_DESCRIPTION),

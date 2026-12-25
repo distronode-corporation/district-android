@@ -304,6 +304,13 @@ class CallDetailScreenTest {
     }
 
     @Test
+    fun `a call that does not say whether it has a transcript offers it`() {
+        render(content(testCall(status = "completed").copy(hasTranscript = null)))
+
+        composeRule.onNodeWithTag(CALL_DETAIL_SHOW_TRANSCRIPT_DESCRIPTION).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun `a call without a transcript offers none`() {
         render(content(testCall(status = "no-answer").copy(hasTranscript = false)))
 

@@ -32,6 +32,27 @@ class AbsentKeyDefaultsTest {
     }
 
     @Test
+    fun `a call that does not say whether it has a transcript is neither yes nor no`() {
+        val sparse = """{"id":"c1","type":"inbound","number":"x","status":"completed","duration":"0s",""" +
+            """"time":"t","aiSummary":"s","callerName":"x","summary":"","createdAt":"2026-08-15T00:00:00.000Z"}"""
+        val call = CallSummary(
+            id = "c1",
+            type = "inbound",
+            number = "x",
+            status = "completed",
+            duration = "0s",
+            time = "t",
+            aiSummary = "s",
+            callerName = "x",
+            summary = "",
+            createdAt = "2026-08-15T00:00:00.000Z",
+        )
+
+        assertNull(call.hasTranscript)
+        WireMirror.assertWire(CallSummary.serializer(), call, sparse)
+    }
+
+    @Test
     fun `a push registration answer without its flag reads as not registered`() {
         // ⛔ THE FLAG IS THE WHOLE DIFFERENCE between "push is off for this device" and "we do not
         // know", so its absence must never read as success.

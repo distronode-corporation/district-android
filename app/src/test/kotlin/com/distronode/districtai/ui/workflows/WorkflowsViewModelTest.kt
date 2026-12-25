@@ -394,7 +394,7 @@ class WorkflowsViewModelTest {
 
     @Test
     fun `dismissing the toggle failure clears it without a re-read`() = runTest {
-        val api = api().apply { workflowToggleResult = ApiResult.HttpFailure(500, "Server error") }
+        val api = api().apply { workflowToggleResult = ApiResult.Forbidden("Insufficient permissions") }
         val vm = viewModel(api)
         advanceUntilIdle()
         vm.setActive("wf-active", active = false)

@@ -10,7 +10,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.distronode.districtai.core.data.WorkflowsRepository
-import com.distronode.districtai.core.model.WorkflowListItem
 import com.distronode.districtai.core.model.WorkspaceRole
 import com.distronode.districtai.core.model.allowsMutation
 import com.distronode.districtai.core.network.ApiResult
@@ -55,6 +54,8 @@ import kotlinx.coroutines.launch
  * and [confirmCampaignChange] adopts it. Nothing is flipped ahead of the server, nothing is
  * reverted, and a failure leaves the last state the server actually sent on screen. See
  * [requestCampaignChange] for why it is confirmed and the workflow switch is not.
+ *
+ * ⚠️ THE READS, THE WRITES AND THE ORDER OF THEIR ANSWERS ARE [WorkflowExchange]'s.
  */
 class WorkflowsViewModel(
     private val repository: WorkflowsRepository,
@@ -69,6 +70,8 @@ class WorkflowsViewModel(
 
     private val _state = MutableStateFlow(WorkflowsUiState())
     val state: StateFlow<WorkflowsUiState> = _state.asStateFlow()
+
+    private val exchange = WorkflowExchange(repository, workspaceId, _state)
 
     /** Mirrors the route's `["agency","client"]` guard. See the ⛔ on the class. */
     val canToggle: Boolean = role.allowsMutation()
@@ -100,7 +103,8 @@ class WorkflowsViewModel(
             workflows = WorkflowListState.Loading,
             expanded = null,
             runs = emptyMap(),
-            toggleFailure = null,
+            // ⚠️ One kept for a lost answer goes when the read below lands, not before.
+            toggleFailure = _state.value.toggleFailure.takeIf { exchange.listOrder.isOpen },
             // ⛔ THE CONFIRMATION IS DROPPED, NOT CARRIED. A dialog surviving a session change
             // would be asking about the PREVIOUS account's campaign, and its submit would then
             // write to whatever workspace this ViewModel now holds.
@@ -108,25 +112,23 @@ class WorkflowsViewModel(
             // ⚠️ `campaignPending` is deliberately NOT cleared: a request already in flight will
             // still answer, and clearing the flag would re-enable the control underneath it.
             campaignConfirm = null,
-            campaignFailure = null,
+            campaignFailure = _state.value.campaignFailure.takeIf { exchange.campaignOrder.isOpen },
         )
-        viewModelScope.launch {
-            val result = repository.campaignStatus(workspaceId)
-            _state.value = _state.value.copy(
-                campaign = when (result) {
-                    is ApiResult.Success -> CampaignState.Ready(result.value)
-                    is ApiResult.Failure -> CampaignState.Failed(result.toFailureText())
-                },
-            )
+        viewModelScope.launch { exchange.readCampaign() }
+        viewModelScope.launch { exchange.readList() }
+    }
+
+    /**
+     * Back in front: a change whose answer was lost is looked up once more, and nothing else is read.
+     *
+     * ⚠️ NOT [load], which blanks the screen: whatever else is on it is still a correct answer.
+     */
+    fun recheck() {
+        with(exchange.campaignOrder) {
+            if (isOpen && !isReading) viewModelScope.launch { exchange.readCampaign() }
         }
-        viewModelScope.launch {
-            val result = repository.workflows(workspaceId)
-            _state.value = _state.value.copy(
-                workflows = when (result) {
-                    is ApiResult.Success -> WorkflowListState.Ready(result.value.workflows)
-                    is ApiResult.Failure -> WorkflowListState.Failed(result.toFailureText())
-                },
-            )
+        with(exchange.listOrder) {
+            if (isOpen && !isReading) viewModelScope.launch { exchange.readList() }
         }
     }
 
@@ -138,7 +140,8 @@ class WorkflowsViewModel(
      * the natural comparison gesture (open, close, open the next, go back). The cache is cleared
      * only by [load], which is what a retry and a session change do.
      *
-     * ⚠️ TAPPING THE OPEN ROW CLOSES IT and does not re-fetch on the way back in.
+     * ⚠️ TAPPING THE OPEN ROW CLOSES IT and does not re-fetch on the way back in, unless its first
+     * page failed: then nothing has been read yet, and opening it asks again.
      */
     fun toggleExpanded(workflowId: String) {
         val current = _state.value
@@ -147,13 +150,13 @@ class WorkflowsViewModel(
             return
         }
         _state.value = current.copy(expanded = workflowId)
-        if (current.runs[workflowId] == null) fetchRuns(workflowId, offset = 0)
+        if (current.runs[workflowId]?.unread != false) fetchRuns(workflowId, offset = 0)
     }
 
     /**
-     * Read the next page of the open workflow's history.
+     * Read the next page of the open workflow's history, or the page that failed again.
      *
-     * ⛔ THE OFFSET IS THE NUMBER OF ROWS ALREADY HELD, NOT A PAGE COUNTER, because the server may
+     * ⛔ THE OFFSET IS THE NUMBER OF ROWS THE SERVER SENT, NOT A PAGE COUNTER, because the server may
      * have applied a different `limit` than was asked for — it clamps to 1..50 and echoes what it
      * used. Counting pages would drift the moment those two disagreed, and the symptom is silently
      * skipped or duplicated runs rather than an error.
@@ -163,8 +166,9 @@ class WorkflowsViewModel(
      */
     fun loadMoreRuns(workflowId: String) {
         val history = _state.value.runs[workflowId] ?: return
-        if (history.loading || !history.hasMore) return
-        fetchRuns(workflowId, offset = history.runs.size)
+        // ⚠️ `hasMore` comes with a page, so after a failed FIRST page it is false and says nothing.
+        if (history.loading || !(history.hasMore || history.unread)) return
+        fetchRuns(workflowId, offset = history.received)
     }
 
     /**
@@ -176,32 +180,13 @@ class WorkflowsViewModel(
      */
     fun setActive(workflowId: String, active: Boolean) {
         if (!canToggle) return
-        val current = _state.value
-        val listState = current.workflows as? WorkflowListState.Ready ?: return
-        val previous = listState.workflows.firstOrNull { it.id == workflowId } ?: return
-        if (workflowId in current.pendingToggles) return
-
-        _state.value = current.copy(
-            workflows = WorkflowListState.Ready(listState.workflows.replacingActive(workflowId, active)),
-            pendingToggles = current.pendingToggles + workflowId,
-            toggleFailure = null,
-        )
-
-        viewModelScope.launch {
-            when (val result = repository.setActive(workspaceId, workflowId, active)) {
-                is ApiResult.Success -> finishToggle(workflowId, revertTo = null)
-                is ApiResult.Failure -> finishToggle(
-                    workflowId,
-                    // ⚠️ The value this client LAST READ, not `!active`. See the ⚠️ on the class.
-                    revertTo = previous.active,
-                    failure = result,
-                )
-            }
-        }
+        if (!exchange.startToggle(workflowId, active)) return
+        viewModelScope.launch { exchange.finishToggle(workflowId) }
     }
 
     /** ⚠️ Transient by nature, so the screen can dismiss it without a re-read. */
     fun dismissToggleFailure() {
+        exchange.listOrder.settle()
         _state.value = _state.value.copy(toggleFailure = null)
     }
 
@@ -222,6 +207,7 @@ class WorkflowsViewModel(
         if (current.campaignPending) return
         val ready = current.campaign as? CampaignState.Ready ?: return
         if (ready.status.infiniteSdrEnabled == enable) return
+        exchange.campaignOrder.settle()
         _state.value = current.copy(
             campaignConfirm = CampaignConfirm(enable),
             campaignFailure = null,
@@ -270,21 +256,7 @@ class WorkflowsViewModel(
             campaignFailure = null,
         )
 
-        viewModelScope.launch {
-            val result = repository.setCampaignEnabled(workspaceId, confirm.enable)
-            val settled = _state.value
-            _state.value = settled.copy(
-                campaign = when (result) {
-                    is ApiResult.Success -> CampaignState.Ready(result.value)
-                    // ⛔ THE CARD KEEPS THE LAST STATE THE SERVER SENT. Blanking it — or showing
-                    // the value that was refused — would answer "is my campaign running" with
-                    // something nobody wrote.
-                    is ApiResult.Failure -> settled.campaign
-                },
-                campaignPending = false,
-                campaignFailure = (result as? ApiResult.Failure)?.toFailureText(),
-            )
-        }
+        viewModelScope.launch { exchange.setCampaign(confirm.enable) }
     }
 
     private fun fetchRuns(workflowId: String, offset: Int) {
@@ -308,42 +280,13 @@ class WorkflowsViewModel(
             // ⚠️ Present: only [load] removes an entry, and it moves the generation checked above.
             val held = _state.value.runs.getValue(workflowId)
             val next = when (result) {
-                is ApiResult.Success -> held.copy(
-                    // ⛔ APPEND, NEVER REPLACE, and `offset == 0` is the only case that starts
-                    // fresh. A "load more" that assigned would throw away every page before it.
-                    runs = if (offset == 0) result.value.runs else held.runs + result.value.runs,
-                    total = result.value.total,
-                    hasMore = result.value.hasMore,
-                    loading = false,
-                    failure = null,
-                )
+                is ApiResult.Success -> held.plus(result.value)
                 // ⛔ THE ROWS ALREADY FETCHED SURVIVE. A failed third page must not discard the
                 // first two, which are a correct answer the operator is reading.
                 is ApiResult.Failure -> held.copy(loading = false, failure = result.toFailureText())
             }
             _state.value = _state.value.copy(runs = _state.value.runs + (workflowId to next))
         }
-    }
-
-    /**
-     * @param revertTo null when the write landed; otherwise the value to put back.
-     */
-    private fun finishToggle(
-        workflowId: String,
-        revertTo: Boolean?,
-        failure: ApiResult.Failure? = null,
-    ) {
-        val current = _state.value
-        val listState = current.workflows
-        _state.value = current.copy(
-            workflows = if (revertTo != null && listState is WorkflowListState.Ready) {
-                WorkflowListState.Ready(listState.workflows.replacingActive(workflowId, revertTo))
-            } else {
-                listState
-            },
-            pendingToggles = current.pendingToggles - workflowId,
-            toggleFailure = failure?.toFailureText(),
-        )
     }
 
     companion object {
@@ -356,16 +299,3 @@ class WorkflowsViewModel(
         }
     }
 }
-
-/**
- * Replace one workflow's `active` flag, leaving every other row identical.
- *
- * ⚠️ A TOP-LEVEL PRIVATE EXTENSION RATHER THAN A METHOD, because it touches nothing on the
- * ViewModel and the class sits at detekt's 11-function ceiling — the same reason the analytics
- * chart maths lives outside its DrawScope. Moving it back in is a lint failure, not a style
- * preference.
- */
-private fun List<WorkflowListItem>.replacingActive(
-    workflowId: String,
-    active: Boolean,
-): List<WorkflowListItem> = map { if (it.id == workflowId) it.copy(active = active) else it }

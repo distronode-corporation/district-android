@@ -114,6 +114,9 @@ internal class NavHostHarness(private val composeRule: ComposeContentTestRule) {
     /** Every engine a destination asked for, in order. */
     val engines = mutableListOf<FakeCallEngine>()
 
+    /** What a call's engine is made to do before it is used. */
+    var prepareEngine: (FakeCallEngine) -> Unit = {}
+
     /** Every activity this graph started, through any context it holds. */
     val started = mutableListOf<Intent>()
 
@@ -141,7 +144,12 @@ internal class NavHostHarness(private val composeRule: ComposeContentTestRule) {
             whatsAppApi = whatsApp,
             superviseApi = supervise,
             callHandlingApi = callHandling,
-            callEngineFactory = CallEngineFactory { FakeCallEngine().also { engines += it } },
+            callEngineFactory = CallEngineFactory {
+                FakeCallEngine().also { engine ->
+                    prepareEngine(engine)
+                    engines += engine
+                }
+            },
             telecomBridge = telecom,
         ),
     )
@@ -389,6 +397,15 @@ internal class ScriptedResultRegistry : ActivityResultRegistry() {
 
     var permissionGranted = true
 
+    /** Set to leave a permission question open; [answerQuestion] then closes it with [permissionGranted]. */
+    var holdPermission = false
+    private var question: Int? = null
+
+    fun answerQuestion() {
+        dispatchResult(checkNotNull(question) { "nothing was asked" }, permissionGranted)
+        question = null
+    }
+
     /** What the photo picker returns; null is the user backing out. */
     var pickedUri: Uri? = null
 
@@ -403,6 +420,10 @@ internal class ScriptedResultRegistry : ActivityResultRegistry() {
         options: ActivityOptionsCompat?,
     ) {
         launched += input
+        if (holdPermission && contract is ActivityResultContracts.RequestPermission) {
+            question = requestCode
+            return
+        }
         val result: Any? = when (contract) {
             is ActivityResultContracts.RequestPermission -> permissionGranted
             is ActivityResultContracts.RequestMultiplePermissions ->

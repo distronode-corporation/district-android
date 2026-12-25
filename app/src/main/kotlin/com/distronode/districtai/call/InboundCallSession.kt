@@ -88,6 +88,8 @@ internal class InboundCallSession(
 
     fun toggleMicrophone(observeScope: CoroutineScope) = core.toggleMicrophone(observeScope)
 
+    fun retryMicrophone(observeScope: CoroutineScope) = core.retryMicrophone(observeScope)
+
     fun toggleSpeaker() = core.toggleSpeaker()
 
     /** End the call, then tell the caller. See [CallSessionCore.end] for the ordering. */

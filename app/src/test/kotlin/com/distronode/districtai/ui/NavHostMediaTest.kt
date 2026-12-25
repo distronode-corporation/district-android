@@ -8,6 +8,7 @@ import android.Manifest
 import android.content.Intent
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.core.content.IntentCompat
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -22,6 +23,8 @@ import com.distronode.districtai.core.network.ApiResult
 import com.distronode.districtai.core.designsystem.TOP_BAR_BACK_DESCRIPTION
 import com.distronode.districtai.ui.dialer.DIALER_CALL_DESCRIPTION
 import com.distronode.districtai.ui.dialer.DIALER_FIELD_DESCRIPTION
+import com.distronode.districtai.ui.dialer.IN_CALL_ALLOW_MIC_DESCRIPTION
+import com.distronode.districtai.ui.dialer.IN_CALL_UNHEARD_DESCRIPTION
 import com.distronode.districtai.ui.rooms.ACTIVE_ROOM_ROOT_DESCRIPTION
 import com.distronode.districtai.ui.rooms.ROOMS_JOIN_DESCRIPTION
 import com.distronode.districtai.ui.rooms.ROOMS_NAME_FIELD_DESCRIPTION
@@ -262,6 +265,26 @@ class NavHostMediaTest {
         assertEquals(1, harness.api.dialRequests.size)
         // ⛔ ON THE CONTAINER'S LINE, the one the incoming-call controller checks before it rings.
         assertFalse(harness.container.callLine.take(this))
+    }
+
+    @Test
+    fun `a placed call whose microphone did not come on turns it on without dialling again`() {
+        harness.api.dialResult = ApiResult.Success(
+            DialResponse(success = true, callId = "CA1", roomName = "direct_1", token = "t", url = "wss://x"),
+        )
+        harness.prepareEngine = { it.microphoneFailure = IllegalStateException("publisher is not configured yet!") }
+        dial("+14165550123")
+        harness.awaitDescription(IN_CALL_UNHEARD_DESCRIPTION)
+        val engine = harness.engines.single()
+        engine.microphoneFailure = null
+
+        composeRule.onNodeWithTag(IN_CALL_ALLOW_MIC_DESCRIPTION).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(IN_CALL_UNHEARD_DESCRIPTION).assertDoesNotExist()
+        assertTrue(engine.isMicrophoneEnabled.value)
+        assertEquals(1, harness.api.dialRequests.size)
+        assertEquals(1, engine.calls.count { it.startsWith("connect") })
     }
 
     @Test

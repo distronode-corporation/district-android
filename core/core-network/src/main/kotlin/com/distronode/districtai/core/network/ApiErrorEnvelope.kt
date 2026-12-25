@@ -107,6 +107,13 @@ data class ApiErrorEnvelope(
         const val FALLBACK_MESSAGE: String = "Something went wrong. Please try again."
 
         /**
+         * Whether [message] is the service's own sentence, not a blank or [FALLBACK_MESSAGE] (which can
+         * carry a reason after it). A screen with better words of its own asks this first.
+         */
+        fun isServiceSentence(message: String): Boolean =
+            message.isNotBlank() && !message.startsWith(FALLBACK_MESSAGE)
+
+        /**
          * The header that carries the code when the body cannot (a shared guard, or a route whose
          * body is byte-pinned by a fixture). The body's own `code` wins when both are present, the
          * same order the web's `describeApiError` reads them in.

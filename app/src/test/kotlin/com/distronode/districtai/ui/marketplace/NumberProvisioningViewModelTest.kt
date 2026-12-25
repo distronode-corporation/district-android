@@ -19,6 +19,7 @@ import com.distronode.districtai.core.model.SipTrunk
 import com.distronode.districtai.core.model.SipTrunksResponse
 import com.distronode.districtai.core.model.VerifyServiceResponse
 import com.distronode.districtai.core.model.WorkspaceRole
+import com.distronode.districtai.core.network.ApiErrorEnvelope
 import com.distronode.districtai.core.network.ApiResult
 import com.distronode.districtai.core.network.testing.FakeCarrierAccountApi
 import com.distronode.districtai.core.network.testing.FakeNumberProvisioningApi
@@ -489,7 +490,7 @@ class NumberProvisioningViewModelTest {
         )
         assertTrue("a 422 is a refusal before the filing: offered again", refused.resubmitAllowed)
 
-        numbers.submitResult = ApiResult.HttpFailure(422, " ")
+        numbers.submitResult = ApiResult.HttpFailure(422, ApiErrorEnvelope.FALLBACK_MESSAGE)
         vm.requestConfirmation(NumberConfirmation.SubmitRegistration("BU1", "DE"))
         vm.confirm()
         advanceUntilIdle()

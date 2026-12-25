@@ -77,6 +77,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 
 ### Fixed
 
+- A refused account change or number filing that comes without a sentence says what the screen knows
+  about it, instead of "Something went wrong. Please try again."
 - An error on the devices list, a dashboard hand-off and other account requests shows its sentence
   in English instead of a code such as `rate_limited`.
 - Hanging up the second and later calls placed without leaving the dialler ends them at the carrier

@@ -55,6 +55,21 @@ class DossierFieldTest {
     }
 
     @Test
+    fun `the contact's tags and the carrier's id are not rows, and an unknown key is`() {
+        val fields = dossierFields(
+            obj(
+                "tags" to JsonArray(listOf(JsonPrimitive("vip"))),
+                "sinchContactId" to JsonPrimitive("01ABC"),
+                "mood" to JsonPrimitive("keen"),
+                "person" to obj("tags" to JsonPrimitive("founder")),
+            ),
+        )
+
+        assertEquals(listOf("mood", "person"), fields.map { it.key })
+        assertEquals(1, fields.last().children.size)
+    }
+
+    @Test
     fun `numbers and booleans survive as text`() {
         val fields = dossierFields(
             obj("score" to JsonPrimitive(87), "qualified" to JsonPrimitive(true)),

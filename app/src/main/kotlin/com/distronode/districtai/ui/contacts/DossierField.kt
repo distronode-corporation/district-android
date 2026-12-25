@@ -4,6 +4,7 @@
 
 package com.distronode.districtai.ui.contacts
 
+import com.distronode.districtai.core.model.Contact
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -52,6 +53,22 @@ internal data class DossierField(
 internal data class DossierEntry(val label: String, val value: String, val raw: Boolean = false)
 
 /**
+ * Keys the service keeps in the same blob that are no part of the dossier: the contact's tags, and
+ * the id a messaging carrier knows the contact by. They are not rows.
+ */
+private val NON_DOSSIER_KEYS = setOf("tags", "sinchContactId")
+
+/**
+ * Whether there is a dossier: its run is complete, or its summary is there. The website's rule. The
+ * blob alone says nothing: it also holds [NON_DOSSIER_KEYS] and what a carrier knows about the
+ * caller, for a contact never researched and for one whose dossier was cleared.
+ */
+internal fun hasDossier(contact: Contact): Boolean {
+    val summary = contact.intelligence?.get("executiveSummary") as? JsonPrimitive
+    return contact.dgiStatus == "complete" || (summary?.isString == true && summary.content.isNotBlank())
+}
+
+/**
  * Flatten a dossier blob into rows.
  *
  * ⛔ ONE LEVEL DEEP, DELIBERATELY, AND THE SECOND LEVEL DEGRADES TO RAW JSON RATHER THAN
@@ -69,7 +86,9 @@ internal data class DossierEntry(val label: String, val value: String, val raw: 
  */
 internal fun dossierFields(source: JsonObject?): List<DossierField> {
     if (source == null) return emptyList()
-    return source.entries.mapNotNull { (key, element) -> topLevelField(key, element) }
+    return source.entries
+        .filter { it.key !in NON_DOSSIER_KEYS }
+        .mapNotNull { (key, element) -> topLevelField(key, element) }
 }
 
 private fun topLevelField(key: String, element: JsonElement): DossierField? {

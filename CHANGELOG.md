@@ -77,6 +77,9 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 
 ### Fixed
 
+- A contact's dossier no longer lists the contact's tags and an internal id among the research
+  results. A contact with only tags or caller data says there is no dossier, and has nothing to
+  clear.
 - A placed call that loses its connection for good is ended at the carrier at once. Until now the
   other phone could stay on the call until you pressed Hang up or left the screen (#245). If your
   phone is offline at that moment, the request goes out again by itself when the connection is back

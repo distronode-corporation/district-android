@@ -95,6 +95,9 @@ class TokenRefreshCoordinator(
     @Volatile
     private var sessionGeneration: Long = 0L
 
+    /** Which session is current. A login or a sign-out changes it; a refresh does not. */
+    val session: Long get() = sessionGeneration
+
     /**
      * The access token, in memory ONLY, deliberately never persisted (see [TokenStore]).
      * Null after a process restart, which simply means the next call refreshes.
@@ -111,8 +114,15 @@ class TokenRefreshCoordinator(
      * Callers should treat [AccessToken.ReauthRequired] as terminal: clear their state and
      * route to login. Retrying will not help, and on [ReauthReason.InterruptedRefresh] in
      * particular a retry is exactly what would trigger the family revocation this avoided.
+     *
+     * @param session for a request that belongs to one session: once that one is over the answer is
+     *   [ReauthReason.NoSession], whatever is current now. Null for any other request.
      */
-    suspend fun accessToken(): AccessToken {
+    suspend fun accessToken(session: Long? = null): AccessToken {
+        // ⛔ BEFORE ANYTHING ELSE. What follows can refresh, and a request of a session that is over must
+        // not start one for the session that is current.
+        if (session.isOver(sessionGeneration)) return AccessToken.ReauthRequired(ReauthReason.NoSession)
+
         // ── Fast path ────────────────────────────────────────────────────────
         // Deliberately outside the mutex: the overwhelmingly common case is "the token is
         // still good", and taking a lock for it would serialise every request in the app
@@ -120,14 +130,17 @@ class TokenRefreshCoordinator(
         //
         // ⚠️ ALSO OUTSIDE THE DISPATCHER SWITCH, for the same reason — two volatile reads do
         // not justify a hop. See the note on [io].
-        cachedIfFresh()?.let { return AccessToken.Available(it) }
+        val answer = cachedIfFresh()?.let { AccessToken.Available(it) }
+            // Everything past here reads or writes the store, so it moves to [io] as one unit
+            // rather than switching per call — a refresh touches it four times.
+            ?: withContext(io) { acquireToken(session) }
 
-        // Everything past here reads or writes the store, so it moves to [io] as one unit
-        // rather than switching per call — a refresh touches it four times.
-        return withContext(io) { acquireToken() }
+        // ⚠️ AND COMPARED LAST. The lines above can take a refresh, and the session can end meanwhile.
+        return if (session.isOver(sessionGeneration)) AccessToken.ReauthRequired(ReauthReason.NoSession) else answer
     }
 
-    private suspend fun acquireToken(): AccessToken {
+    /** @param owner the session the request belongs to; see [accessToken]. */
+    private suspend fun acquireToken(owner: Long?): AccessToken {
         // ⛔ THE GENERATION IS READ BEFORE THE SESSION, NOT AFTER. The expired-session clear below
         // may run only while the session this caller read is still the current one, and that proof
         // holds only if no login can adopt between the two reads. Read after the session, a login
@@ -172,8 +185,11 @@ class TokenRefreshCoordinator(
             // a [forget] that had bumped the generation but not yet wiped the store paired the new
             // generation with the old session, and every later check passed. Under the lock they
             // are one consistent snapshot. (A login that landed meanwhile is simply refreshed once,
-            // under this single flight: an ordinary rotation, not a replay.)
-            val (generation, current) = sessionMutex.withLock { sessionGeneration to store.read() }
+            // under this single flight: an ordinary rotation, not a replay. Unless this caller's
+            // session is over: the wait for this lock can outlast it.)
+            val (generation, current) = sessionMutex.withLock {
+                sessionGeneration to if (owner.isOver(sessionGeneration)) null else store.read()
+            }
             val session = current ?: return@withLock AccessToken.ReauthRequired(ReauthReason.NoSession)
 
             // ── The interrupted-refresh check ────────────────────────────────
@@ -413,6 +429,9 @@ class TokenRefreshCoordinator(
         const val EARLY_MARGIN_MS: Long = 60_000
     }
 }
+
+/** Whether a request of this session comes too late. Null is a request of whatever session is [current]. */
+private fun Long?.isOver(current: Long): Boolean = this != null && this != current
 
 /** Result of asking for an access token. */
 sealed interface AccessToken {

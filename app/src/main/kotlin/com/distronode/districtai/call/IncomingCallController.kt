@@ -17,6 +17,7 @@ import com.distronode.districtai.ui.UiText
 import com.distronode.districtai.ui.dialer.ActiveCallUiState
 import com.distronode.districtai.ui.toFailureText
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -175,6 +176,9 @@ internal class IncomingCallController(
 
     private var session: InboundCallSession? = null
     private var ringTimeout: Job? = null
+
+    /** The service being asked for the microphone, one question at a time. See [retryMicrophone]. */
+    private var claim: Job? = null
 
     /**
      * The calls whose rings the server has withdrawn, most recent last, at most [CANCELLED_MEMORY].
@@ -407,14 +411,20 @@ internal class IncomingCallController(
     /**
      * The microphone may be allowed now: turn it on in the call that connected without it.
      *
-     * ⛔ THE SERVICE IS STARTED AGAIN FIRST, so that it claims the `microphone` type it could not claim
-     * without the permission (see [foregroundServiceTypes]). Without it, Android 14 and later may silence
-     * the microphone once the app leaves the screen.
+     * ⛔ THE SERVICE CLAIMS THE `microphone` TYPE FIRST, which it could not without the permission (see
+     * [foregroundServiceTypes]). Without it, Android 14 and later may silence the microphone once the app
+     * leaves the screen. So when the claim fails the microphone stays off and the notice stays up, and
+     * the next return to the app comes here again.
+     *
+     * ⚠️ UNDISPATCHED, so the service is asked before a hang-up can come between. The answer can arrive
+     * after one, and turns on nothing then: the end of a call cancels its question.
      */
     fun retryMicrophone() {
         val live = session?.takeIf { it.state.value.unheard } ?: return
-        foreground.setCallActive(true)
-        live.retryMicrophone(scope)
+        if (claim?.isActive == true) return
+        claim = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            if (foreground.claimMicrophone()) live.retryMicrophone(scope)
+        }
     }
 
     fun toggleSpeaker() {
@@ -480,6 +490,7 @@ internal class IncomingCallController(
         notifier.cancelIncomingCall()
         foreground.setCallActive(false)
         surfaces.line.free(this)
+        claim?.cancel()
         val live = session
         session = null
         if (live == null) {
@@ -572,4 +583,10 @@ internal data class IncomingCallSurfaces(
  */
 internal fun interface ForegroundCallHost {
     fun setCallActive(active: Boolean)
+
+    /** Ask the running service for the `microphone` type too. False when the platform did not give it. */
+    suspend fun claimMicrophone(): Boolean {
+        setCallActive(true)
+        return true
+    }
 }

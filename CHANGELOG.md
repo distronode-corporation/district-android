@@ -79,8 +79,10 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 
 - A placed call that loses its connection for good is ended at the carrier at once. Until now the
   other phone could stay on the call until you pressed Hang up or left the screen (#245). If your
-  phone is offline at that moment, the request goes out again when you press Hang up, close the
-  call or leave the screen.
+  phone is offline at that moment, the request goes out again by itself when the connection is back
+  within ten minutes and the app is still running, up to three times. Those repeats belong to the
+  session that placed the call, and end with it. The request also goes out again when you press
+  Hang up, close the call or leave the screen.
 - Hanging up the second and later calls placed without leaving the dialler ends them at the carrier
   too. Until now only the first was, so the other phone could go on ringing, or the call go on
   being billed, until the service timed it out (#233).
@@ -100,7 +102,9 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 - A phone call that connects while the microphone is refused goes on, and says that the microphone is
   off and how to allow it, or to try again when it is allowed already. The microphone then comes on
   in the same call. It used to close the app, or to look like a normal call the other person heard
-  only as silence. The microphone button no longer says on when the microphone is not.
+  only as silence. The microphone button no longer says on when the microphone is not. In an answered
+  call the message stays until Android lets the call use the microphone, and each return to the app
+  tries again.
 - A microphone or camera that cannot be turned on in a meeting no longer closes the app: you stay in
   the meeting and can try again. Pressing the camera button twice quickly turns it on and off again
   instead of leaving it on. A persona preview whose microphone cannot be turned on ends and says it
@@ -116,7 +120,9 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   rule needs (#235).
 - Phone numbers: after a release got no clear answer, closing the number and opening it again
   offered Release a second time. It stays off now, for that number only, until you leave the Phone
-  numbers screen. A released number leaves the list at once and cannot be released again.
+  numbers screen. A released number leaves the list at once and cannot be released again. After a
+  release without a clear answer the list is read again, and a Reload button above it reads it
+  once more.
 - Studio, Persona: the preview can be run again after it is stopped or its dialog is closed.
   Until now every later preview joined, was ended at once and stayed on "Connecting", and each
   try used a preview session (#231).

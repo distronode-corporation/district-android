@@ -9,6 +9,7 @@ import android.app.Application
 import android.provider.Settings
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -83,7 +84,10 @@ class IncomingCallHostTest {
     private val engine = FakeCallEngine()
     private val owner = TestLifecycleOwner()
     private val app = shadowOf(ApplicationProvider.getApplicationContext<Application>())
-    private val controller = IncomingCallController(
+    private val controller = controller()
+
+    /** Its own line, so a second one is not busy with the first one's call. */
+    private fun controller() = IncomingCallController(
         repository = InboundCallRepository(api),
         surfaces = IncomingCallSurfaces(
             telecom = telecom,
@@ -101,14 +105,14 @@ class IncomingCallHostTest {
         scope.cancel()
     }
 
-    private fun render() {
+    private fun render(shown: () -> IncomingCallController = { controller }) {
         owner.registry.currentState = Lifecycle.State.RESUMED
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalActivityResultRegistryOwner provides registry.owner,
                 LocalLifecycleOwner provides owner,
             ) {
-                DistrictTheme { IncomingCallHost(controller) }
+                DistrictTheme { IncomingCallHost(shown()) }
             }
         }
     }
@@ -358,5 +362,36 @@ class IncomingCallHostTest {
         composeRule.waitForIdle()
         assertNull(controller.state.value)
         composeRule.onNodeWithTag(INCOMING_ROOT_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `with another controller, the screen's buttons and the return to the app are for its call`() {
+        app.grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val shown = mutableStateOf(controller)
+        render { shown.value }
+        ringing()
+        tap(INCOMING_DECLINE_DESCRIPTION)
+
+        val next = controller()
+        composeRule.runOnIdle {
+            shown.value = next
+            next.onIncomingCall(workspaceId = "ws-1", callId = "CA2")
+        }
+        composeRule.waitForIdle()
+        api.pushApi.answerResult = ApiResult.Success(
+            CallAnswerResponse(success = true, url = "wss://in", token = "jwt", roomName = "call_ws-1_CA2"),
+        )
+        engine.microphoneRefused = true
+        tap(INCOMING_ANSWER_DESCRIPTION)
+        assertEquals(listOf("CA2/ws-1"), api.pushApi.answerRequests)
+        assertEquals(false, next.state.value?.call?.micEnabled)
+
+        comeBack(allowed = true)
+
+        assertEquals(true, next.state.value?.call?.micEnabled)
+        assertEquals("the first call stays over", IncomingCallPhase.ENDED, controller.state.value?.phase)
+        composeRule.runOnIdle { next.hangUp() }
+        tap(IN_CALL_DONE_DESCRIPTION)
+        assertNull(next.state.value)
     }
 }

@@ -34,7 +34,6 @@ import com.distronode.districtai.core.designsystem.DistrictScaffold
 import com.distronode.districtai.core.designsystem.DistrictTheme
 import com.distronode.districtai.core.designsystem.DistrictTopBar
 import com.distronode.districtai.core.designsystem.SkeletonBlock
-import com.distronode.districtai.core.model.ListedNumber
 import com.distronode.districtai.core.model.WorkspaceRole
 import com.distronode.districtai.core.model.allowsMutation
 import com.distronode.districtai.ui.InlineFailure
@@ -93,7 +92,7 @@ fun MarketplaceScreen(
             ContentContainer { Segments(state.tab, onSelectTab) }
 
             when (state.tab) {
-                MarketplaceTab.OWNED -> OwnedTab(state.owned, onRetryOwned, provisioning?.onOpenNumber)
+                MarketplaceTab.OWNED -> OwnedTab(state.owned, onRetryOwned, provisioning)
                 MarketplaceTab.SEARCH -> SearchTab(state, onUpdateForm, onSearch)
                 MarketplaceTab.REGISTRATIONS -> provisioning?.let {
                     RegistrationsTab(it.state, it.canProvision, it.handlers)
@@ -169,7 +168,7 @@ private fun Segments(selected: MarketplaceTab, onSelectTab: (MarketplaceTab) -> 
 }
 
 @Composable
-private fun OwnedTab(state: OwnedState, onRetry: () -> Unit, onOpenNumber: ((ListedNumber) -> Unit)?) {
+private fun OwnedTab(state: OwnedState, onRetry: () -> Unit, provisioning: ProvisioningUi?) {
     when (state) {
         OwnedState.Loading -> ContentContainer {
             Column(
@@ -181,7 +180,11 @@ private fun OwnedTab(state: OwnedState, onRetry: () -> Unit, onOpenNumber: ((Lis
                 repeat(SKELETON_ROWS) { SkeletonBlock(height = DistrictTheme.spacing.header) }
             }
         }
-        is OwnedState.Ready -> OwnedList(state, onOpenNumber)
+        is OwnedState.Ready -> OwnedList(
+            state = state,
+            onOpen = provisioning?.onOpenNumber,
+            onReload = onRetry.takeIf { provisioning?.state?.releaseUnclear == true },
+        )
         is OwnedState.Failed -> ContentContainer {
             InlineFailure(
                 title = stringResource(R.string.marketplace_owned_failed),

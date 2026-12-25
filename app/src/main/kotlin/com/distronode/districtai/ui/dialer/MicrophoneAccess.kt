@@ -56,7 +56,8 @@ data class MicrophoneAccess(val step: MicrophoneStep = MicrophoneStep.RETRY, val
  *
  * ⚠️ ANDROID STOPS SHOWING THE QUESTION AFTER TWO REFUSALS and answers no at once. So after any no the
  * button opens the app's settings. Coming back with the microphone allowed is enough, however the person
- * got to the settings. ⚠️ [onAllowed] can then arrive on a call the person has muted, and must leave it so.
+ * got to the settings, and every return asks again for a microphone that is still off. ⚠️ [onAllowed]
+ * therefore also arrives with no call, and on a call the person has muted, and must leave both so.
  */
 @Composable
 internal fun rememberMicrophoneAccess(onAllowed: () -> Unit): MicrophoneAccess {
@@ -79,9 +80,8 @@ internal fun rememberMicrophoneAccess(onAllowed: () -> Unit): MicrophoneAccess {
     LifecycleEventEffect(
         Lifecycle.Event.ON_RESUME,
         onEvent = @DontMemoize {
-            val before = allowed
             allowed = context.mayRecord()
-            if (allowed && !before) {
+            if (allowed) {
                 denied = false
                 onAllowed()
             }

@@ -336,6 +336,17 @@ class TranscriptReducerTest {
     }
 
     @Test
+    fun `an epoch without a number shows and drops lines, and counts nothing`() {
+        val reducer = reducer()
+        val lines = listOf(segment("a", 0, 1), segment("b", 1, 2))
+        assertEquals(emptyList<Cmd>(), reducer.apply(snapshotEvent(lines, lastSeq = null), 0))
+        assertEquals(listOf("a", "b"), reducer.ids())
+
+        assertEquals(emptyList<Cmd>(), reducer.apply(retractedEvent(listOf("a"), epoch = EPOCH, seq = null), 0))
+        assertEquals(listOf("b"), reducer.ids())
+    }
+
+    @Test
     fun `retractions drop lines for good, counted or not`() {
         val reducer = live(segment("a", 0, 1), segment("b", 1, 2), segment("c", 2, 3))
         assertEquals(emptyList<Cmd>(), reducer.apply(retractedEvent(listOf("a")), 0))

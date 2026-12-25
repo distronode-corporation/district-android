@@ -11,6 +11,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.distronode.districtai.R
 import com.distronode.districtai.call.CallLine
+import com.distronode.districtai.call.NetworkReturn
 import com.distronode.districtai.core.data.CallControlRepository
 import com.distronode.districtai.core.data.CallsRepository
 import com.distronode.districtai.core.data.DialOutcome
@@ -71,7 +72,7 @@ import kotlinx.coroutines.withContext
  * server-side hang-up. Ending a call now means telling the carrier as well as tearing down the
  * local session, which added a repository to the constructor and the hang-up pair to the surface,
  * taking both counts one over their thresholds. Splitting the carrier leg from the local leg is
- * exactly the seam that must NOT exist: the whole point of `requestServerHangUp` is that the two
+ * exactly the seam that must NOT exist: the whole point of [hangUp] is that the two
  * happen from one place so neither can be forgotten.
  */
 @Suppress("TooManyFunctions", "LongParameterList")
@@ -95,6 +96,8 @@ class DialerViewModel(
      * carrier, with nothing failing and nothing logged.
      */
     private val callControl: CallControlRepository,
+    /** When to repeat a hang-up that failed with the connection. See [CarrierHangUp]. */
+    private val networkReturn: NetworkReturn,
     private val workspaceId: String,
     role: WorkspaceRole?,
     /**
@@ -145,23 +148,16 @@ class DialerViewModel(
     private var dialing = false
 
     /**
-     * The `Call.callSid` the latest dial answered with. ⛔ PER CALL: cleared by [placeCall].
+     * The request that ends the latest placed call at the carrier. ⛔ PER CALL: cleared by [placeCall].
      *
-     * ⛔ THE ONLY IDENTIFIER THAT CAN END THE CARRIER LEG, and it exists for exactly as long as this
-     * object does. It is not a room name and is not derivable from one.
-     */
-    private var placedCallId: String? = null
-
-    /**
-     * ⚠️ ONE ANSWERED REQUEST PER CALL. The route is idempotent, so a second send would be safe; this
-     * exists so that the paths that can reach it — the ordinary hang-up, the dial that comes back
-     * after one, and a room that is over — do not each spend a request on a call nobody is on.
+     * ⛔ IT HOLDS THE `Call.callSid` THE DIAL ANSWERED WITH, the only identifier that can end the carrier
+     * leg. It is not a room name and is not derivable from one.
      *
-     * ⛔ ONCE PER CALL, NOT ONCE PER SCREEN. This ViewModel is kept for a whole sequence of calls, so
-     * [placeCall] clears it. Left set by the first call, it stopped the hang-up of every later one,
-     * and each of those legs rang or billed until the server timed it out.
+     * ⛔ ONCE PER CALL, NOT ONCE PER SCREEN. This ViewModel is kept for a whole sequence of calls. A latch
+     * left set by the first one stopped the hang-up of every later one, and each of those legs rang
+     * or billed until the server timed it out.
      */
-    private var carrierHangUp = CarrierHangUp.NOT_ASKED
+    private var carrierHangUp: CarrierHangUp? = null
 
     /**
      * ⛔ THE CASE THIS WHOLE DESIGN IS SHAPED AROUND, AND IT IS THE COMMON ONE. `calls/dial` writes
@@ -325,7 +321,7 @@ class DialerViewModel(
         // round trip: the local teardown below has to run at the speed of a button press, and
         // awaiting a timeout here would hold the call screen open on a call the operator has
         // already finished with.
-        requestServerHangUp(byPerson = true)
+        carrierHangUp?.request(byPerson = true)
         sessions.line.free(this)
         // ⚠️ A dial still in flight is marked abandoned so its response tears itself down rather
         // than building a session for a call nobody is on.
@@ -347,51 +343,10 @@ class DialerViewModel(
         live.end(onEnded)
     }
 
-    /**
-     * Ask the server to end the carrier leg. ⛔ Fire and forget.
-     *
-     * ⛔ NO RETRY BY ITSELF. The failures that reach here are offline and signed-out, neither of which
-     * a second immediate attempt fixes.
-     *
-     * ⛔ BUT A FAILED REQUEST LEAVES THE NEXT ONE TO THE PERSON ([byPerson]): Hang up, closing the
-     * summary, or leaving the screen. A room is most often lost because the device is offline, and
-     * then the request sent at once fails too. What they do while it is on its way counts as well.
-     *
-     * ⚠️ THE OUTCOME IS RECORDED, NEVER SHOWN. `AlreadyEnded` and `NotDirectCall` are answers rather
-     * than faults, and even `NotEnded` must not reach the screen: by the time this is sent the call
-     * is over locally and the operator is looking at a summary, so an error over it would report a
-     * failure for a call that ended correctly from their point of view.
-     */
-    private fun requestServerHangUp(byPerson: Boolean = false) {
-        val callId = placedCallId ?: return
-        when (carrierHangUp) {
-            CarrierHangUp.NOT_ASKED -> Unit
-            CarrierHangUp.FAILED -> if (!byPerson) return
-            CarrierHangUp.SENDING -> {
-                if (byPerson) carrierHangUp = CarrierHangUp.SENDING_ASKED_AGAIN
-                return
-            }
-            CarrierHangUp.SENDING_ASKED_AGAIN, CarrierHangUp.ANSWERED -> return
-        }
-        carrierHangUp = CarrierHangUp.SENDING
-        // ⛔ The values are read out BEFORE the launch. The request has to outlive this object.
-        val workspace = workspaceId
-        val repository = callControl
-        serverHangUpScope.launch {
-            val outcome = repository.hangUp(workspace, callId)
-            lastServerHangUp = outcome
-            // ⛔ A later call has its own state by now.
-            if (placedCallId != callId) return@launch
-            val askedAgain = carrierHangUp == CarrierHangUp.SENDING_ASKED_AGAIN
-            carrierHangUp = if (outcome is HangUpOutcome.NotEnded) CarrierHangUp.FAILED else CarrierHangUp.ANSWERED
-            if (askedAgain) requestServerHangUp(byPerson = true)
-        }
-    }
-
     /** Dismiss the ended-call summary and return to the keypad. */
     fun clearEndedCall() {
         if (_state.value.call?.ended != true) return
-        requestServerHangUp(byPerson = true)
+        carrierHangUp?.request(byPerson = true)
         _state.value = _state.value.copy(call = null)
     }
 
@@ -414,10 +369,19 @@ class DialerViewModel(
      * nothing after a cancelled scope's suspension is certain to run.
      */
     private suspend fun placeOrHangUp(number: String): DialOutcome = withContext(NonCancellable) {
+        // ⚠️ Read before the dial: the session can end while it is on its way.
+        val placedIn = callControl.session
         dialRepository.dial(workspaceId, number).also { outcome ->
             if (outcome is DialOutcome.Placed) {
-                placedCallId = outcome.session.callId
-                if (dialAbandoned) requestServerHangUp()
+                val hangUp = CarrierHangUp(
+                    call = PlacedCall(workspaceId, outcome.session.callId, placedIn),
+                    repository = callControl,
+                    network = networkReturn,
+                    scope = serverHangUpScope,
+                    onOutcome = { lastServerHangUp = it },
+                )
+                carrierHangUp = hangUp
+                if (dialAbandoned) hangUp.request()
             }
         }
     }
@@ -431,9 +395,8 @@ class DialerViewModel(
         // this dial, would free this call's line and draw the old call over it.
         mirror?.cancel()
         // ⛔ THE LAST CALL'S BOOKKEEPING GOES BEFORE THIS CALL'S STARTS. The id goes too: a hang-up
-        // before this dial answers must not find the last call's and spend the latch on it.
-        placedCallId = null
-        carrierHangUp = CarrierHangUp.NOT_ASKED
+        // before this dial answers must not find the last call's.
+        carrierHangUp = null
         dialAbandoned = false
         _state.value = _state.value.copy(call = ActiveCallUiState(number = number), refusal = null)
         viewModelScope.launch {
@@ -462,14 +425,14 @@ class DialerViewModel(
                                 // the other phone on the call. A reconnect is not over and sends nothing.
                                 if (call.isOver) {
                                     sessions.line.free(this@DialerViewModel)
-                                    requestServerHangUp()
+                                    carrierHangUp?.request()
                                 }
                                 _state.value = _state.value.copy(call = call)
                             }
                         }
                         // ⛔ NOT ON THE CALL, SO NOBODY IS: the carrier is still ringing the other phone,
                         // and the operator may leave the failed call on screen for as long as they like.
-                        if (!live.connect(outcome.session.url, outcome.session.token)) requestServerHangUp()
+                        if (!live.connect(outcome.session.url, outcome.session.token)) carrierHangUp?.request()
                     }
                 }
                 // ⚠️ EVERY REFUSAL CLEARS THE CALL AND RETURNS TO THE KEYPAD. Nothing was placed, so
@@ -494,6 +457,7 @@ class DialerViewModel(
             dialRepository: DialRepository,
             callsRepository: CallsRepository,
             callControl: CallControlRepository,
+            networkReturn: NetworkReturn,
             engineFactory: CallEngineFactory,
             telecom: TelecomBridge,
             line: CallLine,
@@ -507,6 +471,7 @@ class DialerViewModel(
                     dialRepository = dialRepository,
                     callsRepository = callsRepository,
                     callControl = callControl,
+                    networkReturn = networkReturn,
                     sessions = SoftphoneSessionFactory(engineFactory, telecom, line = line),
                     numbers = numbers,
                     countryMemory = countryMemory,
@@ -516,19 +481,6 @@ class DialerViewModel(
             }
         }
     }
-}
-
-/** How far the request to end one placed call at the carrier has come. */
-private enum class CarrierHangUp {
-    NOT_ASKED,
-    SENDING,
-
-    /** Sending, and the person has hung up, closed the summary or left since. */
-    SENDING_ASKED_AGAIN,
-
-    /** ⛔ The call may still be up at the carrier. */
-    FAILED,
-    ANSWERED,
 }
 
 /**

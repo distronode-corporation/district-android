@@ -5,6 +5,7 @@
 package com.distronode.districtai.ui.dialer
 
 import com.distronode.districtai.R
+import com.distronode.districtai.call.NetworkReturn
 import com.distronode.districtai.core.data.CallControlRepository
 import com.distronode.districtai.core.data.CallsRepository
 import com.distronode.districtai.core.data.DialRepository
@@ -16,6 +17,7 @@ import com.distronode.districtai.core.network.ApiResult
 import com.distronode.districtai.ui.rooms.FakeCallEngineFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -105,6 +107,7 @@ class DialerCountryViewModelTest {
         // ⛔ WITHOUT THIS THE SCREEN CANNOT END A CALL AT THE CARRIER. Ending locally removes this
         // device from the room and says nothing to the SIP participant.
         callControl = CallControlRepository(callControlApi),
+        networkReturn = NetworkReturn { awaitCancellation() },
         workspaceId = "ws-1",
         role = role,
         sessions = SoftphoneSessionFactory(

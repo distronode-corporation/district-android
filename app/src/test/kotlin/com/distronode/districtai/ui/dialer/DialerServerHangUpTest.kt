@@ -5,6 +5,7 @@
 package com.distronode.districtai.ui.dialer
 
 import androidx.lifecycle.ViewModelStore
+import com.distronode.districtai.call.NetworkReturn
 import com.distronode.districtai.core.data.CallControlRepository
 import com.distronode.districtai.core.data.CallsRepository
 import com.distronode.districtai.core.data.DialRepository
@@ -26,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -57,6 +59,10 @@ class DialerServerHangUpTest {
     val mainDispatcher = MainDispatcherRule(dispatcher)
 
     private lateinit var engineScope: CoroutineScope
+
+    /** ⚠️ Offline until a test completes it. */
+    private val connection = CompletableDeferred<Unit>()
+    private var networkReturn = NetworkReturn { connection.await() }
 
     private val telecom = FakeTelecomBridge()
 
@@ -93,6 +99,7 @@ class DialerServerHangUpTest {
         dialRepository = DialRepository(api),
         callsRepository = CallsRepository(api),
         callControl = CallControlRepository(callControlApi),
+        networkReturn = networkReturn,
         sessions = SoftphoneSessionFactory(
             engineFactory = factory,
             telecom = telecom,
@@ -417,6 +424,272 @@ class DialerServerHangUpTest {
     }
 
     @Test
+    fun `a request that fails with the connection is sent by itself when it is back, three times at most`() = runTest {
+        callControlApi.result = ApiResult.NetworkFailure(IOException("offline"))
+        val factory = FakeCallEngineFactory()
+        val vm = viewModel(factory = factory)
+        val store = ViewModelStore().apply { put("dialer", vm) }
+        vm.dial()
+        advanceUntilIdle()
+        factory.engine.emitConnection(CallConnectionState.Disconnected())
+        runCurrent()
+        // ⚠️ The person has left for good, so nobody but the app can send it.
+        store.clear()
+        runCurrent()
+        assertEquals(2, callControlApi.hangUps.size)
+
+        advanceTimeBy(LATER)
+        runCurrent()
+        assertEquals("nothing while it is offline", 2, callControlApi.hangUps.size)
+
+        connection.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("three more, each failing", List(5) { "ws-1" to placed.callId }, callControlApi.hangUps)
+    }
+
+    @Test
+    fun `a network Android still calls working does not use up the repeats at once`() = runTest {
+        // ⛔ A WEAK SIGNAL: the wait ends at once and nothing gets through. A single repeat was spent on
+        // that, and nothing was sent when the connection really came back.
+        connection.complete(Unit)
+        callControlApi.result = ApiResult.NetworkFailure(IOException("no route"))
+        val vm = viewModel()
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        runCurrent()
+        assertEquals("not again at once", 1, callControlApi.hangUps.size)
+
+        advanceTimeBy(LATER)
+        runCurrent()
+        assertEquals("the first repeat found nothing either", 2, callControlApi.hangUps.size)
+
+        callControlApi.result = ApiResult.Success(CallHangUpResponse(success = true, ended = true))
+        advanceUntilIdle()
+        assertEquals("the second one is answered, and the last", 3, callControlApi.hangUps.size)
+        assertEquals(HangUpOutcome.Ended, vm.lastServerHangUp)
+    }
+
+    @Test
+    fun `a refusal on a repeat is the last one`() = runTest {
+        connection.complete(Unit)
+        callControlApi.result = ApiResult.NetworkFailure(IOException("no route"))
+        val vm = viewModel()
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        runCurrent()
+
+        callControlApi.result = ApiResult.Forbidden("signed out")
+        advanceUntilIdle()
+        assertEquals(2, callControlApi.hangUps.size)
+    }
+
+    @Test
+    fun `a repeat that is due while the person's own request is on its way waits for that one`() = runTest {
+        connection.complete(Unit)
+        callControlApi.result = ApiResult.NetworkFailure(IOException("no route"))
+        val vm = viewModel()
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        runCurrent()
+        val answer = CompletableDeferred<Unit>()
+        callControlApi.gate = answer
+        vm.hangUp {}
+        advanceTimeBy(LATER)
+        runCurrent()
+        assertEquals("theirs, and no second one beside it", 2, callControlApi.hangUps.size)
+
+        callControlApi.result = ApiResult.Success(CallHangUpResponse(success = true, ended = true))
+        answer.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(2, callControlApi.hangUps.size)
+    }
+
+    @Test
+    fun `a platform that cannot say when the network is back costs only the repeats`() = runTest {
+        // ⛔ IT ANSWERS BY THROWING, in a scope with no handler: uncaught, that closes the app.
+        networkReturn = NetworkReturn { throw SecurityException("no callback for this app") }
+        callControlApi.result = ApiResult.NetworkFailure(IOException("offline"))
+        val vm = viewModel()
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        advanceUntilIdle()
+        assertEquals("nothing by itself", 1, callControlApi.hangUps.size)
+
+        callControlApi.result = ApiResult.Success(CallHangUpResponse(success = true, ended = true))
+        vm.hangUp {}
+        advanceUntilIdle()
+        assertEquals("the person still can", 2, callControlApi.hangUps.size)
+        assertEquals(HangUpOutcome.Ended, vm.lastServerHangUp)
+    }
+
+    @Test
+    fun `the repeat still ends its own call after another one is placed`() = runTest {
+        val api = api()
+        val vm = viewModel(api)
+        vm.dial()
+        advanceUntilIdle()
+        callControlApi.result = ApiResult.NetworkFailure(IOException("offline"))
+        vm.hangUp {}
+        runCurrent()
+        vm.clearEndedCall()
+        runCurrent()
+        callControlApi.hangUps.clear()
+
+        callControlApi.result = ApiResult.Success(CallHangUpResponse(success = true, ended = true))
+        api.dialResult = ApiResult.Success(placed.copy(callId = SECOND_CALL))
+        vm.dial()
+        runCurrent()
+        connection.complete(Unit)
+        advanceTimeBy(LATER)
+        runCurrent()
+        assertEquals(listOf("ws-1" to placed.callId), callControlApi.hangUps)
+
+        vm.hangUp {}
+        advanceUntilIdle()
+        assertEquals(listOf("ws-1" to placed.callId, "ws-1" to SECOND_CALL), callControlApi.hangUps)
+    }
+
+    @Test
+    fun `the repeats end with the session that placed the call`() = runTest {
+        callControlApi.result = ApiResult.NetworkFailure(IOException("offline"))
+        val vm = viewModel()
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        runCurrent()
+        assertEquals(1, callControlApi.hangUps.size)
+
+        // ⚠️ Changed while the repeat waits for the connection.
+        callControlApi.session += 1
+        connection.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("nothing by itself any more", 1, callControlApi.hangUps.size)
+
+        callControlApi.result = ApiResult.Success(CallHangUpResponse(success = true, ended = true))
+        vm.hangUp {}
+        advanceUntilIdle()
+        assertEquals("the person still can", 2, callControlApi.hangUps.size)
+        assertEquals(HangUpOutcome.Ended, vm.lastServerHangUp)
+    }
+
+    @Test
+    fun `a press that waits for a repeat belongs to the session it was made in`() = runTest {
+        connection.complete(Unit)
+        callControlApi.result = ApiResult.NetworkFailure(IOException("no route"))
+        val vm = viewModel()
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        runCurrent()
+        val answer = CompletableDeferred<Unit>()
+        callControlApi.gate = answer
+        advanceTimeBy(LATER)
+        runCurrent()
+        assertEquals("the repeat is on its way", 2, callControlApi.hangUps.size)
+
+        vm.hangUp {}
+        callControlApi.session += 1
+        answer.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("the press waited, and its session is over", 2, callControlApi.hangUps.size)
+    }
+
+    @Test
+    fun `a session that ends between two repeats stops the next one`() = runTest {
+        connection.complete(Unit)
+        callControlApi.result = ApiResult.NetworkFailure(IOException("no route"))
+        val vm = viewModel()
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        advanceTimeBy(LATER)
+        runCurrent()
+        assertEquals("the first repeat was still in it", 2, callControlApi.hangUps.size)
+
+        callControlApi.session += 1
+        advanceUntilIdle()
+        assertEquals(2, callControlApi.hangUps.size)
+    }
+
+    @Test
+    fun `a session that ends while the dial is on its way gets no repeats`() = runTest {
+        connection.complete(Unit)
+        callControlApi.result = ApiResult.NetworkFailure(IOException("no route"))
+        val api = object : FakeDistrictApi() {
+            override suspend fun dial(request: DialRequest): ApiResult<DialResponse> {
+                callControlApi.session += 1
+                return super.dial(request)
+            }
+        }.apply {
+            dialResult = ApiResult.Success(placed)
+            callsResult = ApiResult.Success(emptyList())
+        }
+        val vm = viewModel(api)
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        advanceUntilIdle()
+        assertEquals("the person's own, and no more", 1, callControlApi.hangUps.size)
+    }
+
+    @Test
+    fun `a repeat the connection comes too late for is dropped`() = runTest {
+        callControlApi.result = ApiResult.NetworkFailure(IOException("offline"))
+        val vm = viewModel()
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        // ⚠️ Runs the ten minutes out.
+        advanceUntilIdle()
+        connection.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(1, callControlApi.hangUps.size)
+    }
+
+    @Test
+    fun `a refusal is not repeated by itself`() = runTest {
+        connection.complete(Unit)
+        callControlApi.result = ApiResult.Forbidden("signed out")
+        val vm = viewModel()
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        advanceUntilIdle()
+        assertEquals("a refusal stays one", 1, callControlApi.hangUps.size)
+    }
+
+    @Test
+    fun `a call nobody heard, lost for good, is ended at the carrier like any other`() = runTest {
+        // ⚠️ THE TWO FAULTS TOGETHER: the microphone is refused, so the call goes on unheard, and then the
+        // room is lost.
+        val factory = FakeCallEngineFactory()
+        factory.engine.microphoneRefused = true
+        val vm = viewModel(factory = factory)
+        vm.dial()
+        advanceUntilIdle()
+        assertTrue("an unheard call goes on", callControlApi.hangUps.isEmpty())
+        assertEquals(false, vm.state.value.call?.isOver)
+
+        factory.engine.emitConnection(CallConnectionState.Disconnected())
+        advanceUntilIdle()
+        assertEquals(CallPhase.ENDED, vm.state.value.call?.phase)
+        assertEquals(listOf("ws-1" to placed.callId), callControlApi.hangUps)
+
+        // ⛔ The microphone allowed now has no call to come on in.
+        val before = factory.engine.calls.toList()
+        factory.engine.microphoneRefused = false
+        vm.retryMicrophone()
+        advanceUntilIdle()
+        assertEquals(before, factory.engine.calls)
+        assertEquals(1, callControlApi.hangUps.size)
+    }
+
+    @Test
     fun `a request that fails late says nothing about the next call`() = runTest {
         val api = api()
         val vm = viewModel(api)
@@ -434,11 +707,13 @@ class DialerServerHangUpTest {
         runCurrent()
         answer.complete(Unit)
         advanceUntilIdle()
-        assertEquals("nobody hung the second call up", listOf("ws-1" to placed.callId), callControlApi.hangUps)
+        // ⚠️ Closing the summary asked for the first call again, and it is still that call's own request.
+        val first = List(2) { "ws-1" to placed.callId }
+        assertEquals("nobody hung the second call up", first, callControlApi.hangUps)
 
         vm.hangUp {}
         advanceUntilIdle()
-        assertEquals(listOf("ws-1" to placed.callId, "ws-1" to SECOND_CALL), callControlApi.hangUps)
+        assertEquals(first + ("ws-1" to SECOND_CALL), callControlApi.hangUps)
     }
 
     @Test
@@ -490,6 +765,9 @@ class DialerServerHangUpTest {
 
     private companion object {
         const val TICK = 1000L
+
+        /** Past the pause before the first repeat, and short of the second. */
+        const val LATER = 10_000L
         const val SECOND_CALL = "CAfedcba9876543210fedcba9876543210"
     }
 }

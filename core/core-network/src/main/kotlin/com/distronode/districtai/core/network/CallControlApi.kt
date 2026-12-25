@@ -14,6 +14,9 @@ import com.distronode.districtai.core.model.CallHangUpResponse
  */
 interface CallControlApi {
 
+    /** Which session a request goes out in now. A login or a sign-out changes it. */
+    val session: Long
+
     /**
      * Tell the SERVER to end a direct softphone call, carrier leg included.
      *
@@ -32,6 +35,12 @@ interface CallControlApi {
      *
      * @param callId the `Call.callSid` from `DialResponse.callId`. ⛔ Not a room name and not
      *   derivable from one.
+     * @param session when given, sent only while that session is the current one; otherwise the
+     *   answer is [ApiResult.Unauthorized] and nothing is sent.
      */
-    suspend fun hangUpCall(workspaceId: String, callId: String): ApiResult<CallHangUpResponse>
+    suspend fun hangUpCall(
+        workspaceId: String,
+        callId: String,
+        session: Long? = null,
+    ): ApiResult<CallHangUpResponse>
 }

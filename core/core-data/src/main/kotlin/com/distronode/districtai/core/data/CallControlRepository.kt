@@ -19,10 +19,13 @@ import com.distronode.districtai.core.network.CallControlApi
  * ⛔ SAFE TO SEND TWICE, WHICH IS THE ONE WAY IT DIFFERS FROM [DialRepository]. `dial` may never be
  * re-sent because a re-send places a second call; this route is idempotent by contract and the
  * design leans on it, because the case it exists for is a hang-up racing a dial response that has
- * not arrived yet. ⚠️ That is a licence to send it on paths that may already have sent it, NOT a
- * licence to add a retry.
+ * not arrived yet. ⚠️ Nothing here sends it again: the caller decides that, because only the caller
+ * knows whether the person is still there and whether the device is back online.
  */
 class CallControlRepository(private val api: CallControlApi) {
+
+    /** Which session a request goes out in now. */
+    val session: Long get() = api.session
 
     /**
      * ⛔ THE THREE REFUSALS ARE OUTCOMES RATHER THAN FAILURES. 404 ("no such call for this
@@ -34,9 +37,11 @@ class CallControlRepository(private val api: CallControlApi) {
      * ⚠️ `ended: false` IS A SUCCESS, NOT A REFUSAL. It means no deployment reported the room, i.e.
      * it is already gone. ⛔ An unconfigured LiveKit is a **503** instead, because "I could not
      * check" must never be reported as "it is over" — and that lands in [HangUpOutcome.NotEnded].
+     *
+     * @param session see [CallControlApi.hangUpCall]: with one, nothing is sent after it is over.
      */
-    suspend fun hangUp(workspaceId: String, callId: String): HangUpOutcome =
-        when (val result = api.hangUpCall(workspaceId, callId)) {
+    suspend fun hangUp(workspaceId: String, callId: String, session: Long? = null): HangUpOutcome =
+        when (val result = api.hangUpCall(workspaceId, callId, session)) {
             is ApiResult.Success ->
                 rejectedEnvelope(HANG_UP_ENVELOPE, result.value.success)
                     ?.let { HangUpOutcome.NotEnded(it) }
@@ -78,7 +83,8 @@ sealed interface HangUpOutcome {
 
     /**
      * ⛔ THE ONLY BRANCH WHERE A CARRIER LEG MAY STILL BE BILLING. Never shown, because the operator
-     * has already finished with the call, and sent again only when they do something more with it.
+     * has already finished with the call. The caller sends it again when they do something more with
+     * it, and by itself after a lost connection.
      */
     data class NotEnded(val failure: ApiResult.Failure) : HangUpOutcome
 }

@@ -2204,6 +2204,7 @@ private fun NavGraphBuilder.dialerDestination(
                 // ⛔ ENDING A CALL LOCALLY IS NOT A HANG-UP. Without this the carrier leg outlives
                 // the app's own teardown and goes on billing — see CallControlRepository.
                 callControl = container.callControlRepository,
+                networkReturn = container.networkReturn,
                 engineFactory = container.callEngineFactory,
                 telecom = container.telecomBridge,
                 line = container.callLine,

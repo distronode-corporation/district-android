@@ -31,6 +31,7 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -115,6 +116,7 @@ class OneCallAtATimeTest {
             dialRepository = DialRepository(api),
             callsRepository = CallsRepository(api),
             callControl = CallControlRepository(FakeCallControlApi()),
+            networkReturn = NetworkReturn { awaitCancellation() },
             sessions = SoftphoneSessionFactory(engineFactory, telecom, { CoroutineScope(dispatcher) }, line = line),
             numbers = NumbersRepository(api),
             countryMemory = FakeDialerCountryMemory(),

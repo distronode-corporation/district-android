@@ -151,6 +151,9 @@ class FakeInboxExtrasApi : InboxExtrasApi {
 
 class FakeCallControlApi : CallControlApi {
 
+    /** A test changes it to sign out or in. ⚠️ A refresh is no change, as in the real one. */
+    override var session: Long = 1L
+
     /**
      * ⚠️ `ended` LEFT TO ITS WIRE DEFAULT (`false`, "the room was already gone"), which is also a
      * success. A test about which of the two endings was reported sets it explicitly.
@@ -166,7 +169,10 @@ class FakeCallControlApi : CallControlApi {
     override suspend fun hangUpCall(
         workspaceId: String,
         callId: String,
+        session: Long?,
     ): ApiResult<CallHangUpResponse> {
+        // ⚠️ Not recorded: nothing is sent.
+        if (session != null && session != this.session) return ApiResult.Unauthorized(reason = null)
         hangUps += workspaceId to callId
         gate?.await()
         return result

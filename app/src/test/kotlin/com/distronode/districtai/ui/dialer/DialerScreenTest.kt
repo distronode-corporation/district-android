@@ -562,6 +562,17 @@ class DialerScreenTest {
         assertEquals(emptyList<String>(), callBacks)
     }
 
+    @Test
+    fun `a country with no calling code reads as none chosen`() {
+        composeRule.setContent {
+            DistrictTheme { CountryButton(country = "ZZ", enabled = true, onClick = {}) }
+        }
+
+        composeRule.onNodeWithText(str(R.string.dialer_country)).assertExists()
+        composeRule.onNodeWithTag(DIALER_COUNTRY_BUTTON_DESCRIPTION)
+            .assertContentDescriptionEquals(str(R.string.dialer_country_button_none))
+    }
+
     private companion object {
         /** The +1 toll-free area codes, the seven the web's area-code table marks toll-free. */
         val TOLL_FREE = listOf("800", "833", "844", "855", "866", "877", "888")

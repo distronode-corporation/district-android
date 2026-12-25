@@ -16,6 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.distronode.districtai.R
 import com.distronode.districtai.l10n.WireCategory
 import com.distronode.districtai.l10n.serverSentence
@@ -176,7 +178,12 @@ private fun AvailableNumberRow(number: AvailableNumber) {
 }
 
 @Composable
-internal fun OwnedList(state: OwnedState.Ready, onOpen: ((ListedNumber) -> Unit)?) {
+internal fun OwnedList(
+    state: OwnedState.Ready,
+    onOpen: ((ListedNumber) -> Unit)?,
+    /** Only while a release got no clear answer: its notice says to reload, and the list is what can tell. */
+    onReload: (() -> Unit)? = null,
+) {
     ContentContainer {
         Column(
             modifier = Modifier
@@ -189,6 +196,8 @@ internal fun OwnedList(state: OwnedState.Ready, onOpen: ((ListedNumber) -> Unit)
             // banner instead of the rows would discard an answer already in hand.
             if (state.partial) PartialBanner(state.failedProviders)
 
+            onReload?.let { ReloadOwned(it) }
+
             if (state.numbers.isEmpty()) {
                 EmptyState(
                     title = stringResource(R.string.marketplace_owned_empty_title),
@@ -199,6 +208,20 @@ internal fun OwnedList(state: OwnedState.Ready, onOpen: ((ListedNumber) -> Unit)
             }
         }
     }
+}
+
+/** ⚠️ The word alone does not say what is reloaded to somebody who hears it without the list. */
+@Composable
+private fun ReloadOwned(onReload: () -> Unit) {
+    val reload = stringResource(R.string.desk_reply_reload)
+    val label = "$reload, ${stringResource(R.string.marketplace_tab_owned)}"
+    DistrictButton(
+        text = reload,
+        onClick = onReload,
+        variant = ButtonVariant.Secondary,
+        size = ButtonSize.Sm,
+        modifier = Modifier.testTag(MARKETPLACE_OWNED_RELOAD_TAG).semantics { contentDescription = label },
+    )
 }
 
 @Composable
@@ -280,6 +303,7 @@ const val MARKETPLACE_COUNTRY_DESCRIPTION: String = "district-marketplace-countr
 const val MARKETPLACE_SEARCH_ACTION_DESCRIPTION: String = "district-marketplace-search-action"
 const val MARKETPLACE_RESULTS_DESCRIPTION: String = "district-marketplace-results"
 const val MARKETPLACE_OWNED_DESCRIPTION: String = "district-marketplace-owned"
+const val MARKETPLACE_OWNED_RELOAD_TAG: String = "district-marketplace-owned-reload"
 const val MARKETPLACE_MANAGED_DESCRIPTION: String = "district-marketplace-managed"
 const val MARKETPLACE_PARTIAL_DESCRIPTION: String = "district-marketplace-partial"
 const val MARKETPLACE_NOT_CONFIGURED_DESCRIPTION: String = "district-marketplace-not-configured"

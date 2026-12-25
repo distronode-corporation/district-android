@@ -79,5 +79,11 @@ sealed interface StripeSectionState {
      */
     data object Unavailable : StripeSectionState
 
+    /**
+     * This member's role may not read the subscriptions and invoices. Nothing of them is drawn: the
+     * caption under the plan already says who can manage billing.
+     */
+    data object NotAllowed : StripeSectionState
+
     data class Failed(val failure: FailureText) : StripeSectionState
 }

@@ -125,6 +125,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 - Signing out is final even while the app is refreshing your sign-in: a refresh that finishes
   afterwards no longer signs you back in or saves anything for an account that has gone.
 - Billing: a subscription's price names no period. A plan paid by the year read as "/ month".
+- Billing: a viewer sees the plan without a red failure under it. The subscriptions and invoices
+  are not a viewer's to read, and that is left out rather than shown as something that failed.
 
 ### Security
 

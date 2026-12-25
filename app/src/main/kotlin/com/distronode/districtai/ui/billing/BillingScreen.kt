@@ -156,6 +156,7 @@ private fun ContentState(
                 ContentContainer { SubscriptionsCard(stripe.detail) }
                 ContentContainer { InvoicesCard(stripe.detail, onOpenInvoice) }
             }
+            StripeSectionState.NotAllowed -> Unit
             is StripeSectionState.Failed -> ContentContainer {
                 // ⚠️ A CARD, NOT A WHOLE-SCREEN STATE: the plan card above came from a different server
                 // and is still correct. And this is NOT how a Stripe outage arrives: that is a 200

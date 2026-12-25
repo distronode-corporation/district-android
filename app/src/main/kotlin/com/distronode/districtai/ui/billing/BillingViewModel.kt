@@ -108,6 +108,8 @@ class BillingViewModel(
                 } else {
                     StripeSectionState.Ready(stripe.value)
                 }
+            // ⚠️ A ROLE THAT MAY NOT READ THE BILLING ACCOUNT IS NOT A FAULT, and only a 403 says so.
+            is ApiResult.Forbidden -> StripeSectionState.NotAllowed
             is ApiResult.Failure -> StripeSectionState.Failed(stripe.toFailureText())
         }
 

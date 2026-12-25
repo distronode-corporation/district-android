@@ -133,6 +133,21 @@ class BillingViewModelTest {
         }
 
     @Test
+    fun `a role that may not read the billing account sees the plan and no failure`() =
+        runTest(dispatcher) {
+            // ⛔ ONLY A 403. Every other failure keeps its message and its retry: the case above.
+            val api = healthyApi().apply {
+                stripeBillingResult = ApiResult.Forbidden("Forbidden: Insufficient workspace privileges")
+            }
+            val vm = viewModel(api)
+            advanceUntilIdle()
+
+            val state = content(vm)
+            assertEquals(plan, state.plan)
+            assertEquals(StripeSectionState.NotAllowed, state.stripe)
+        }
+
+    @Test
     fun `a failed PLAN read is a whole-screen failure even when Stripe answered`() =
         runTest(dispatcher) {
             // ⛔ THE DELIBERATE ASYMMETRY FROM THE ANALYTICS SCREEN, where the top-level failure
@@ -215,8 +230,8 @@ class BillingViewModelTest {
     @Test
     fun `a viewer gets the same content — nothing on this screen is role-gated`() =
         runTest(dispatcher) {
-            // ⛔ THE ROUTE ADMITS `viewer` AND `/api/billing` IS CALLER-SCOPED, so there is nothing
-            // here to gate and the ViewModel takes no role at all. The role reaches the SCREEN only
+            // ⛔ THE PLAN'S ROUTE ADMITS `viewer`, AND `/api/billing` DECIDES FOR ITSELF (a 403, tested
+            // above), so there is nothing here to gate and the ViewModel takes no role at all. The role reaches the SCREEN only
             // to word the read-only caption — asserted in `BillingScreenTest`. A role parameter on
             // this class would imply a gate that does not exist.
             val vm = viewModel(healthyApi())

@@ -323,6 +323,22 @@ class BillingScreenTest {
         composeRule.onNodeWithText("Voice Pro").assertIsDisplayed()
     }
 
+    @Test
+    fun `a role that may not read the billing account gets neither a failure nor an empty list`() {
+        render(content(stripe = StripeSectionState.NotAllowed), role = WorkspaceRole.VIEWER)
+
+        composeRule.onNodeWithText("Voice Pro").assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.billing_read_only_viewer)).assertIsDisplayed()
+        for (tag in listOf(
+            BILLING_STRIPE_FAILURE_DESCRIPTION,
+            BILLING_UNAVAILABLE_DESCRIPTION,
+            BILLING_SUBSCRIPTIONS_DESCRIPTION,
+            BILLING_INVOICES_DESCRIPTION,
+        )) {
+            composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).assertCountEquals(0)
+        }
+    }
+
     // ── Subscriptions: renews vs ends, cents, discount ───────────────────────
 
     @Test

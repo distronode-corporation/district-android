@@ -57,7 +57,7 @@ fun RegistrationsTab(state: NumberProvisioningUiState, canProvision: Boolean, ha
                 return@Column
             }
             NumberWriteNotice(state.registrationWrite)
-            StartCard(state.registrationDraft, state.registrationWrite, handlers)
+            StartCard(state, handlers)
             RequirementsCard(state.requirements, handlers.onCheckRequirements)
             when (val registrations = state.registrations) {
                 SectionState.Loading -> SkeletonBlock(height = DistrictTheme.spacing.header)
@@ -67,15 +67,16 @@ fun RegistrationsTab(state: NumberProvisioningUiState, canProvision: Boolean, ha
                     onRetry = handlers.onRetryRegistrations,
                     description = REGISTRATIONS_FAILURE_TAG,
                 )
-                is SectionState.Ready -> RegistrationsList(registrations.value, state.registrationWrite, handlers)
+                is SectionState.Ready -> RegistrationsList(registrations.value, state, handlers)
             }
         }
     }
 }
 
 @Composable
-private fun StartCard(draft: RegistrationDraft, write: NumberWriteState, handlers: ProvisioningHandlers) {
-    val editable = write != NumberWriteState.Running
+private fun StartCard(state: NumberProvisioningUiState, handlers: ProvisioningHandlers) {
+    val draft = state.registrationDraft
+    val editable = state.registrationWrite != NumberWriteState.Running
     SectionCard(stringResource(R.string.numbers_registration_start_title)) {
         NumberField(
             value = draft.country,
@@ -107,7 +108,7 @@ private fun StartCard(draft: RegistrationDraft, write: NumberWriteState, handler
                 text = stringResource(R.string.numbers_registration_start_action),
                 onClick = handlers.onStartRegistration,
                 size = ButtonSize.Sm,
-                enabled = draft.trimmedCountry.isNotEmpty() && write.isArmed,
+                enabled = draft.trimmedCountry.isNotEmpty() && editable,
                 modifier = Modifier.testTag(REGISTRATION_START_TAG),
             )
         }
@@ -162,7 +163,7 @@ private fun RequirementsCard(state: RequirementsState, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun RegistrationsList(value: Registrations, write: NumberWriteState, handlers: ProvisioningHandlers) {
+private fun RegistrationsList(value: Registrations, state: NumberProvisioningUiState, handlers: ProvisioningHandlers) {
     if (value.platformCountries.isNotEmpty() || value.approvedCountries.isNotEmpty()) {
         SectionCard(stringResource(R.string.numbers_registrations_eyebrow)) {
             if (value.platformCountries.isNotEmpty()) {
@@ -181,7 +182,7 @@ private fun RegistrationsList(value: Registrations, write: NumberWriteState, han
         return
     }
     Muted(stringResource(R.string.numbers_registration_status_caption))
-    value.registrations.forEach { RegistrationCard(it, write, handlers) }
+    value.registrations.forEach { RegistrationCard(it, state, handlers) }
 }
 
 @Composable
@@ -195,10 +196,12 @@ private fun Gate(label: String, countries: List<String>) {
 @Composable
 private fun RegistrationCard(
     registration: NumberRegistration,
-    write: NumberWriteState,
+    state: NumberProvisioningUiState,
     handlers: ProvisioningHandlers
 ) {
     val isDraft = registration.status == REGISTRATION_DRAFT
+    val target = NumberWriteTarget.Registration(registration.id)
+    val armed = state.isArmed(target)
     SectionCard(stringResource(R.string.numbers_registration_title, registration.isoCountry, registration.numberType)) {
         registration.friendlyName?.trim()?.takeIf { it.isNotEmpty() }?.let { Muted(it) }
         val (label, tone) = registrationStatus(registration.status)
@@ -216,7 +219,7 @@ private fun RegistrationCard(
         if (registration.documents.isNotEmpty()) {
             Eyebrow(stringResource(R.string.numbers_registration_documents_eyebrow))
             registration.documents.forEach { document ->
-                DocumentRow(document, removable = isDraft && write.isArmed) {
+                DocumentRow(document, removable = isDraft && armed) {
                     handlers.onRemoveDocument(registration.id, document.id)
                 }
             }
@@ -229,9 +232,10 @@ private fun RegistrationCard(
                         NumberConfirmation.SubmitRegistration(registration.id, registration.isoCountry),
                     )
                 },
-                enabled = write.isArmed,
+                enabled = armed,
                 modifier = Modifier.testTag(registrationSubmitTag(registration.id)),
             )
+            NumberHeldNotice(state, target, handlers.onRetryRegistrations)
         }
     }
 }

@@ -194,6 +194,10 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 - Billing: a subscription whose payment did not go through says so. It showed only the date it
   renews on.
 - Phone numbers: a release's warnings each sit on their own line under the first one, as on Apple.
+- Phone numbers: when the answer to a filing or another one-time carrier action is lost, only that
+  one is held back, not every form on the tab. "Reload" beside it reads the current state again and
+  gives the action back; where no list shows the result, and for a filing that still reads as a
+  draft, it stays held while the screen is open.
 
 ### Security
 

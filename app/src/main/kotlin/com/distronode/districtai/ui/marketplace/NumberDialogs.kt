@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.distronode.districtai.R
+import com.distronode.districtai.core.designsystem.ButtonSize
 import com.distronode.districtai.core.designsystem.ButtonVariant
 import com.distronode.districtai.core.designsystem.DistrictButton
 import com.distronode.districtai.core.designsystem.DistrictTheme
@@ -58,6 +59,7 @@ fun NumberActionsDialog(
                     ),
                 )
                 NumberWriteNotice(write)
+                if (write.refusedRepeat) Muted(stringResource(R.string.numbers_write_unrepeatable))
                 when {
                     number.managed -> Muted(stringResource(R.string.numbers_managed_no_release))
                     !canProvision -> Muted(stringResource(R.string.numbers_viewer_cannot_provision))
@@ -151,8 +153,7 @@ private fun confirmationWords(confirmation: NumberConfirmation): ConfirmationWor
 
 /**
  * What the last write of a family said, each detail the server added on its own line: done in the
- * foreground colour, failed in the destructive
- * one, and, after a failure that may have gone through, that it is not offered again.
+ * foreground colour, failed in the destructive one.
  */
 @Composable
 fun NumberWriteNotice(state: NumberWriteState, modifier: Modifier = Modifier) {
@@ -161,18 +162,47 @@ fun NumberWriteNotice(state: NumberWriteState, modifier: Modifier = Modifier) {
         is NumberWriteState.Done -> (listOf(state.notice.resolve()) + state.details).joinToString("\n") to false
         is NumberWriteState.Failed -> state.failure.message.resolve() to true
     }
-    Column(
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = if (failed) DistrictTheme.colors.destructive else DistrictTheme.colors.foreground,
         modifier = modifier.fillMaxWidth().testTag(NUMBER_NOTICE_TAG),
-        verticalArrangement = Arrangement.spacedBy(DistrictTheme.spacing.hairline),
+    )
+}
+
+/**
+ * Why [target]'s control is held back, at the control itself, and the read that lets it go. Nothing
+ * while it is not held.
+ *
+ * ⚠️ NO RELOAD ([onReload] null) WHERE NO READ SHOWS THE RESULT: an A2P registration, a toll-free
+ * verification and a lookup stay held while the screen is open.
+ */
+@Composable
+internal fun NumberHeldNotice(
+    state: NumberProvisioningUiState,
+    target: NumberWriteTarget,
+    onReload: (() -> Unit)? = null,
+) {
+    if (target !in state.held) return
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(DistrictTheme.spacing.tight),
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (failed) DistrictTheme.colors.destructive else DistrictTheme.colors.foreground,
-        )
-        if (state.refusedRepeat) Muted(stringResource(R.string.numbers_write_unrepeatable))
+        Muted(stringResource(R.string.numbers_write_unrepeatable))
+        onReload?.let {
+            DistrictButton(
+                text = stringResource(R.string.desk_reply_reload),
+                onClick = it,
+                variant = ButtonVariant.Secondary,
+                size = ButtonSize.Sm,
+                modifier = Modifier.testTag(numberReloadTag(target)),
+            )
+        }
     }
 }
+
+/** A held control's Reload, from what it is about. */
+internal fun numberReloadTag(target: NumberWriteTarget): String = "district-number-reload-$target"
 
 @Composable
 internal fun Muted(text: String, modifier: Modifier = Modifier) {

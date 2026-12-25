@@ -30,13 +30,14 @@ import com.distronode.districtai.core.designsystem.DistrictTheme
 internal fun ComplianceCards(state: NumberProvisioningUiState, canProvision: Boolean, handlers: ProvisioningHandlers) {
     Muted(stringResource(R.string.numbers_compliance_no_status))
     if (!canProvision) return
-    A2PCard(state.a2pDraft, state.carrierWrite, handlers)
-    TollFreeCard(state.tollFreeDraft, state.carrierWrite, handlers)
+    A2PCard(state, handlers)
+    TollFreeCard(state, handlers)
 }
 
 @Composable
-private fun A2PCard(draft: A2PDraft, write: NumberWriteState, handlers: ProvisioningHandlers) {
-    val editable = write != NumberWriteState.Running
+private fun A2PCard(state: NumberProvisioningUiState, handlers: ProvisioningHandlers) {
+    val draft = state.a2pDraft
+    val editable = state.carrierWrite != NumberWriteState.Running
     val update = handlers.onA2PDraft
     SectionCard(stringResource(R.string.numbers_a2p_title)) {
         Muted(stringResource(R.string.numbers_a2p_caption))
@@ -74,15 +75,18 @@ private fun A2PCard(draft: A2PDraft, write: NumberWriteState, handlers: Provisio
         DistrictButton(
             text = stringResource(R.string.numbers_a2p_submit_action),
             onClick = { handlers.onRequestConfirmation(NumberConfirmation.A2P) },
-            enabled = draft.isSubmittable && write.isArmed,
+            enabled = draft.isSubmittable && state.isArmed(NumberWriteTarget.A2P),
             modifier = Modifier.testTag(A2P_SUBMIT_TAG),
         )
+        NumberHeldNotice(state, NumberWriteTarget.A2P)
     }
 }
 
 @Composable
-private fun TollFreeCard(draft: TollFreeDraft, write: NumberWriteState, handlers: ProvisioningHandlers) {
-    val editable = write != NumberWriteState.Running
+private fun TollFreeCard(state: NumberProvisioningUiState, handlers: ProvisioningHandlers) {
+    val draft = state.tollFreeDraft
+    val target = NumberWriteTarget.tollFree(draft.phoneNumber)
+    val editable = state.carrierWrite != NumberWriteState.Running
     val update = handlers.onTollFreeDraft
     val useCases = TOLL_FREE_USE_CASES.zip(
         listOf(
@@ -119,9 +123,10 @@ private fun TollFreeCard(draft: TollFreeDraft, write: NumberWriteState, handlers
         DistrictButton(
             text = stringResource(R.string.numbers_tfv_submit_action),
             onClick = { handlers.onRequestConfirmation(NumberConfirmation.TollFree) },
-            enabled = draft.isSubmittable && write.isArmed,
+            enabled = draft.isSubmittable && state.isArmed(target),
             modifier = Modifier.testTag(TFV_SUBMIT_TAG),
         )
+        NumberHeldNotice(state, target)
     }
 }
 

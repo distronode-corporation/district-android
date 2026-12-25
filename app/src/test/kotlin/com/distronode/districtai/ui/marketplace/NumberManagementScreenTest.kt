@@ -9,7 +9,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -31,8 +30,6 @@ import com.distronode.districtai.ui.FailureText
 import com.distronode.districtai.ui.ROBOLECTRIC_SDK
 import com.distronode.districtai.ui.UiText
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -40,69 +37,7 @@ import org.robolectric.annotation.Config
 /** The Registrations and Carrier tabs, a number's actions, and the confirmations, state by state. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [ROBOLECTRIC_SDK])
-class NumberManagementScreenTest {
-
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    private val asked = mutableListOf<Any>()
-    private val failure = FailureText(UiText.Literal("Could not read it."))
-
-    private val handlers = ProvisioningHandlers(
-        onRetryCarrier = { asked += "retryCarrier" },
-        onRetryVerify = { asked += "retryVerify" },
-        onRetrySip = { asked += "retrySip" },
-        onSetVerify = { asked += "verify:$it" },
-        onSipDraft = { asked += it },
-        onCreateSip = { asked += "createSip" },
-        onLookupNumber = { asked += "lookup:$it" },
-        onRequestConfirmation = { asked += it },
-        onA2PDraft = { asked += it },
-        onTollFreeDraft = { asked += it },
-        onRegistrationDraft = { asked += it },
-        onCheckRequirements = { asked += "requirements" },
-        onStartRegistration = { asked += "start" },
-        onRetryRegistrations = { asked += "retryRegistrations" },
-        onRemoveDocument = { bundle, document -> asked += "remove:$bundle:$document" },
-    )
-
-    private fun render(
-        state: NumberProvisioningUiState,
-        tab: MarketplaceTab,
-        canProvision: Boolean = true,
-    ) {
-        composeRule.setContent {
-            DistrictTheme {
-                MarketplaceScreen(
-                    state = MarketplaceUiState(
-                        tab = tab,
-                        owned = OwnedState.Ready(listOf(ListedNumber(phoneNumber = "+14165550142")))
-                    ),
-                    role = if (canProvision) WorkspaceRole.AGENCY else WorkspaceRole.VIEWER,
-                    onSelectTab = { asked += it },
-                    onUpdateForm = {},
-                    onSearch = {},
-                    onRetryOwned = {},
-                    onOpenWeb = {},
-                    onBack = {},
-                    provisioning = ProvisioningUi(
-                        state = state,
-                        canProvision = canProvision,
-                        handlers = handlers,
-                        onOpenNumber = { asked += "open:${it.phoneNumber}" },
-                        onCloseNumber = { asked += "close" },
-                        onConfigure = { asked += "configure:$it" },
-                        onConfirm = { asked += "confirm" },
-                        onDismissConfirmation = { asked += "dismiss" },
-                    ),
-                )
-            }
-        }
-    }
-
-    private fun tap(tag: String) = composeRule.onNodeWithTag(tag).performScrollTo().performClick()
-
-    private fun shows(text: String) = composeRule.onNodeWithText(text).performScrollTo().assertIsDisplayed()
+class NumberManagementScreenTest : NumberScreenHarness() {
 
     // ── The tabs and the owned list ─────────────────────────────────────────────────────────────
 
@@ -241,10 +176,10 @@ class NumberManagementScreenTest {
         render(
             NumberProvisioningUiState(
                 lookupResult = LookupSummary(valid = false, lines = emptyList()),
-                lookupWrite = NumberWriteState.Failed(
-                    FailureText(UiText.Literal("Lookup failed.")),
-                    resubmitAllowed = false
-                ),
+                lookupNumber = "+14165550142",
+            ).with(
+                NumberWriteTarget.lookup("+14165550142"),
+                NumberWriteState.Failed(FailureText(UiText.Literal("Lookup failed.")), resubmitAllowed = false),
             ),
             MarketplaceTab.CARRIER,
         )
@@ -466,24 +401,6 @@ class NumberManagementScreenTest {
         assertEquals(listOf("remove:BU1:D1", NumberConfirmation.SubmitRegistration("BU1", "DE")), asked)
     }
 
-    @Test
-    fun `a running filing write disarms the draft's controls`() {
-        val draft = NumberRegistration(
-            id = "BU1",
-            status = "draft",
-            documents = listOf(RegistrationDocument(id = "D1"))
-        )
-        render(
-            NumberProvisioningUiState(
-                registrations = SectionState.Ready(Registrations(listOf(draft), emptyList(), emptyList())),
-                registrationWrite = NumberWriteState.Running,
-            ),
-            MarketplaceTab.REGISTRATIONS,
-        )
-        composeRule.onNodeWithTag(documentRemoveTag("D1")).assertDoesNotExist()
-        composeRule.onNodeWithTag(registrationSubmitTag("BU1")).performScrollTo().assertIsNotEnabled()
-    }
-
     // ── A number's actions and the confirmations ────────────────────────────────────────────────
 
     @Test
@@ -525,19 +442,6 @@ class NumberManagementScreenTest {
             canProvision = false
         )
         composeRule.onNodeWithText(str(R.string.numbers_viewer_cannot_provision)).assertIsDisplayed()
-    }
-
-    @Test
-    fun `a disarmed number write disables its actions`() {
-        render(
-            NumberProvisioningUiState(
-                selected = ListedNumber(phoneNumber = "+1"),
-                numberWrites = mapOf("+1" to NumberWriteState.Running)
-            ),
-            MarketplaceTab.OWNED,
-        )
-        composeRule.onNodeWithTag(NUMBER_RELEASE_TAG).assertIsNotEnabled()
-        composeRule.onNodeWithTag(NUMBER_CONFIGURE_TAG).assertIsNotEnabled()
     }
 
     @Test
@@ -604,46 +508,7 @@ class NumberManagementScreenTest {
     }
 
     @Test
-    fun `ready forms stay disarmed while their write is not, and every SIP field edits the draft`() {
-        render(
-            NumberProvisioningUiState(
-                sip = SectionState.Ready(listOf(SipTrunk(id = "T1", domain = "acme", domainSid = "SD1"))),
-                sipDraft = SipTrunkDraft(name = "PBX", domain = "acme", ipAddresses = "1.2.3.4"),
-                carrierWrite = NumberWriteState.Failed(failure, resubmitAllowed = false),
-                lookupNumber = "+1",
-                lookupWrite = NumberWriteState.Running,
-                a2pDraft = A2PDraft(businessName = "A", campaignDescription = "d", sampleOne = "1", sampleTwo = "2"),
-                tollFreeDraft = TollFreeDraft(phoneNumber = "+1", businessName = "A", optInImageUrl = "u"),
-            ),
-            MarketplaceTab.CARRIER,
-        )
-        listOf(SIP_CREATE_TAG, LOOKUP_TAG, A2P_SUBMIT_TAG, TFV_SUBMIT_TAG).forEach {
-            composeRule.onNodeWithTag(it).performScrollTo().assertIsNotEnabled()
-        }
-        composeRule.onNodeWithText(str(R.string.numbers_sip_unprovisioned)).assertDoesNotExist()
-        composeRule.onNodeWithTag(
-            numberFieldTag(R.string.numbers_sip_domain_label)
-        ).performScrollTo().performTextInput("x")
-        composeRule.onNodeWithTag(numberFieldTag(R.string.numbers_sip_ip_label)).performScrollTo().performTextInput("y")
-        assertTrue(asked.any { it is SipTrunkDraft && it.domain == "xacme" })
-        assertTrue(asked.any { it is SipTrunkDraft && it.ipAddresses == "y1.2.3.4" })
-    }
-
-    @Test
-    fun `a trunk with only its address list recorded is provisioned, and a running write freezes the SIP form`() {
-        render(
-            NumberProvisioningUiState(
-                sip = SectionState.Ready(listOf(SipTrunk(id = "T1", domain = "acme", ipAclSid = "AL1"))),
-                carrierWrite = NumberWriteState.Running,
-            ),
-            MarketplaceTab.CARRIER,
-        )
-        composeRule.onNodeWithText(str(R.string.numbers_sip_unprovisioned)).assertDoesNotExist()
-        composeRule.onNodeWithTag(SIP_CREATE_TAG).performScrollTo().assertIsNotEnabled()
-    }
-
-    @Test
-    fun `a filing that is not a draft offers nothing, and a disarmed start waits`() {
+    fun `a filing that is not a draft offers nothing, and a start waits for the running one`() {
         val filed = NumberRegistration(
             id = "BU9",
             status = "in-review",
@@ -653,7 +518,7 @@ class NumberManagementScreenTest {
         render(
             NumberProvisioningUiState(
                 registrationDraft = RegistrationDraft(country = "DE"),
-                registrationWrite = NumberWriteState.Failed(failure, resubmitAllowed = false),
+                registrationWrite = NumberWriteState.Running,
                 requirements = RequirementsState.Ready(
                     CountryRequirements(friendlyName = "Germany"),
                     purchasable = true

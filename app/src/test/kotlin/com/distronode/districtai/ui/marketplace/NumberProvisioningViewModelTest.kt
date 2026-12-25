@@ -25,6 +25,7 @@ import com.distronode.districtai.core.network.ApiResult
 import com.distronode.districtai.core.network.testing.FakeCarrierAccountApi
 import com.distronode.districtai.core.network.testing.FakeNumberProvisioningApi
 import com.distronode.districtai.core.network.testing.MainDispatcherRule
+import com.distronode.districtai.ui.FailureText
 import com.distronode.districtai.ui.UiText
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -204,8 +205,7 @@ class NumberProvisioningViewModelTest {
         advanceUntilIdle()
         val failed = vm.now.numberWrite("+1") as NumberWriteState.Failed
         assertFalse(failed.resubmitAllowed)
-        assertTrue(failed.refusedRepeat)
-        assertFalse(failed.isArmed)
+        assertFalse(vm.now.isArmed(NumberWriteTarget.Number("+1")))
         // Nor can a confirmation be asked for again.
         vm.requestConfirmation(NumberConfirmation.Release("+1"))
         assertNull(vm.now.confirmation)
@@ -314,7 +314,7 @@ class NumberProvisioningViewModelTest {
         vm.confirm()
         advanceUntilIdle()
         assertTrue((vm.now.lookupWrite as NumberWriteState.Failed).resubmitAllowed)
-        assertFalse(vm.now.lookupWrite.refusedRepeat)
+        assertEquals(emptySet<NumberWriteTarget>(), vm.now.held)
     }
 
     @Test
@@ -375,7 +375,7 @@ class NumberProvisioningViewModelTest {
         vm.requestConfirmation(NumberConfirmation.TollFree)
         vm.confirm()
         advanceUntilIdle()
-        assertTrue(vm.now.carrierWrite.refusedRepeat)
+        assertFalse((vm.now.carrierWrite as NumberWriteState.Failed).resubmitAllowed)
 
         val a2pFailing = viewModel()
         carrier.a2pResult = ApiResult.Forbidden("no")
@@ -486,7 +486,103 @@ class NumberProvisioningViewModelTest {
         carrier.setVerifyResult = ApiResult.HttpFailure(502, "carrier down")
         vm.setVerify(false)
         advanceUntilIdle()
-        assertTrue(vm.now.carrierWrite.refusedRepeat)
+        assertFalse((vm.now.carrierWrite as NumberWriteState.Failed).resubmitAllowed)
+    }
+
+    @Test
+    fun `a lost carrier answer holds only its own control, until its own read`() = runTest(dispatcher) {
+        carrier.setVerifyResult = ApiResult.HttpFailure(502, "carrier down")
+        carrier.createSipResult = ApiResult.HttpFailure(502, "carrier down")
+        val vm = viewModel()
+        vm.setVerify(true)
+        advanceUntilIdle()
+        vm.updateSipDraft(SipTrunkDraft(name = "PBX", domain = "acme", ipAddresses = "1.2.3.4"))
+        vm.createSipTrunk()
+        advanceUntilIdle()
+        assertEquals(setOf(NumberWriteTarget.Verify, NumberWriteTarget.SipTrunk), vm.now.held)
+        assertTrue(vm.now.isArmed(NumberWriteTarget.A2P))
+        val sent = carrier.calls.size
+        vm.setVerify(true)
+        vm.createSipTrunk()
+        advanceUntilIdle()
+        assertEquals("what is held is not sent again", sent, carrier.calls.size)
+
+        carrier.verifyResult = ApiResult.NetworkFailure(IOException())
+        vm.loadCarrierTab()
+        advanceUntilIdle()
+        assertEquals("a failed read lets nothing go", setOf(NumberWriteTarget.Verify), vm.now.held)
+        carrier.verifyResult = ApiResult.Success(VerifyServiceResponse(success = true))
+        vm.loadVerify()
+        advanceUntilIdle()
+        assertEquals(emptySet<NumberWriteTarget>(), vm.now.held)
+    }
+
+    @Test
+    fun `a read asked for before the answer was lost lets nothing go`() {
+        val target = NumberWriteTarget.Verify
+        val lost = NumberWriteState.Failed(FailureText(UiText.Literal("down")), resubmitAllowed = false)
+        val first = NumberProvisioningUiState().with(target, lost)
+        val second = first.lettingGo(setOf(target), first.stamp).with(target, lost)
+        // The older of two reads lands last: it was asked for before the second loss.
+        assertEquals(setOf(target), second.lettingGo(setOf(target), first.stamp).held)
+        assertEquals(emptySet<NumberWriteTarget>(), second.lettingGo(setOf(target), second.stamp).held)
+    }
+
+    @Test
+    fun `what no read shows stays held, for that number only`() = runTest(dispatcher) {
+        carrier.a2pResult = ApiResult.HttpFailure(503, "down")
+        carrier.tollFreeResult = ApiResult.HttpFailure(503, "down")
+        carrier.lookupResult = ApiResult.HttpFailure(503, "down")
+        val vm = viewModel()
+        vm.updateA2PDraft(A2PDraft(businessName = "A", campaignDescription = "d", sampleOne = "1", sampleTwo = "2"))
+        val filing = TollFreeDraft(phoneNumber = "+18005550100", businessName = "Acme", optInImageUrl = "https://o")
+        vm.updateTollFreeDraft(filing)
+        vm.updateLookupNumber("+14165550142")
+        val all = listOf(NumberConfirmation.A2P, NumberConfirmation.TollFree, NumberConfirmation.Lookup)
+        all.forEach {
+            vm.requestConfirmation(it)
+            vm.confirm()
+            advanceUntilIdle()
+        }
+        vm.loadCarrierTab()
+        advanceUntilIdle()
+        // The same number typed another way is the same number.
+        vm.updateTollFreeDraft(filing.copy(phoneNumber = "+1 (800) 555-0100"))
+        vm.updateLookupNumber("1 416 555 0142")
+        all.forEach {
+            vm.requestConfirmation(it)
+            assertNull(vm.now.confirmation)
+        }
+
+        vm.updateTollFreeDraft(filing.copy(phoneNumber = "+18005550101"))
+        vm.requestConfirmation(NumberConfirmation.TollFree)
+        assertEquals(NumberConfirmation.TollFree, vm.now.confirmation)
+    }
+
+    @Test
+    fun `a filing whose answer was lost stays held while it reads as a draft`() = runTest(dispatcher) {
+        numbers.submitResult = ApiResult.HttpFailure(502, "down")
+        fun listed(status: String) {
+            val filing = NumberRegistration(id = "BU1", status = status)
+            numbers.registrationsResult = ApiResult.Success(NumberRegistrationsResponse(true, listOf(filing)))
+        }
+        listed("draft")
+        val vm = viewModel()
+        vm.requestConfirmation(NumberConfirmation.SubmitRegistration("BU1", "DE"))
+        vm.confirm()
+        advanceUntilIdle()
+        vm.loadRegistrations()
+        advanceUntilIdle()
+        assertEquals("a draft proves nothing", setOf(NumberWriteTarget.Registration("BU1")), vm.now.held)
+        assertTrue(vm.now.registrationWrite is NumberWriteState.Failed)
+        assertTrue(vm.now.isArmed(NumberWriteTarget.Registration("BU2")))
+        assertTrue(vm.now.isArmed(NumberWriteTarget.NewRegistration))
+
+        listed("pending-review")
+        vm.loadRegistrations()
+        advanceUntilIdle()
+        assertEquals("it was filed after all", emptySet<NumberWriteTarget>(), vm.now.held)
+        assertEquals("the row says where it stands now", NumberWriteState.Idle, vm.now.registrationWrite)
     }
 
     // ── Registrations ───────────────────────────────────────────────────────────────────────────

@@ -132,6 +132,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   that plan.
 - Billing: a monthly spending cap on overage is shown, and that calls are declined once it is
   reached. The app read both and said nothing.
+- Billing: a subscription whose payment did not go through says so. It showed only the date it
+  renews on.
 
 ### Security
 

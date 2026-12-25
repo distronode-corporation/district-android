@@ -88,6 +88,9 @@ const val SUBSCRIPTION_STATUS_ACTIVE: String = "active"
 const val SUBSCRIPTION_STATUS_PAST_DUE: String = "past_due"
 const val SUBSCRIPTION_STATUS_CANCELED: String = "canceled"
 
+/** ⚠️ Only on a [BillingSubscription]: the plan's own status says `past_due` for it. */
+const val SUBSCRIPTION_STATUS_UNPAID: String = "unpaid"
+
 /** ⛔ See [WorkspaceBilling]: with an exceeded cap, this one BLOCKS CALLS and the other bills. */
 const val OVERAGE_POLICY_HARD_CAP: String = "hard_cap"
 const val OVERAGE_POLICY_AUTO_BILL: String = "auto_bill"

@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -420,6 +421,30 @@ class BillingScreenTest {
         composeRule.onNodeWithText("$249.00").assertIsDisplayed()
         composeRule.onNodeWithText("$15.00").assertIsDisplayed()
         composeRule.onAllNodesWithText("/ month", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a subscription whose payment did not go through says so beside its date`() {
+        fun row(status: String) = BillingSubscription(
+            id = status,
+            tierName = "Plan $status",
+            status = status,
+            currentPeriodEnd = 1_756_909_800,
+        )
+        val rows = listOf(row("past_due"), row("unpaid"), row("paused"), row("active"))
+        render(content(stripe = StripeSectionState.Ready(StripeBilling(subscriptions = rows))))
+
+        val labels = mapOf(
+            "past_due" to str(R.string.wire_billing_subscription_status_past_due),
+            "unpaid" to str(R.string.wire_billing_subscription_status_unpaid),
+            "paused" to str(R.string.wire_billing_subscription_status_unknown, "paused"),
+        )
+        for ((status, label) in labels) {
+            composeRule.onNodeWithTag(subscriptionStatusDescription(status)).assertTextContains(label)
+            assertRenewalStartsWith(status, "Renews")
+        }
+        composeRule.onAllNodesWithTag(subscriptionStatusDescription("active"), useUnmergedTree = true)
+            .assertCountEquals(0)
     }
 
     @Test

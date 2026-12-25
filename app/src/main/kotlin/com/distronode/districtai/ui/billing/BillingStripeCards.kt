@@ -32,6 +32,9 @@ import com.distronode.districtai.core.designsystem.Eyebrow
 import com.distronode.districtai.core.designsystem.Tone
 import com.distronode.districtai.core.model.BillingInvoice
 import com.distronode.districtai.core.model.BillingSubscription
+import com.distronode.districtai.core.model.SUBSCRIPTION_STATUS_ACTIVE
+import com.distronode.districtai.core.model.SUBSCRIPTION_STATUS_PAST_DUE
+import com.distronode.districtai.core.model.SUBSCRIPTION_STATUS_UNPAID
 import com.distronode.districtai.core.model.StripeBilling
 import com.distronode.districtai.l10n.wireLabel
 import com.distronode.districtai.ui.analytics.formatUsageAmount
@@ -110,6 +113,17 @@ private fun SubscriptionRow(subscription: BillingSubscription) {
                     color = DistrictTheme.colors.foreground,
                 )
             }
+        }
+        // ⚠️ ONLY WHEN IT IS NOT SIMPLY ACTIVE: the date below reads as good news on its own, also under a
+        // subscription whose payment did not go through.
+        subscription.status.takeIf { it.isNotBlank() && it != SUBSCRIPTION_STATUS_ACTIVE }?.let {
+            DistrictBadge(
+                text = wireLabel(WireCategory.BILLING_SUBSCRIPTION_STATUS, it),
+                tone = subscriptionTone(it),
+                modifier = Modifier
+                    .padding(top = DistrictTheme.spacing.hairline)
+                    .testTag(subscriptionStatusDescription(subscription.id)),
+            )
         }
         subscription.currentPeriodEnd?.let { end ->
             Text(
@@ -274,6 +288,12 @@ private fun InvoiceRow(invoice: BillingInvoice, onOpenInvoice: (String) -> Unit)
             }
         }
     }
+}
+
+/** ⚠️ As [invoiceTone]: a word this build does not know stays neutral. */
+private fun subscriptionTone(status: String): Tone = when (status) {
+    SUBSCRIPTION_STATUS_PAST_DUE, SUBSCRIPTION_STATUS_UNPAID -> Tone.Warning
+    else -> Tone.Neutral
 }
 
 /** ⚠️ Stripe's own words. Anything unrecognised stays neutral rather than being guessed at. */

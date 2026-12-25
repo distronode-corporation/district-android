@@ -274,6 +274,10 @@ internal fun invoiceOpenDescription(invoiceId: String): String =
 internal fun renewalDescription(subscriptionId: String): String =
     "district-billing-renewal-$subscriptionId"
 
+/** The badge of a subscription that is not simply active. */
+internal fun subscriptionStatusDescription(subscriptionId: String): String =
+    "district-billing-subscription-status-$subscriptionId"
+
 // ⚠️ INTERNAL RATHER THAN PRIVATE so `BillingScreenTest` can render it: a preview that stopped
 // composing would break Android Studio's renderer without failing anything else.
 @Preview(showBackground = true)

@@ -4,7 +4,9 @@
 
 package com.distronode.districtai.core.media
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.view.View
 import io.livekit.android.LiveKit
 import io.livekit.android.audio.AudioSwitchHandler
@@ -49,7 +51,9 @@ class LiveKitCallEngine(
     private val scope: CoroutineScope,
 ) : CallEngine {
 
-    private val room: Room = LiveKit.create(context.applicationContext)
+    private val appContext: Context = context.applicationContext
+
+    private val room: Room = LiveKit.create(appContext)
 
     private val _connectionState =
         MutableStateFlow<CallConnectionState>(CallConnectionState.Idle)
@@ -169,6 +173,9 @@ class LiveKitCallEngine(
     }
 
     override suspend fun setMicrophoneEnabled(enabled: Boolean) {
+        // ⛔ WITHOUT THE PERMISSION THE SDK STILL PUBLISHES, A TRACK THAT CARRIES NOTHING (it only logs a
+        // warning, LocalAudioTrack.kt 2.32.0), and answers true. So the microphone would read as on.
+        if (enabled && !appContext.mayRecord()) return
         // ⚠️ THE SDK ANSWERS FALSE FOR A CHANGE IT COULD NOT MAKE, which leaves the microphone where it was.
         if (room.localParticipant.setMicrophoneEnabled(enabled)) _isMicrophoneEnabled.value = enabled
     }
@@ -215,6 +222,9 @@ class LiveKitCallEngine(
         (view as? TextureViewRenderer)?.let { room.initVideoRenderer(it) }
     }
 }
+
+private fun Context.mayRecord(): Boolean =
+    checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
 /**
  * Pure mapping from an SDK participant to the UI model, separated so the shape rules

@@ -100,7 +100,7 @@ class DeskTicketViewModel(
         if (body.isEmpty() || current.sending || current.reloading) return
 
         _state.value = current.copy(sending = true, sendFailure = null)
-        val key = replyKey.keyFor(body)
+        val key = replyKey.keyFor(body, current.messages)
         viewModelScope.launch {
             when (val result = repository.reply(workspaceId, ticketId, body, key)) {
                 is ApiResult.Success -> {
@@ -130,14 +130,24 @@ class DeskTicketViewModel(
                         }
                     }
                 }
-                is ApiResult.Failure ->
-                    updateContent { it.copy(sending = false, sendFailure = result.toFailureText()) }
+                is ApiResult.Failure -> {
+                    replyKey.failed(key)
+                    // ⛔ IT MAY HAVE BEEN POSTED ALL THE SAME, and the thread tells. Found there, it is
+                    // not left in the box with a failure beside it, to be sent twice.
+                    val failure = result.toFailureText()
+                    val posted = reread(replySent = false) { it.copy(sending = false, sendFailure = failure) }
+                    if (body in posted) {
+                        if (_draft.value.trim() == body) _draft.value = ""
+                        updateContent { it.copy(sendFailure = null) }
+                    }
+                }
             }
         }
     }
 
     /**
-     * Read the thread again for a reply that was posted and cannot be shown from its answer.
+     * Read the thread again for a reply that was posted and cannot be shown from its answer, or that
+     * failed and may have been posted.
      *
      * ⛔ A FAILED READ LEAVES THE THREAD THAT IS ON SCREEN, AND SAYS THE REPLY WAS SENT
      * ([DeskTicketUiState.Content.replyNotShown]). A failure in its place, or nothing at all, would
@@ -146,9 +156,14 @@ class DeskTicketViewModel(
      * ⛔ A STATUS CHANGED DURING THE READ IS KEPT. The read may be from before it, and only its
      * messages are news then.
      *
+     * @param replySent false for a reply that failed: a failed read then says nothing of its own.
      * @param settle ends the in-flight flag of whichever action asked for the read.
+     * @return the replies that had failed and are in the thread.
      */
-    private suspend fun reread(settle: (DeskTicketUiState.Content) -> DeskTicketUiState.Content) {
+    private suspend fun reread(
+        replySent: Boolean = true,
+        settle: (DeskTicketUiState.Content) -> DeskTicketUiState.Content,
+    ): Set<String> {
         val echoesBefore = statusEchoes
         val read = (repository.ticket(workspaceId, ticketId) as? ApiResult.Success)?.value
         updateContent { latest ->
@@ -163,9 +178,10 @@ class DeskTicketViewModel(
                         resolvedAt = shown.resolvedAt,
                     )
                 },
-                replyNotShown = read == null,
+                replyNotShown = read == null && (replySent || latest.replyNotShown),
             )
         }
+        return read?.let { replyKey.settle(it.messages) }.orEmpty()
     }
 
     /**

@@ -204,8 +204,10 @@ class DeskViewModel(
                     _compose.value = DeskComposeState()
                     load(refreshing = true)
                 }
-                is ApiResult.Failure ->
+                is ApiResult.Failure -> {
+                    createKey.failed(key)
                     _compose.value = draft.copy(submitting = false, failure = result.toFailureText())
+                }
             }
         }
     }

@@ -16,6 +16,7 @@ import com.distronode.districtai.core.model.DeskTicketSummary
 import com.distronode.districtai.core.model.WorkspaceRole
 import com.distronode.districtai.core.network.ApiResult
 import com.distronode.districtai.core.network.DeskApi
+import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -321,6 +322,72 @@ class DeskTicketViewModelTest {
         assertEquals("", model.draft.value)
     }
 
+    private fun thread(vararg more: DeskMessage) = ApiResult.Success(
+        DeskTicketResponse(success = true, ticket = detail.copy(messages = detail.messages + more)),
+    )
+
+    private fun team(id: String, body: String) =
+        DeskMessage(id = id, authorType = "team", body = body, createdAt = Instant.now().toString())
+
+    @Test
+    fun `a lost reply found in the thread is sent, and the same words later are a new one`() = runTest {
+        // ⛔ WITH THE OLD KEY THE SERVER WOULD DROP THE LATER REPLY and answer as if it were sent.
+        val api = api().apply { replyResult = lost }
+        val model = viewModel(api)
+        advanceUntilIdle()
+        api.ticketResult = thread(team("m2", "Thanks!"))
+
+        reply(model, " Thanks! ")
+        assertEquals("", model.draft.value)
+        assertNull(content(model).sendFailure)
+        assertFalse(content(model).sending)
+        assertEquals(listOf("m1", "m2"), content(model).messages.map { it.id })
+
+        reply(model, "Thanks!")
+        assertEquals(2, api.replyKeys.distinct().size)
+        assertEquals("the reply before this one is not it", "Thanks!", model.draft.value)
+        assertTrue(content(model).sendFailure != null)
+    }
+
+    @Test
+    fun `a lost reply whose thread cannot be read says only that it failed`() = runTest {
+        val api = api().apply { replyResult = lost }
+        val model = viewModel(api)
+        advanceUntilIdle()
+        api.ticketResult = lost
+
+        reply(model, "Thanks!")
+
+        assertEquals("Thanks!", model.draft.value)
+        assertTrue(content(model).sendFailure != null)
+        assertFalse(content(model).replyNotShown)
+        assertEquals(listOf("m1"), content(model).messages.map { it.id })
+    }
+
+    @Test
+    fun `what is typed while a lost reply is looked for is kept`() = runTest {
+        val api = api().apply { replyResult = lost }
+        val gate = CompletableDeferred<Unit>()
+        var held = false
+        val slowRead = object : DeskApi by api {
+            override suspend fun deskTicket(workspaceId: String, ticketId: String) =
+                api.deskTicket(workspaceId, ticketId).also { if (held) gate.await() }
+        }
+        val model = DeskTicketViewModel(DeskRepository(slowRead), "ws-1", "tkt_1", WorkspaceRole.CLIENT)
+        advanceUntilIdle()
+        api.ticketResult = thread(team("m2", "Thanks!"))
+        held = true
+
+        reply(model, "Thanks!")
+        assertTrue("nothing is sent until it is known", content(model).sending)
+        model.editDraft("And Tuesday?")
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals("And Tuesday?", model.draft.value)
+        assertNull(content(model).sendFailure)
+    }
+
     @Test
     fun `changed words get a new key`() = runTest {
         val api = api().apply { replyResult = lost }
@@ -482,7 +549,7 @@ class DeskTicketViewModelTest {
             stuck.send()
             stuck.reload()
             advanceUntilIdle()
-            assertEquals(reads, api.ticketDetailReads)
+            assertEquals("the failed reply's own read only", reads + 1, api.ticketDetailReads)
         }
 
     @Test

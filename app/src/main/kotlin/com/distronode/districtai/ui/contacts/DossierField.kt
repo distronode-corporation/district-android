@@ -58,6 +58,13 @@ internal data class DossierEntry(val label: String, val value: String, val raw: 
 private val NON_DOSSIER_KEYS = setOf("tags", "sinchContactId")
 
 /**
+ * Whether the blob holds any research. Clearing a dossier leaves [NON_DOSSIER_KEYS] behind, so a
+ * blob that is there is not yet a dossier.
+ */
+internal fun hasDossier(source: JsonObject?): Boolean =
+    source.orEmpty().keys.any { it !in NON_DOSSIER_KEYS }
+
+/**
  * Flatten a dossier blob into rows.
  *
  * ⛔ ONE LEVEL DEEP, DELIBERATELY, AND THE SECOND LEVEL DEGRADES TO RAW JSON RATHER THAN

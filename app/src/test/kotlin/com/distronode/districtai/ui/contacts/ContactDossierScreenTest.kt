@@ -192,6 +192,25 @@ class ContactDossierScreenTest {
             .assertDoesNotExist()
     }
 
+    @Test
+    fun `tags and a carrier's id alone are no dossier and nothing to clear`() {
+        // Clearing a dossier leaves these two behind in the same blob.
+        render(
+            contact(
+                intelligence = JsonObject(
+                    mapOf(
+                        "tags" to JsonArray(listOf(JsonPrimitive("vip"))),
+                        "sinchContactId" to JsonPrimitive("01ABC"),
+                    ),
+                ),
+            ),
+        )
+
+        composeRule.onNodeWithText(str(R.string.contact_detail_dossier_none)).assertIsDisplayed()
+        composeRule.onNodeWithTag(CONTACT_DETAIL_CLEAR_INTEL_DESCRIPTION, useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
     // ── Rendering the dossier itself ─────────────────────────────────────────
 
     @Test

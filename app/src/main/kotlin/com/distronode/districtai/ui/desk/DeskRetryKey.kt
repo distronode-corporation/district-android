@@ -24,7 +24,8 @@ import java.util.UUID
  * ⛔ AND THE SAME WORDS ARE NOT ALWAYS THE SAME REPLY. "Thanks!" written an hour after one that failed
  * is another one, and with the old key the server would drop it and answer as if it were sent. So a
  * key lives while its words stand in the box, where sending them is plainly a retry, and for ten
- * minutes after they left it. It ends at once when the thread, read again, shows the reply.
+ * minutes after they left it; back in the box within that time, they stand there as before. It ends
+ * at once when the thread, read again, shows the reply.
  *
  * ⛔ ONLY A WRITE THAT MAY HAVE BEEN POSTED IS LOOKED FOR THERE. One the server refused was not, and the
  * same words in the thread are a colleague's.
@@ -95,11 +96,19 @@ internal class DeskRetryKey<T : Any>(private val now: () -> Instant = Instant::n
         return maybePosted
     }
 
-    /** The box holds [content] now: every other content that failed has left it. */
+    /**
+     * The box holds [content] now: every other content that failed has left it. Content that is back
+     * while it is still a retry has not; back later, it stays another write.
+     */
     fun boxHolds(content: T?) {
         val at = now()
         pending.replaceAll { held, sent ->
-            if (!sent.sending && sent.left == null && held != content) sent.copy(left = at) else sent
+            when {
+                sent.sending -> sent
+                held != content -> sent.copy(left = sent.left ?: at)
+                sent.isKept(at) -> sent.copy(left = null)
+                else -> sent
+            }
         }
     }
 
@@ -140,9 +149,13 @@ internal class DeskRetryKey<T : Any>(private val now: () -> Instant = Instant::n
     /** The form these writes were typed into is gone, so whatever is written next is new. */
     fun clear() = pending.clear()
 
-    /** ⛔ A REFUSAL, AND A REQUEST THAT WAS NEVER SENT, POSTED NOTHING. Anything else lost the answer. */
+    /**
+     * ⛔ A REFUSAL, AND A REQUEST THAT WAS NEVER SENT, POSTED NOTHING. Anything else lost the answer.
+     *
+     * ⚠️ EXCEPT [SAVE_IN_PROGRESS]: an earlier try is still being saved, so it may yet be posted.
+     */
     private fun ApiResult.Failure.mayHaveLanded(): Boolean = when (this) {
-        is ApiResult.HttpFailure -> status >= SERVER_ERROR
+        is ApiResult.HttpFailure -> status >= SERVER_ERROR || code == SAVE_IN_PROGRESS
         is ApiResult.NetworkFailure -> cause !is RefreshNotSentException
         is ApiResult.RegionsDegraded, is ApiResult.DecodeFailure -> true
         is ApiResult.Unauthorized, is ApiResult.Forbidden,
@@ -152,6 +165,7 @@ internal class DeskRetryKey<T : Any>(private val now: () -> Instant = Instant::n
 
     private companion object {
         const val SERVER_ERROR = 500
+        const val SAVE_IN_PROGRESS = "desk_save_in_progress"
         val KEPT_FOR: Duration = Duration.ofMinutes(10)
 
         /** How far this device's clock may run ahead of the server's. */

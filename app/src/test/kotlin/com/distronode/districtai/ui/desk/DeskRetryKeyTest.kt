@@ -42,14 +42,17 @@ class DeskRetryKeyTest {
         at(50_000)
         assertEquals("standing in the box it is a retry", first, keys.keyFor("Thanks!"))
         keys.failed(first, lost, box = "")
-        at(50_300)
-        // ⚠️ Typed again, it is still ten minutes from when it left.
-        keys.boxHolds("Thanks!")
         at(50_600)
-        assertEquals(first, keys.keyFor("Thanks!"))
+        keys.boxHolds("Thanks!")
+        at(60_000)
+        assertEquals("back within ten minutes it stands there again", first, keys.keyFor("Thanks!"))
         keys.failed(first, lost, box = "Thanks!")
         keys.boxHolds("Thank you")
-        at(51_201)
+        at(60_500)
+        // ⚠️ Typing goes on: the time is from when it left.
+        keys.boxHolds("Thank you!")
+        at(60_601)
+        keys.boxHolds("Thanks!")
         assertNotEquals(first, keys.keyFor("Thanks!"))
         assertFalse("a key that is gone", keys.failed(first, lost, box = ""))
     }
@@ -108,12 +111,14 @@ class DeskRetryKeyTest {
         }
         listOf(
             ApiResult.HttpFailure(500, "The reply could not be saved."),
+            ApiResult.HttpFailure(409, "Still being saved.", code = "desk_save_in_progress"),
             ApiResult.RegionsDegraded("Try again", listOf("eu")),
             ApiResult.DecodeFailure(IllegalStateException(), "{}"),
             lost,
         ).forEach { assertTrue("$it", maybePosted(it)) }
         listOf(
             ApiResult.HttpFailure(400, "A message is required."),
+            ApiResult.HttpFailure(409, "The Desk is off.", code = "desk_disabled"),
             ApiResult.Unauthorized(null),
             ApiResult.Forbidden("Not your role"),
             ApiResult.NotFound("Ticket not found"),

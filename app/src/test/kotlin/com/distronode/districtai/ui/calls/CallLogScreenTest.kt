@@ -223,6 +223,22 @@ class CallLogScreenTest {
     }
 
     @Test
+    fun `renders the placeholder for a caller without a number`() {
+        val texts = listOf("Inbound SIP Caller", "Outbound Campaign Caller")
+        render(texts.map { testCall(id = it).copy(number = it, from = it, callerName = "Unknown") })
+
+        composeRule.onAllNodesWithText(str(R.string.overview_no_caller_id)).assertCountEquals(2)
+        texts.forEach { composeRule.onNodeWithText(it).assertDoesNotExist() }
+    }
+
+    @Test
+    fun `a contact named like a caller without a number still shows`() {
+        render(listOf(testCall(id = "c1").copy(number = "Inbound SIP Caller", callerName = "Inbound SIP Caller")))
+
+        composeRule.onNodeWithText("Inbound SIP Caller").assertIsDisplayed()
+    }
+
+    @Test
     fun `flags a live call and shows a stale one by its display status`() {
         // The server has already downgraded a stale in-progress call, so a day-old row cannot read
         // as Live here.

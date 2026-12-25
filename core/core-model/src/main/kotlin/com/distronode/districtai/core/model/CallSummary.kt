@@ -123,6 +123,18 @@ data class CallSummary(
 )
 
 /**
+ * Whether [CallSummary.from] is one of the two descriptions the server stores for a caller that sent
+ * no number, rather than a number.
+ *
+ * ⛔ ASK THIS OF `from`, NEVER OF A NAME. The server puts a contact's name in `number` and
+ * `callerName`, and a contact may be called anything, one of these included.
+ */
+val CallSummary.hasNoCallerNumber: Boolean
+    get() = from in NO_CALLER_NUMBER
+
+private val NO_CALLER_NUMBER = setOf("Inbound SIP Caller", "Outbound Campaign Caller")
+
+/**
  * The post-call analysis blob.
  *
  * ⚠️ EVERY FIELD IS OPTIONAL WITH A DEFAULT, DELIBERATELY. `Call.analysis` is a Prisma `Json?`

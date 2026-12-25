@@ -8,6 +8,7 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import com.distronode.districtai.core.model.CallSummary
+import com.distronode.districtai.core.model.hasNoCallerNumber
 import com.distronode.districtai.core.network.ApiResult
 import com.distronode.districtai.core.network.DistrictApi
 import java.time.Duration
@@ -73,7 +74,9 @@ class CallsRepository(
             // empty result is a legitimate "nobody has called yet", which no guard could tell from
             // a broken read anyway.
             is ApiResult.Success -> ApiResult.Success(
-                result.value.filter { it.direction == INBOUND && !it.from.isNullOrBlank() },
+                result.value.filter {
+                    it.direction == INBOUND && !it.from.isNullOrBlank() && !it.hasNoCallerNumber
+                },
             )
             is ApiResult.Failure -> result
         }

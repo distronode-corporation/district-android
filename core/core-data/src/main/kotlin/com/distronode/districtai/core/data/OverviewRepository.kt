@@ -8,6 +8,7 @@ import com.distronode.districtai.core.model.CallSummary
 import com.distronode.districtai.core.model.OverviewMetrics
 import com.distronode.districtai.core.model.OverviewResponse
 import com.distronode.districtai.core.model.WorkspaceRole
+import com.distronode.districtai.core.model.hasNoCallerNumber
 import com.distronode.districtai.core.network.ApiResult
 import com.distronode.districtai.core.network.DistrictApi
 
@@ -90,7 +91,7 @@ class OverviewRepository(private val api: DistrictApi) {
         // The browser prefers a resolved name, falls back to the raw number, and shows an
         // explicit "no caller ID" placeholder rather than the literal "Unknown" the API sends.
         displayName = call.callerName.takeUnless { it.isBlank() || it == UNKNOWN_CALLER }
-            ?: call.from?.takeUnless { it.isBlank() },
+            ?: call.from?.takeUnless { it.isBlank() || call.hasNoCallerNumber },
         outbound = call.direction == DIRECTION_OUTBOUND,
         status = call.status,
         // ⚠️ DERIVED FROM THE DISPLAY STATUS, WHICH IS THE WHOLE POINT. The server has already

@@ -65,6 +65,7 @@ class CallsCallbacksTest {
                 // A row with nothing to call back is not a call-back candidate.
                 call("in-2", direction = "inbound", from = null),
                 call("in-3", direction = "inbound", from = "  "),
+                call("in-4", direction = "inbound", from = "Inbound SIP Caller"),
             ),
         )
 

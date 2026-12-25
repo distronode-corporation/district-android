@@ -322,10 +322,24 @@ class CallDetailScreenTest {
     }
 
     @Test
-    fun `a failed transcript fetch shows why`() {
-        render(content(transcript = TranscriptState.Failed(failure("Transcript unavailable."))))
+    fun `a failed transcript fetch shows why and can be tried again`() {
+        var asked = 0
+        render(
+            content(transcript = TranscriptState.Failed(failure("Transcript unavailable."))),
+            onShowTranscript = { asked++ },
+        )
 
         composeRule.onNodeWithText("Transcript unavailable.").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.overview_retry)).performScrollTo().performClick()
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun `a transcript that trying again cannot bring offers no retry`() {
+        render(content(transcript = TranscriptState.Failed(failure("Not yours.", retryable = false))))
+
+        composeRule.onNodeWithText("Not yours.").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.overview_retry)).assertDoesNotExist()
     }
 
     @Test

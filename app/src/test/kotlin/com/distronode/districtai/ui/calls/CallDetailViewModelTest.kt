@@ -195,6 +195,24 @@ class CallDetailViewModelTest {
     // ── Taps that land before the call, or across a reload ─────────────────────
 
     @Test
+    fun `a transcript that failed is fetched again when asked`() = runTest(dispatcher) {
+        val api = apiWithCall().apply { transcriptResult = ApiResult.HttpFailure(500, "Boom") }
+        val vm = viewModel(api)
+        advanceUntilIdle()
+        vm.loadTranscript()
+        advanceUntilIdle()
+
+        api.transcriptResult = ApiResult.Success(CallTranscriptResponse(success = true, transcript = "Hello."))
+        // Twice: the second tap finds it loading.
+        vm.loadTranscript()
+        vm.loadTranscript()
+        advanceUntilIdle()
+
+        assertEquals("one failed, one tried again", 2, api.transcriptRequests.size)
+        assertEquals(TranscriptState.Loaded("Hello."), (vm.state.value as CallDetailUiState.Content).transcript)
+    }
+
+    @Test
     fun `the transcript is not requested before the call has loaded`() = runTest(dispatcher) {
         val api = apiWithCall()
         val vm = viewModel(api)

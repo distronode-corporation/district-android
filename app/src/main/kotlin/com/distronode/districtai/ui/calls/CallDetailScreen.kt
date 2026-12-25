@@ -35,7 +35,7 @@ import com.distronode.districtai.l10n.serverText
 import com.distronode.districtai.l10n.wireLabel
 import com.distronode.districtai.ui.CenteredState
 import com.distronode.districtai.ui.FailureState
-import com.distronode.districtai.ui.resolve
+import com.distronode.districtai.ui.InlineFailure
 
 /**
  * One call in full.
@@ -230,10 +230,11 @@ private fun TranscriptSection(state: CallDetailUiState.Content, onShowTranscript
             modifier = Modifier.testTag(CALL_DETAIL_NO_TRANSCRIPT_DESCRIPTION),
         )
 
-        is TranscriptState.Failed -> Text(
-            text = transcript.failure.message.resolve(),
-            style = MaterialTheme.typography.bodySmall,
-            color = DistrictTheme.colors.destructive,
+        is TranscriptState.Failed -> InlineFailure(
+            title = null,
+            failure = transcript.failure,
+            onRetry = onShowTranscript,
+            description = CALL_DETAIL_TRANSCRIPT_FAILURE_DESCRIPTION,
         )
     }
 }
@@ -272,4 +273,5 @@ const val CALL_DETAIL_LOADING_DESCRIPTION: String = "district-call-detail-loadin
 const val CALL_DETAIL_FAILURE_DESCRIPTION: String = "district-call-detail-failure"
 const val CALL_DETAIL_SHOW_TRANSCRIPT_DESCRIPTION: String = "district-call-detail-show-transcript"
 const val CALL_DETAIL_TRANSCRIPT_DESCRIPTION: String = "district-call-detail-transcript"
+const val CALL_DETAIL_TRANSCRIPT_FAILURE_DESCRIPTION: String = "district-call-detail-transcript-failure"
 const val CALL_DETAIL_NO_TRANSCRIPT_DESCRIPTION: String = "district-call-detail-no-transcript"

@@ -91,6 +91,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 - A caller that sent no number reads as "No caller ID" on the overview, in the call log and on the
   call's screen, not as the service's own description of such a call, and the dialler no longer
   offers to call it back.
+- A call's transcript that could not be loaded can be tried again on the call's screen. It showed
+  only the reason.
 - A placed call the other side has hung up, or that failed to connect, gives the audio back at
   once instead of when its screen is closed. An answered call whose room closes on its own is over
   at once too, so it no longer keeps later calls from ringing.

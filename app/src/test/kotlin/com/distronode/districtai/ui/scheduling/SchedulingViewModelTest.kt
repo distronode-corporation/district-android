@@ -401,10 +401,7 @@ class SchedulingViewModelTest {
 
     @Test
     fun `a 429 on the hand-off never echoes the server's machine token`() = runTest {
-        // ⛔ THE ONE PLACE THE SHARED MAPPING WOULD PRINT snake_case ON A CUSTOMER'S PHONE. This
-        // route's 429 body is `{"error":"rate_limited","message":"…"}` — the human half lives in
-        // `message`, which `ApiErrorEnvelope` does not model — so `RateLimited.message` carries
-        // `rate_limited` and `toFailureText` renders it verbatim.
+        // ⛔ WHATEVER THE FAILURE CARRIES, this screen words the hand-off's limit itself.
         val api = api {
             schedulingApi.schedulingStatusResult = ApiResult.Success(
                 SchedulingStatusResponse(eligible = true, canManage = true, tenant = readyTenant),

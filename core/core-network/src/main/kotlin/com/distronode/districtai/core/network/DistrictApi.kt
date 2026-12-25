@@ -1597,8 +1597,7 @@ interface SchedulingApi {
      * not the generic permission wording.
      *
      * ⚠️ **429** IS 10/MIN PER ACCOUNT AND ITS BODY IS `{"error":"rate_limited","message":"…"}`.
-     * ⛔ `error` THERE IS A MACHINE TOKEN, so [ApiErrorEnvelope] surfaces the snake_case string and
-     * a caller that showed it verbatim would print `rate_limited` on a customer's phone.
+     * ⛔ `error` THERE IS A MACHINE TOKEN; [ApiErrorEnvelope.sentence] reads the sentence instead.
      */
     suspend fun schedulingHandOff(
         request: SchedulingHandOffRequest,

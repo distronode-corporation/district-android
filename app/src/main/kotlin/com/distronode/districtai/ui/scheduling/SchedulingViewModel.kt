@@ -277,15 +277,10 @@ class SchedulingViewModel(
          * somebody their workspace is not admitted when their session has lapsed would send them
          * looking for a colleague who cannot help.
          *
-         * ⛔ AND THE 429 SENTENCE IS OURS BECAUSE THE SERVER'S IS A MACHINE TOKEN. This route's
-         * body is `{"error":"rate_limited","message":"…"}` — the human half is in `message`, which
-         * [com.distronode.districtai.core.network.ApiErrorEnvelope] does not model, so
-         * `RateLimited.message` carries the snake_case string and the shared mapping (which renders
-         * it verbatim) would print `rate_limited` on a customer's phone. ⚠️ It is also a DIFFERENT
-         * limit from the enable route's: ten a minute for the ACCOUNT, not five an hour for the
-         * workspace, so it gets its own wording rather than reusing
-         * `scheduling_too_many_attempts`, which would be a sentence about a budget that was never
-         * spent.
+         * ⛔ AND THE 429 SENTENCE IS OURS. ⚠️ It is a DIFFERENT limit from the enable route's: ten a
+         * minute for the ACCOUNT, not five an hour for the workspace, so it gets its own wording
+         * rather than reusing `scheduling_too_many_attempts`, which would be a sentence about a
+         * budget that was never spent.
          */
         internal fun dashboardNotice(failure: ApiResult.Failure): UiText = when {
             failure is ApiResult.Forbidden -> UiText.Resource(R.string.failure_signed_out)

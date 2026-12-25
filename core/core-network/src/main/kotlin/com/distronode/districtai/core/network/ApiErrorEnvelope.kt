@@ -5,11 +5,13 @@
 package com.distronode.districtai.core.network
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Every error body this API can produce, as one lenient shape.
  *
- * ⛔ THERE ARE THREE ENVELOPES, NOT ONE, AND WHICH ONE ARRIVES DEPENDS ON WHICH LAYER FAILED
+ * ⛔ THERE ARE SEVERAL ENVELOPES, NOT ONE, AND WHICH ONE ARRIVES DEPENDS ON WHICH LAYER FAILED
  * RATHER THAN ON WHICH ROUTE WAS CALLED. Surveyed against the handlers:
  *
  *   `{ success: false, error }`   a route's OWN 400 or 500 — analytics, timeline, hq,
@@ -21,6 +23,10 @@ import kotlinx.serialization.Serializable
  *                                 conversations' 500 sends `code: "INTERNAL_ERROR"`, and
  *                                 workspace/list's 503 sends `code: "REGIONS_DEGRADED"` plus
  *                                 a `degradedRegions` array
+ *
+ * ⚠️ AND A FEW ROUTES SPLIT THE SENTENCE FROM THE CODE: the native sign-in and device routes and
+ * the dashboard hand-offs answer `{ error: "rate_limited", code: "rate_limited", message:
+ * "<sentence>" }`. [sentence] is the one place that decides which of the keys is shown.
  *
  * ⛔ SO A SINGLE STRICT `{success, error}` DTO WOULD THROW ON EVERY 401, 403 AND 404 IN THE
  * ENTIRE API, on hq's 429, and on conversations' 500 — turning an authorisation failure into
@@ -42,14 +48,21 @@ data class ApiErrorEnvelope(
      */
     val success: Boolean? = null,
     /**
-     * The human-readable message. ⚠️ WRITTEN FOR AN OPERATOR, and safe to show: the server
-     * routes 5xx text through `apiServerError`, which logs the real exception and returns a
-     * generic sentence precisely so stack traces and DSNs never cross the API boundary. Do
-     * not assume it is localised — it is English, server-side.
+     * The human-readable message, except on the routes that send [message]. ⚠️ WRITTEN FOR AN
+     * OPERATOR, and safe to show: the server routes 5xx text through `apiServerError`, which logs
+     * the real exception and returns a generic sentence precisely so stack traces and DSNs never
+     * cross the API boundary. Do not assume it is localised — it is English, server-side.
      */
     val error: String? = null,
     /** Machine-readable, e.g. "INTERNAL_ERROR", "REGIONS_DEGRADED". Only the newer helpers send it. */
     val code: String? = null,
+    /**
+     * The sentence of a route that puts a machine code in [error].
+     *
+     * ⚠️ A [JsonElement], NOT A STRING: one wrongly typed key fails the whole decode, and losing
+     * [error] and [code] over a key most routes never send would be the worse answer.
+     */
+    val message: JsonElement? = null,
     /**
      * The workspace's Stripe subscription status, on a 402 `subscription_inactive`.
      *
@@ -77,6 +90,18 @@ data class ApiErrorEnvelope(
      */
     val degradedRegions: List<String> = emptyList(),
 ) {
+    /**
+     * The sentence to show, or null when the body carries none.
+     *
+     * [message] wins. ⛔ AN [error] THAT ONLY REPEATS THE CODE IS NO SENTENCE: `rate_limited` must
+     * never reach a screen, so the caller falls back instead.
+     *
+     * @param code the refusal's code, from the body or the header.
+     */
+    fun sentence(code: String?): String? =
+        (message as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+            ?: error?.takeIf { it.isNotBlank() && it != code }
+
     companion object {
         /** Shown when the body was empty, truncated, or not JSON — so the UI always has a sentence. */
         const val FALLBACK_MESSAGE: String = "Something went wrong. Please try again."

@@ -649,7 +649,7 @@ class WorkflowsViewModelTest {
 
     @Test
     fun `a refused toggle that lands during a reload leaves the fresh list as the server sent it`() = runTest {
-        val api = api().apply { workflowToggleResult = ApiResult.HttpFailure(500, "Server error") }
+        val api = api().apply { workflowToggleResult = ApiResult.HttpFailure(409, "Refused") }
         val vm = viewModel(api)
         advanceUntilIdle()
 

@@ -275,8 +275,10 @@ class WorkflowsLostAnswerTest {
     @Test
     fun `another switch, taken or refused, leaves a lost answer open`() = runTest {
         for (answer in listOf(accepted, refused)) {
-            val rows = list(true).value.workflows
-            val both = ApiResult.Success(WorkflowListResponse(workflows = rows + rows.map { it.copy(id = "wf-2") }))
+            val one = list(true).value
+            val both = ApiResult.Success(
+                one.copy(workflows = one.workflows + one.workflows.map { it.copy(id = "wf-2") }),
+            )
             val api = Api(list = Route(both), toggle = Route(lost, answer))
             val vm = opened(api)
             switch(vm, active = false)

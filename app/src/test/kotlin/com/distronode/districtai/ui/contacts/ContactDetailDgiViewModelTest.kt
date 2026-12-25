@@ -252,6 +252,22 @@ class ContactDetailDgiViewModelTest {
     }
 
     @Test
+    fun `a contact never researched is offered a run and never polled`() = runTest {
+        // Null means no dossier and none queued, so there is nothing to wait for.
+        val api = api(dgiStatus = null)
+        val vm = viewModel(api)
+        runCurrent()
+        val afterLoad = api.contactRequestCount
+
+        tick()
+        tick()
+
+        assertEquals(afterLoad, api.contactRequestCount)
+        assertNull(content(vm).contact.dgiStatus)
+        assertTrue(content(vm).contact.dgiOfferable)
+    }
+
+    @Test
     fun `polling starts after an enrich, and never re-triggers the billable write`() = runTest {
         val api = api()
         val vm = viewModel(api)

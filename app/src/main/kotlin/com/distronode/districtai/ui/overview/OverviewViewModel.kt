@@ -14,6 +14,7 @@ import com.distronode.districtai.core.data.SetupRepository
 import com.distronode.districtai.core.data.WorkspaceRepository
 import com.distronode.districtai.core.data.WorkspaceState
 import com.distronode.districtai.R
+import com.distronode.districtai.core.model.WorkspaceEntry
 import com.distronode.districtai.core.network.ApiResult
 import com.distronode.districtai.ui.UiText
 import com.distronode.districtai.ui.toFailureText
@@ -97,6 +98,22 @@ class OverviewViewModel(
     fun selectWorkspace(workspaceId: String) {
         workspaceRepository.select(workspaceId)
         load()
+    }
+
+    /**
+     * The members screen renamed a workspace: its name here changes with it, and so does the widget's.
+     *
+     * ⛔ NO READ. One that failed would take the overview, and everything opened from it, off the
+     * screen for a change that was saved. [name] is the service's own echo.
+     */
+    fun workspaceRenamed(workspaceId: String, name: String) {
+        val current = _state.value as? OverviewUiState.Content ?: return
+        fun WorkspaceEntry.renamed() = if (id == workspaceId) copy(name = name) else this
+        _state.value = current.copy(
+            workspaces = current.workspaces.map { it.renamed() },
+            active = current.active.renamed(),
+        )
+        if (current.active.id == workspaceId) widget?.workspaceRead()?.show(workspaceId, name)
     }
 
     private suspend fun loadOverview(workspaces: WorkspaceState, widgetRead: HomeWidgetPublisher.WorkspaceRead?) {

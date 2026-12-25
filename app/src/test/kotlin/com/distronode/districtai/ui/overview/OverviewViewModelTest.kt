@@ -453,6 +453,40 @@ class OverviewViewModelTest {
     }
 
     @Test
+    fun `a rename shows at once, with no read, and only on its own workspace`() = runTest(dispatcher) {
+        val api = FakeDistrictApi().apply {
+            workspaceListResult = ApiResult.Success(
+                WorkspaceListResponse(
+                    success = true,
+                    workspaces = listOf(entry("ws-a", "Alpha"), entry("ws-b", "Bravo")),
+                ),
+            )
+        }
+        val widget = PublisherHarness()
+        val vm = OverviewViewModel(
+            workspaceRepository = WorkspaceRepository(api, FakeStore()),
+            overviewRepository = OverviewRepository(api),
+            widget = widget.publisher,
+        )
+        vm.workspaceRenamed("ws-a", "Too early")
+        assertEquals("nothing is shown yet", OverviewUiState.Loading, vm.state.value)
+        advanceUntilIdle()
+
+        vm.workspaceRenamed("ws-a", "Alpha North")
+        val state = vm.state.value as OverviewUiState.Content
+        assertEquals("Alpha North", state.active.name)
+        assertEquals(listOf("Alpha North", "Bravo"), state.workspaces.map { it.name })
+        assertEquals("Alpha North", widget.store.snapshot?.workspaceName)
+        assertEquals(1, api.overviewRequests.size)
+
+        vm.workspaceRenamed("ws-b", "Bravo South")
+        val other = vm.state.value as OverviewUiState.Content
+        assertEquals("Alpha North", other.active.name)
+        assertEquals(listOf("Alpha North", "Bravo South"), other.workspaces.map { it.name })
+        assertEquals("the widget names the active one", "Alpha North", widget.store.snapshot?.workspaceName)
+    }
+
+    @Test
     fun `a first load shows Loading`() = runTest(dispatcher) {
         val vm = viewModel(FakeDistrictApi())
 

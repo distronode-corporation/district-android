@@ -11,19 +11,29 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import com.distronode.districtai.R
 import com.distronode.districtai.core.designsystem.ButtonVariant
 import com.distronode.districtai.core.designsystem.ContentContainer
 import com.distronode.districtai.core.designsystem.DistrictButton
+import com.distronode.districtai.core.designsystem.DistrictCard
 import com.distronode.districtai.core.designsystem.DistrictScaffold
 import com.distronode.districtai.core.designsystem.DistrictTheme
 import com.distronode.districtai.core.media.CallConnectionState
@@ -69,11 +79,23 @@ fun InCallScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(DistrictTheme.spacing.row),
             ) {
-                Spacer(modifier = Modifier.weight(1f))
-                Callee(call)
-                PhaseLine(call)
-                if (call.reconnecting) ReconnectingBanner()
-                Spacer(modifier = Modifier.weight(1f))
+                // ⛔ ONLY THIS PART SCROLLS. On a phone held sideways the notice took the height Hang up needed.
+                // ⚠️ The two spacers share what the screen has left, and are nothing once this part scrolls.
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(DistrictTheme.spacing.row),
+                ) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    Callee(call)
+                    PhaseLine(call)
+                    if (call.reconnecting) ReconnectingBanner()
+                    Spacer(modifier = Modifier.weight(1f))
+                    if (call.unheard) UnheardNotice(handlers.microphoneAccess)
+                }
                 if (call.ended) EndedActions(handlers) else LiveControls(call, handlers)
             }
         }
@@ -177,6 +199,37 @@ private fun ReconnectingBanner() {
 }
 
 /**
+ * The call is up and this side is not heard.
+ *
+ * ⛔ SAID ON THE CALL, NEVER LEFT TO THE MUTE BUTTON: "Unmute" reads as a choice the person made.
+ *
+ * ⚠️ SCROLLED INTO VIEW ONCE, WHEN IT APPEARS: on a phone held sideways it starts below what is visible.
+ * After that the scrolling is the person's own.
+ */
+@Composable
+private fun UnheardNotice(access: MicrophoneAccess) {
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(Unit) { requester.bringIntoView() }
+    DistrictCard(modifier = Modifier.bringIntoViewRequester(requester).testTag(IN_CALL_UNHEARD_DESCRIPTION)) {
+        Text(
+            text = stringResource(access.step.message),
+            style = MaterialTheme.typography.bodySmall,
+            color = DistrictTheme.colors.mutedForeground,
+            // ⚠️ A polite live region, on the sentence alone: TalkBack reads it when it appears or changes.
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        DistrictButton(
+            text = stringResource(access.step.button),
+            onClick = access.onPress,
+            modifier = Modifier
+                .padding(top = DistrictTheme.spacing.tight)
+                .fillMaxWidth()
+                .testTag(IN_CALL_ALLOW_MIC_DESCRIPTION),
+        )
+    }
+}
+
+/**
  * Mute, speaker, hang up.
  *
  * ⚠️ THREE CONTROLS, AND THE ABSENT FOURTH IS THE POINT — see the ⛔ on the screen. A softphone
@@ -192,7 +245,8 @@ private fun LiveControls(call: ActiveCallUiState, handlers: DialerHandlers) {
             text = stringResource(
                 if (call.micEnabled) R.string.call_mic_on else R.string.call_mic_off,
             ),
-            onClick = handlers.onToggleMicrophone,
+            // ⚠️ Unmute on a call that has had no microphone yet is the same wish as the notice's button.
+            onClick = if (call.unheard) handlers.microphoneAccess.onPress else handlers.onToggleMicrophone,
             variant = ButtonVariant.Secondary,
             modifier = Modifier
                 .weight(1f)
@@ -240,6 +294,8 @@ const val IN_CALL_ENDED_DESCRIPTION: String = "district-call-ended"
 const val IN_CALL_TIMER_DESCRIPTION: String = "district-call-timer"
 const val IN_CALL_LOG_NOTICE_DESCRIPTION: String = "district-call-log-notice"
 const val IN_CALL_RECONNECTING_DESCRIPTION: String = "district-call-reconnecting"
+const val IN_CALL_UNHEARD_DESCRIPTION: String = "district-call-unheard"
+const val IN_CALL_ALLOW_MIC_DESCRIPTION: String = "district-call-allow-mic"
 const val IN_CALL_MIC_DESCRIPTION: String = "district-call-mic"
 const val IN_CALL_SPEAKER_DESCRIPTION: String = "district-call-speaker"
 const val IN_CALL_HANG_UP_DESCRIPTION: String = "district-call-hang-up"

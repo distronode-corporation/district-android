@@ -111,7 +111,7 @@ class DeskRetryKeyTest {
         }
         listOf(
             ApiResult.HttpFailure(500, "The reply could not be saved."),
-            ApiResult.HttpFailure(409, "Still being saved.", code = "desk_save_in_progress"),
+            ApiResult.HttpFailure(409, "Still being saved.", code = "ticket_opening"),
             ApiResult.RegionsDegraded("Try again", listOf("eu")),
             ApiResult.DecodeFailure(IllegalStateException(), "{}"),
             lost,

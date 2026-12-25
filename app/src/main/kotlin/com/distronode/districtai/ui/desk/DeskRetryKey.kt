@@ -152,10 +152,10 @@ internal class DeskRetryKey<T : Any>(private val now: () -> Instant = Instant::n
     /**
      * ⛔ A REFUSAL, AND A REQUEST THAT WAS NEVER SENT, POSTED NOTHING. Anything else lost the answer.
      *
-     * ⚠️ EXCEPT [SAVE_IN_PROGRESS]: an earlier try is still being saved, so it may yet be posted.
+     * ⚠️ EXCEPT [STILL_OPENING]: an earlier try is still being saved, so it may yet be posted.
      */
     private fun ApiResult.Failure.mayHaveLanded(): Boolean = when (this) {
-        is ApiResult.HttpFailure -> status >= SERVER_ERROR || code == SAVE_IN_PROGRESS
+        is ApiResult.HttpFailure -> status >= SERVER_ERROR || code == STILL_OPENING
         is ApiResult.NetworkFailure -> cause !is RefreshNotSentException
         is ApiResult.RegionsDegraded, is ApiResult.DecodeFailure -> true
         is ApiResult.Unauthorized, is ApiResult.Forbidden,
@@ -165,7 +165,7 @@ internal class DeskRetryKey<T : Any>(private val now: () -> Instant = Instant::n
 
     private companion object {
         const val SERVER_ERROR = 500
-        const val SAVE_IN_PROGRESS = "desk_save_in_progress"
+        const val STILL_OPENING = "ticket_opening"
         val KEPT_FOR: Duration = Duration.ofMinutes(10)
 
         /** How far this device's clock may run ahead of the server's. */

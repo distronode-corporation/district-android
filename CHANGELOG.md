@@ -83,8 +83,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   read the general code beside the answer's name, so it never matched.
 - A refused account change or number filing that comes without a sentence says what the screen knows
   about it, instead of "Something went wrong. Please try again."
-- An error on the devices list, a dashboard hand-off and other account requests shows its sentence
-  in English instead of a code such as `rate_limited`.
+- An error on the devices list, when a device or all of them are signed out, and when the scheduling
+  dashboard is opened shows its sentence in English instead of a code such as `rate_limited`.
 - A placed call that loses its connection for good is ended at the carrier at once. Until now the
   other phone could stay on the call until you pressed Hang up or left the screen (#245). If your
   phone is offline at that moment, the request goes out again when you press Hang up, close the

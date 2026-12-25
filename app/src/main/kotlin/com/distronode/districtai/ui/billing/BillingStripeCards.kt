@@ -350,27 +350,28 @@ internal fun OtherWorkspaceNote() {
  * ⛔ THE SECOND WAY A WORKSPACE LOSES ITS PHONE LINE, and not the overage card's: see
  * [StripeBilling.overageSpendCapExceeded]. No other screen of this app would say so.
  *
- * ⛔ DRAWN ONLY WHEN THE SETTING WAS READ. The service answers `overagePolicy` from the same row and
- * leaves it null when it could not read it; a null cap beside that is unknown, not "no cap".
+ * ⛔ AN UNREAD CAP IS NOT "NO CAP". The service answers `overagePolicy` from the same row and leaves it
+ * null when it could not read it, and one that does not know the cap leaves `overageSpendCapExceeded` out.
  */
 @Composable
 internal fun SpendCapCard(detail: StripeBilling) {
-    if (detail.overagePolicy == null && !detail.overageSpendCapExceeded) return
+    val exceeded = detail.overageSpendCapExceeded == true
+    val known = detail.overagePolicy != null && detail.overageSpendCapExceeded != null
+    // ⛔ NULL AND 0 ARE DIFFERENT: 0 is a ceiling of nothing. ⚠️ Our own setting, in cents, with no
+    // currency on it.
+    val ceiling = detail.overageSpendCapCents?.let {
+        val amount = stringResource(R.string.billing_amount, formatCents(it.toLong(), appLanguage()))
+        stringResource(R.string.billing_spend_cap_set, amount)
+    } ?: if (known) stringResource(R.string.billing_spend_cap_none) else null
+    if (ceiling == null && !exceeded) return
     DistrictCard(
         modifier = Modifier
             .padding(horizontal = DistrictTheme.spacing.gutter)
             .testTag(BILLING_SPEND_CAP_DESCRIPTION),
     ) {
         Eyebrow(stringResource(R.string.billing_spend_cap_title))
-        SpendCapLine(
-            // ⛔ NULL AND 0 ARE DIFFERENT: 0 is a ceiling of nothing. ⚠️ Our own setting, in cents, with
-            // no currency on it.
-            detail.overageSpendCapCents?.let {
-                val amount = stringResource(R.string.billing_amount, formatCents(it.toLong(), appLanguage()))
-                stringResource(R.string.billing_spend_cap_set, amount)
-            } ?: stringResource(R.string.billing_spend_cap_none),
-        )
-        if (detail.overageSpendCapExceeded) {
+        if (ceiling != null) SpendCapLine(ceiling)
+        if (exceeded) {
             DistrictBadge(
                 text = stringResource(R.string.billing_spend_cap_blocked),
                 tone = Tone.Danger,

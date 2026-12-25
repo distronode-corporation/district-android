@@ -186,8 +186,11 @@ data class StripeBilling(
      *
      * ⚠️ NOT PUBLISHED BY `/api/district/workspace/billing`, unlike [overageCapExceeded]. There is
      * no Stripe-independent copy of this field to fall back on during a Stripe outage.
+     *
+     * ⛔ NULL WHEN THE ANSWER DID NOT NAME IT, and then it knows nothing of [overageSpendCapCents]
+     * either: a null cap beside that is unknown, not "no cap".
      */
-    val overageSpendCapExceeded: Boolean = false,
+    val overageSpendCapExceeded: Boolean? = null,
 )
 
 /**

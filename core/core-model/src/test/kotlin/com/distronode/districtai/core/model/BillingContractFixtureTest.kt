@@ -188,7 +188,7 @@ class BillingContractFixtureTest {
         // that conflated "a cap exists" with "the cap is hit" would show an outage banner to every
         // customer who ever set one.
         assertEquals(5000, detail.overageSpendCapCents)
-        assertFalse(detail.overageSpendCapExceeded)
+        assertEquals(false, detail.overageSpendCapExceeded)
     }
 
     @Test
@@ -230,6 +230,7 @@ class BillingContractFixtureTest {
             assertNull(degraded.businessProfile)
             assertNull(degraded.taxIds)
             assertNull(degraded.usageWorkspaceId)
+            assertNull(degraded.overageSpendCapExceeded)
             assertNull(degraded.overagePolicy)
             assertFalse(degraded.overageCapExceeded)
             assertNull(degraded.customerId)

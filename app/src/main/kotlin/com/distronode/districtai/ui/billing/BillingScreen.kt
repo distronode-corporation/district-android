@@ -172,7 +172,8 @@ private fun StripeSection(
             // ⚠️ FIRST, because everything under it is about the workspace the answer names.
             if (stripe.otherWorkspace) ContentContainer { OtherWorkspaceNote() }
             ContentContainer { SubscriptionsCard(stripe.detail) }
-            ContentContainer { SpendCapCard(stripe.detail) }
+            // ⛔ Not another workspace's: "calls are declined" would be said of the wrong phone line.
+            if (!stripe.otherWorkspace) ContentContainer { SpendCapCard(stripe.detail) }
             ContentContainer { InvoicesCard(stripe.detail, onOpenInvoice) }
         }
         StripeSectionState.NotAllowed -> Unit

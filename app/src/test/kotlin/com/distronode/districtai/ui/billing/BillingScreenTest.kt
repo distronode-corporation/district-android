@@ -349,11 +349,13 @@ class BillingScreenTest {
     }
 
     @Test
-    fun `another workspace's bill is named as that, and no meter is measured against it`() {
-        render(content(stripe = StripeSectionState.Ready(detail, otherWorkspace = true)))
+    fun `another workspace's bill is named as that, and neither its allowance nor its cap is drawn`() {
+        val capped = detail.copy(overagePolicy = "auto_bill", overageSpendCapExceeded = true)
+        render(content(stripe = StripeSectionState.Ready(capped, otherWorkspace = true)))
 
         composeRule.onNodeWithTag(BILLING_OTHER_WORKSPACE_DESCRIPTION).assertIsDisplayed()
         composeRule.onNodeWithText(str(R.string.billing_meter_used, "1522.75")).assertIsDisplayed()
+        composeRule.onAllNodesWithTag(BILLING_SPEND_CAP_DESCRIPTION, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test
@@ -391,13 +393,21 @@ class BillingScreenTest {
         composeRule.onNodeWithText(str(R.string.billing_spend_cap_set, "$0.00")).assertExists()
         composeRule.onAllNodesWithTag(BILLING_SPEND_CAP_BLOCKED_DESCRIPTION).assertCountEquals(0)
 
-        // ⛔ The service could not read the setting: nothing is claimed about it.
-        state.value = content(stripe = capState(policy = null, cents = null))
-        composeRule.onAllNodesWithTag(BILLING_SPEND_CAP_DESCRIPTION).assertCountEquals(0)
+        // ⛔ The setting was not read, or the service does not know it: nothing is claimed about it.
+        for (unread in listOf(capState(policy = null, cents = null), capState("auto_bill", null, exceeded = null))) {
+            state.value = content(stripe = unread)
+            composeRule.onAllNodesWithTag(BILLING_SPEND_CAP_DESCRIPTION).assertCountEquals(0)
+        }
+
+        // Declined calls are said all the same, without a word about the ceiling.
+        state.value = content(stripe = capState(policy = null, cents = null, exceeded = true))
+        composeRule.onNodeWithTag(BILLING_SPEND_CAP_BLOCKED_DESCRIPTION).assertExists()
+        composeRule.onAllNodesWithText(str(R.string.billing_spend_cap_none)).assertCountEquals(0)
     }
 
-    private fun capState(policy: String?, cents: Int?) =
-        StripeSectionState.Ready(detail.copy(overagePolicy = policy, overageSpendCapCents = cents))
+    private fun capState(policy: String?, cents: Int?, exceeded: Boolean? = false) = StripeSectionState.Ready(
+        detail.copy(overagePolicy = policy, overageSpendCapCents = cents, overageSpendCapExceeded = exceeded),
+    )
 
     // ── Subscriptions: renews vs ends, cents, discount ───────────────────────
 

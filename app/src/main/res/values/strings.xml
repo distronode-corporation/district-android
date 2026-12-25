@@ -409,6 +409,7 @@
     <string name="hq_send">Send</string>
     <string name="hq_thinking">Thinking…</string>
     <string name="hq_title">District HQ</string>
+    <string name="hq_voice_already_handled">This change was already handled.</string>
     <string name="hq_voice_applied">Done.</string>
     <string name="hq_voice_busy">Voice can\'t start during a call or a meeting.</string>
     <string name="hq_voice_cancel">Cancel</string>
@@ -418,6 +419,7 @@
     <string name="hq_voice_ended">Voice ended.</string>
     <string name="hq_voice_ended_interrupted">Voice ended because a call or another app took the audio.</string>
     <string name="hq_voice_ended_timeout">The 30-minute voice session has ended.</string>
+    <string name="hq_voice_expired">This change expired before it was confirmed. Ask again to make it.</string>
     <string name="hq_voice_failed">The change could not be made.</string>
     <string name="hq_voice_hold_to_talk">Hold to talk</string>
     <string name="hq_voice_join_failed">Voice couldn\'t connect. Try again.</string>

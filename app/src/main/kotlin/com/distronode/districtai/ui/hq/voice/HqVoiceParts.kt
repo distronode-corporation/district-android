@@ -25,6 +25,7 @@ import com.distronode.districtai.core.designsystem.DistrictButton
 import com.distronode.districtai.core.designsystem.DistrictCard
 import com.distronode.districtai.core.designsystem.DistrictTheme
 import com.distronode.districtai.core.model.HqResolutionStatus
+import com.distronode.districtai.ui.resolve
 
 /** One change HQ proposed by voice. ⛔ The summary is the subject, never the tool name. */
 @Composable
@@ -48,29 +49,46 @@ internal fun ProposalCard(card: HqVoiceProposalCard, canConfirm: Boolean, action
                 modifier = Modifier.padding(top = DistrictTheme.spacing.tight),
             )
         } else {
-            Row(
-                modifier = Modifier.padding(top = DistrictTheme.spacing.tight),
-                horizontalArrangement = Arrangement.spacedBy(DistrictTheme.spacing.tight),
-            ) {
-                if (canConfirm) {
-                    DistrictButton(
-                        text = stringResource(R.string.hq_voice_confirm),
-                        onClick = { actions.onConfirm(card.id) },
-                        size = ButtonSize.Sm,
-                        enabled = !card.isWorking,
-                        modifier = Modifier.testTag(hqVoiceConfirmTag(card.id)),
-                    )
-                }
-                DistrictButton(
-                    text = stringResource(R.string.hq_voice_cancel),
-                    onClick = { actions.onCancel(card.id) },
-                    variant = ButtonVariant.Ghost,
-                    size = ButtonSize.Sm,
-                    enabled = !card.isWorking,
-                    modifier = Modifier.testTag(hqVoiceCancelTag(card.id)),
+            card.refusal?.let {
+                Text(
+                    text = it.resolve(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (card.isOver) {
+                        DistrictTheme.colors.mutedForeground
+                    } else {
+                        DistrictTheme.colors.destructive
+                    },
+                    modifier = Modifier.padding(top = DistrictTheme.spacing.tight),
                 )
             }
+            if (!card.isOver) ProposalControls(card, canConfirm, actions)
         }
+    }
+}
+
+@Composable
+private fun ProposalControls(card: HqVoiceProposalCard, canConfirm: Boolean, actions: HqVoiceActions) {
+    Row(
+        modifier = Modifier.padding(top = DistrictTheme.spacing.tight),
+        horizontalArrangement = Arrangement.spacedBy(DistrictTheme.spacing.tight),
+    ) {
+        if (canConfirm) {
+            DistrictButton(
+                text = stringResource(R.string.hq_voice_confirm),
+                onClick = { actions.onConfirm(card.id) },
+                size = ButtonSize.Sm,
+                enabled = !card.isWorking,
+                modifier = Modifier.testTag(hqVoiceConfirmTag(card.id)),
+            )
+        }
+        DistrictButton(
+            text = stringResource(R.string.hq_voice_cancel),
+            onClick = { actions.onCancel(card.id) },
+            variant = ButtonVariant.Ghost,
+            size = ButtonSize.Sm,
+            enabled = !card.isWorking,
+            modifier = Modifier.testTag(hqVoiceCancelTag(card.id)),
+        )
     }
 }
 

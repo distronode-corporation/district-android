@@ -6,18 +6,23 @@ package com.distronode.districtai.ui.hq.voice
 
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import com.distronode.districtai.R
 import com.distronode.districtai.core.media.HqVoiceEngineEvent
 import com.distronode.districtai.core.model.HqConfirmResponse
 import com.distronode.districtai.core.model.HqResolutionStatus
+import com.distronode.districtai.core.model.HqVoiceProposal
 import com.distronode.districtai.core.network.ApiResult
 import com.distronode.districtai.core.network.testing.FakeHqVoiceApi
+import com.distronode.districtai.ui.UiText
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -78,24 +83,17 @@ class HqVoiceSessionEndTest : HqVoiceSessionCase() {
     }
 
     @Test
-    fun `a declined or failed tap confirm reads as not applied, and a viewer cannot confirm`() = runTest {
+    fun `a change that was not made reads as not applied, and a viewer cannot confirm`() = runTest {
         val session = session()
         toLive(session)
         engine.propose()
-        engine.propose(proposal.replace("p1", "p2"))
         runCurrent()
 
         hq.hqConfirmResult = confirmed(executed = false)
         session.confirm("p1")
         runCurrent()
-        hq.hqConfirmResult = ApiResult.NetworkFailure(IOException("offline"))
-        session.confirm("p2")
-        runCurrent()
 
-        assertEquals(
-            listOf(HqResolutionStatus.FAILED, HqResolutionStatus.FAILED),
-            session.state.value.proposals.map { it.outcome },
-        )
+        assertEquals(HqResolutionStatus.FAILED, session.state.value.proposals.single().outcome)
 
         val viewer = session(canConfirm = false)
         toLive(viewer)
@@ -104,8 +102,65 @@ class HqVoiceSessionEndTest : HqVoiceSessionCase() {
         viewer.confirm("p1")
         runCurrent()
         assertNull(viewer.state.value.proposals.single().outcome)
-        assertEquals(2, hq.hqConfirms.size)
+        assertEquals(1, hq.hqConfirms.size)
     }
+
+    /** ⛔ The change may have been made: the card stays open, and the next tap says what became of it. */
+    @Test
+    fun `a tap whose answer was lost keeps the card open`() = runTest {
+        val session = session()
+        toLive(session)
+        engine.propose()
+        runCurrent()
+
+        hq.hqConfirmResult = ApiResult.NetworkFailure(IOException("offline"))
+        session.confirm("p1")
+        runCurrent()
+        val open = session.state.value.proposals.single()
+        assertNull(open.outcome)
+        assertNotNull(open.refusal)
+        assertTrue(open.isOpen)
+
+        hq.hqConfirmResult = refusal(409, "already_resolved")
+        session.confirm("p1")
+        runCurrent()
+        session.confirm("p1")
+        runCurrent()
+        val over = session.state.value.proposals.single()
+        assertEquals(UiText.Resource(R.string.hq_voice_already_handled), over.refusal)
+        assertTrue(over.isOver)
+        assertEquals(2, hq.hqConfirms.size)
+
+        engine.propose("""{"type":"HQ_PROPOSAL_RESOLVED","proposalId":"p1","status":"applied","via":"voice"}""")
+        runCurrent()
+        assertEquals(HqResolutionStatus.APPLIED, session.state.value.proposals.single().outcome)
+    }
+
+    /** ⛔ Resolved by voice while the tap was on its way: its refusal does not replace the outcome. */
+    @Test
+    fun `a refused tap does not replace what the voice did`() {
+        val card = HqVoiceProposalCard(
+            HqVoiceProposal("p1", "update_persona", JsonObject(emptyMap()), "S"),
+            outcome = HqResolutionStatus.APPLIED,
+            isWorking = true,
+        )
+
+        assertEquals(card.copy(isWorking = false), card.refused(refusal(409, "already_resolved")))
+    }
+
+    @Test
+    fun `a proposal that is too old or unknown ends with the reason`() {
+        val card = HqVoiceProposalCard(HqVoiceProposal("p1", "update_persona", JsonObject(emptyMap()), "S"))
+
+        val expired = card.refused(refusal(410, "expired"))
+        assertEquals(UiText.Resource(R.string.hq_voice_expired), expired.refusal)
+        assertTrue(expired.isOver)
+        assertTrue(card.refused(refusal(404, "not_found")).isOver)
+        assertTrue(card.refused(refusal(400, "invalid_request")).isOver)
+        assertFalse(card.refused(refusal(500, "server_error")).isOver)
+    }
+
+    private fun refusal(status: Int, code: String) = ApiResult.HttpFailure(status, "No.", code)
 
     @Test
     fun `a tap cancel cancels the proposal, and a failed one leaves it open`() = runTest {
@@ -128,6 +183,8 @@ class HqVoiceSessionEndTest : HqVoiceSessionCase() {
             listOf(HqResolutionStatus.CANCELLED, null),
             session.state.value.proposals.map { it.outcome },
         )
+        assertNotNull(session.state.value.proposals.last().refusal)
+        assertTrue(session.state.value.proposals.last().isOpen)
         assertEquals(listOf("cancel:p1", "cancel:p2"), api.calls.filter { it.startsWith("cancel") })
     }
 

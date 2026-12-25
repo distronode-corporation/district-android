@@ -22,6 +22,24 @@ the app's `versionName`; the `versionCode` Google Play sees is derived from the 
 - A workflow step that was not sent because of the do-not-contact list says so in a full sentence (it
   said "DNC"), and so does an email that was not sent because that list could not be checked.
 
+### Fixed
+
+- Inbox: a message whose answer was lost is looked for in the thread. If it is there, it is not shown
+  as failed, and it is no longer in the box to be sent again, nor put back from its saved draft. If
+  it is not, sending it again within ten minutes carries the same key, so the server can tell that it
+  is the same message.
+- Inbox: reading a thread again no longer hides why a reply failed.
+- Phone numbers: while the answer to a change of the passcode sender or to an A2P filing is missing,
+  both wait until the number has been read again. The service keeps the two in one record, so a
+  second change could undo the first.
+- Signing out, deleting the account and the next sign-in take the message alerts out of the
+  notification shade, and a message that arrives during a sign-out is not shown after it. Where the
+  phone hides sensitive content on its lock screen, a message alert has the neutral title there
+  instead of the contact's name.
+- HQ by voice: a proposed change whose Confirm got no answer stays open instead of being shown as
+  "could not be made", because it may have been made; the next tap says it was handled. A change the
+  voice resolved meanwhile shows what became of it, and a Cancel that failed says so.
+
 ## [3.5.0] - 2026-12-26
 
 ### Fixed
@@ -263,11 +281,6 @@ Google Play showed the notes above; this is what they cover.
 
 - Signing out is final even while the app is refreshing your sign-in: a refresh that finishes
   afterwards no longer signs you back in or saves anything for an account that has gone.
-- Inbox: a message whose answer was lost is looked for in the thread. If it is there, it is not shown
-  as failed, and it is no longer in the box to be sent again, nor put back from its saved draft. If
-  it is not, sending it again within ten minutes carries the same key, so the server can tell that it
-  is the same message.
-- Inbox: reading a thread again no longer hides why a reply failed.
 
 #### Security
 

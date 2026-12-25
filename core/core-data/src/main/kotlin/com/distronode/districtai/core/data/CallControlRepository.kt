@@ -24,6 +24,9 @@ import com.distronode.districtai.core.network.CallControlApi
  */
 class CallControlRepository(private val api: CallControlApi) {
 
+    /** Which session a request goes out in now. */
+    val session: Long get() = api.session
+
     /**
      * ⛔ THE THREE REFUSALS ARE OUTCOMES RATHER THAN FAILURES. 404 ("no such call for this
      * workspace") and 409 ("not a direct softphone call") are answers: by the time this is sent the
@@ -34,9 +37,11 @@ class CallControlRepository(private val api: CallControlApi) {
      * ⚠️ `ended: false` IS A SUCCESS, NOT A REFUSAL. It means no deployment reported the room, i.e.
      * it is already gone. ⛔ An unconfigured LiveKit is a **503** instead, because "I could not
      * check" must never be reported as "it is over" — and that lands in [HangUpOutcome.NotEnded].
+     *
+     * @param session see [CallControlApi.hangUpCall]: with one, nothing is sent after it is over.
      */
-    suspend fun hangUp(workspaceId: String, callId: String): HangUpOutcome =
-        when (val result = api.hangUpCall(workspaceId, callId)) {
+    suspend fun hangUp(workspaceId: String, callId: String, session: Long? = null): HangUpOutcome =
+        when (val result = api.hangUpCall(workspaceId, callId, session)) {
             is ApiResult.Success ->
                 rejectedEnvelope(HANG_UP_ENVELOPE, result.value.success)
                     ?.let { HangUpOutcome.NotEnded(it) }

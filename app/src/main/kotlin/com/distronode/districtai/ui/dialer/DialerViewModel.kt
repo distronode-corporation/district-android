@@ -369,11 +369,12 @@ class DialerViewModel(
      * nothing after a cancelled scope's suspension is certain to run.
      */
     private suspend fun placeOrHangUp(number: String): DialOutcome = withContext(NonCancellable) {
+        // ⚠️ Read before the dial: the session can end while it is on its way.
+        val placedIn = callControl.session
         dialRepository.dial(workspaceId, number).also { outcome ->
             if (outcome is DialOutcome.Placed) {
                 val hangUp = CarrierHangUp(
-                    callId = outcome.session.callId,
-                    workspaceId = workspaceId,
+                    call = PlacedCall(workspaceId, outcome.session.callId, placedIn),
                     repository = callControl,
                     network = networkReturn,
                     scope = serverHangUpScope,

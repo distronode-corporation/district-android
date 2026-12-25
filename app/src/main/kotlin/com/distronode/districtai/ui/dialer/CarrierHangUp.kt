@@ -15,19 +15,26 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** A call the server has placed. */
+internal class PlacedCall(
+    val workspaceId: String,
+    val callId: String,
+    /** The session that placed it. */
+    val session: Long,
+)
+
 /**
  * The request that ends ONE placed call at the carrier.
  *
- * ⛔ ONE PER CALL, AND IT OUTLIVES THE SCREEN AND THE NEXT CALL. [callId] is the only name the carrier leg
- * has on this device, so what is still to be sent for it stays with it.
+ * ⛔ ONE PER CALL, AND IT OUTLIVES THE SCREEN AND THE NEXT CALL. [PlacedCall.callId] is the only name the
+ * carrier leg has on this device, so what is still to be sent for it stays with it.
  *
  * ⚠️ ONE ANSWERED REQUEST. The route is idempotent, so a second send would be safe; this exists so that
  * the paths that can reach it — the ordinary hang-up, the dial that comes back after one, and a room
  * that is over — do not each spend a request on a call nobody is on.
  */
 internal class CarrierHangUp(
-    private val callId: String,
-    private val workspaceId: String,
+    private val call: PlacedCall,
     private val repository: CallControlRepository,
     private val network: NetworkReturn,
     /** ⛔ Outlives `onCleared`, which is one of the moments a request is sent. */
@@ -64,7 +71,8 @@ internal class CarrierHangUp(
      *
      * ⛔ AND A FEW TIMES BY ITSELF, WHEN THE CONNECTION IS BACK. A room is most often lost because the
      * device is offline, and then this fails too, while the person may be done with the phone. ⚠️ Only
-     * then: a refusal is an answer a second attempt does not change.
+     * then: a refusal is an answer a second attempt does not change. ⛔ THOSE REPEATS BELONG TO THE
+     * SESSION THAT PLACED THE CALL, and end with it.
      */
     fun request(byPerson: Boolean = false) {
         when (step) {
@@ -75,10 +83,11 @@ internal class CarrierHangUp(
         }
     }
 
-    private fun send() {
+    /** [session]: send only while this one is current. Null when the person asks. */
+    private fun send(session: Long? = null) {
         step = Step.SENDING
         sending = scope.launch {
-            val outcome = repository.hangUp(workspaceId, callId)
+            val outcome = repository.hangUp(call.workspaceId, call.callId, session)
             onOutcome(outcome)
             val askedAgain = step == Step.SENDING_ASKED_AGAIN
             step = when {
@@ -109,7 +118,7 @@ internal class CarrierHangUp(
 
     /** Sends one repeat. True when that is lost too, which is the only reason for another. */
     private suspend fun lostAgain(): Boolean {
-        if (step == Step.LOST) send()
+        if (step == Step.LOST) send(call.session)
         // ⚠️ Also one the person sent meanwhile: what it finds decides about the next.
         while (step == Step.SENDING || step == Step.SENDING_ASKED_AGAIN) sending?.join()
         return step == Step.LOST

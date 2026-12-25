@@ -554,6 +554,67 @@ class DialerServerHangUpTest {
     }
 
     @Test
+    fun `the repeats end with the session that placed the call`() = runTest {
+        callControlApi.result = ApiResult.NetworkFailure(IOException("offline"))
+        val vm = viewModel()
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        runCurrent()
+        assertEquals(1, callControlApi.hangUps.size)
+
+        // ⚠️ Changed while the repeat waits for the connection.
+        callControlApi.session += 1
+        connection.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("nothing by itself any more", 1, callControlApi.hangUps.size)
+
+        callControlApi.result = ApiResult.Success(CallHangUpResponse(success = true, ended = true))
+        vm.hangUp {}
+        advanceUntilIdle()
+        assertEquals("the person still can", 2, callControlApi.hangUps.size)
+        assertEquals(HangUpOutcome.Ended, vm.lastServerHangUp)
+    }
+
+    @Test
+    fun `a session that ends between two repeats stops the next one`() = runTest {
+        connection.complete(Unit)
+        callControlApi.result = ApiResult.NetworkFailure(IOException("no route"))
+        val vm = viewModel()
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        advanceTimeBy(LATER)
+        runCurrent()
+        assertEquals("the first repeat was still in it", 2, callControlApi.hangUps.size)
+
+        callControlApi.session += 1
+        advanceUntilIdle()
+        assertEquals(2, callControlApi.hangUps.size)
+    }
+
+    @Test
+    fun `a session that ends while the dial is on its way gets no repeats`() = runTest {
+        connection.complete(Unit)
+        callControlApi.result = ApiResult.NetworkFailure(IOException("no route"))
+        val api = object : FakeDistrictApi() {
+            override suspend fun dial(request: DialRequest): ApiResult<DialResponse> {
+                callControlApi.session += 1
+                return super.dial(request)
+            }
+        }.apply {
+            dialResult = ApiResult.Success(placed)
+            callsResult = ApiResult.Success(emptyList())
+        }
+        val vm = viewModel(api)
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        advanceUntilIdle()
+        assertEquals("the person's own, and no more", 1, callControlApi.hangUps.size)
+    }
+
+    @Test
     fun `a repeat the connection comes too late for is dropped`() = runTest {
         callControlApi.result = ApiResult.NetworkFailure(IOException("offline"))
         val vm = viewModel()

@@ -10,6 +10,8 @@ import com.distronode.districtai.core.model.CallHangUpResponse
 /** [CallControlApi] over [DistrictApiClient]. */
 class HttpCallControlApi(private val client: DistrictApiClient) : CallControlApi {
 
+    override val session: Long get() = client.session
+
     /**
      * ⚠️ [DistrictApiClient.send] RE-SENDS ONCE ON A 401 AND THAT IS SAFE HERE, unlike on `dial`,
      * for the reason the interface states: this route is idempotent by contract.
@@ -17,6 +19,7 @@ class HttpCallControlApi(private val client: DistrictApiClient) : CallControlApi
     override suspend fun hangUpCall(
         workspaceId: String,
         callId: String,
+        session: Long?,
     ): ApiResult<CallHangUpResponse> =
         client.send(
             method = "POST",
@@ -27,5 +30,6 @@ class HttpCallControlApi(private val client: DistrictApiClient) : CallControlApi
             // answer 400 "Missing required parameters" while the URL looked perfectly correct.
             body = CallHangUpRequest(workspaceId = workspaceId)
                 .toJson(CallHangUpRequest.serializer()),
+            session = session,
         )
 }

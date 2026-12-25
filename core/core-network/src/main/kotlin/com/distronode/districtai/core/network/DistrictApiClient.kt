@@ -107,6 +107,9 @@ class DistrictApiClient(
     val savedReads: SavedReads? = null,
 ) {
 
+    /** Which session requests go out in now; see [TokenRefreshCoordinator.session]. */
+    val session: Long get() = tokens.session
+
     /**
      * GET the path formed by [segments], decoding a 2xx body with [serializer].
      *
@@ -229,6 +232,8 @@ class DistrictApiClient(
      *   service allows) and come back as [ApiResult.Unauthorized] with the code lost. A 401 whose
      *   code is in this set is neither retried nor read as the session: it is an
      *   [ApiResult.HttpFailure] carrying its code. Empty for every other route.
+     * @param session the session this request belongs to: once it is over nothing is sent, and the
+     *   answer is [ApiResult.Unauthorized]. Null for a request of whatever session is current.
      */
     suspend fun <T> send(
         method: String,
@@ -237,6 +242,7 @@ class DistrictApiClient(
         query: Map<String, String?> = emptyMap(),
         body: JsonElement? = null,
         challenges: Set<String> = emptySet(),
+        session: Long? = null,
     ): ApiResult<T> {
         val builder = Request.Builder().url(buildUrl(baseUrl, segments, query))
         // ⚠️ An explicit empty body for methods that require one. OkHttp rejects POST/PATCH with a
@@ -259,7 +265,12 @@ class DistrictApiClient(
 
         // ⛔ THE SAME `authorizedCall` THE READ USES, not a second branch here: one dispatcher hop,
         // one place the bearer is attached.
-        return authorizedCall(builder = builder, client = httpClient, challenges = challenges) { response ->
+        return authorizedCall(
+            builder = builder,
+            client = httpClient,
+            challenges = challenges,
+            session = session,
+        ) { response ->
             if (response.isSuccessful) decodeBody(response, serializer) else null
         }
     }
@@ -347,6 +358,7 @@ class DistrictApiClient(
         challenges: Set<String> = emptySet(),
         /** Hears each access token just before a request is sent with it. */
         onToken: (String) -> Unit = {},
+        session: Long? = null,
         handle: (Response) -> ApiResult<T>?,
     ): ApiResult<T> = withContext(io) {
         // ⛔ THE ONE PLACE THE DISPATCHER IS SWITCHED, ON PURPOSE. Every request in this class
@@ -360,7 +372,7 @@ class DistrictApiClient(
         // once and was invisible — `withContext` stayed imported and unused, the crash it was
         // meant to fix was still live, and only a thread-name assertion caught it. If you are
         // reading this because a test is asserting on a thread name, that is why it exists.
-        performAuthorizedCall(builder, client, challenges, onToken, handle)
+        performAuthorizedCall(builder, client, challenges, onToken, session, handle)
     }
 
     private suspend fun <T> performAuthorizedCall(
@@ -368,11 +380,13 @@ class DistrictApiClient(
         client: OkHttpClient,
         challenges: Set<String>,
         onToken: (String) -> Unit,
+        session: Long?,
         handle: (Response) -> ApiResult<T>?,
     ): ApiResult<T> {
         var refreshedOnce = false
         while (true) {
-            val token = when (val outcome = tokens.accessToken()) {
+            val answer = if (session == null) tokens.accessToken() else tokens.accessToken(session)
+            val token = when (val outcome = answer) {
                 is AccessToken.Available -> outcome.token
                 // Session intact, refresh throttled, request never sent. Not a sign-out.
                 AccessToken.RetryLater -> return ApiResult.RateLimited(

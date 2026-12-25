@@ -95,6 +95,9 @@ class TokenRefreshCoordinator(
     @Volatile
     private var sessionGeneration: Long = 0L
 
+    /** Which session is current. A login or a sign-out changes it; a refresh does not. */
+    val session: Long get() = sessionGeneration
+
     /**
      * The access token, in memory ONLY, deliberately never persisted (see [TokenStore]).
      * Null after a process restart, which simply means the next call refreshes.
@@ -125,6 +128,17 @@ class TokenRefreshCoordinator(
         // Everything past here reads or writes the store, so it moves to [io] as one unit
         // rather than switching per call — a refresh touches it four times.
         return withContext(io) { acquireToken() }
+    }
+
+    /**
+     * The same, for a request that belongs to [session]: once that one is over the answer is
+     * [ReauthReason.NoSession], whatever is current now.
+     *
+     * ⚠️ COMPARED LAST. Getting here can take a refresh, and the session can end meanwhile.
+     */
+    suspend fun accessToken(session: Long): AccessToken {
+        val answer = accessToken()
+        return if (session == sessionGeneration) answer else AccessToken.ReauthRequired(ReauthReason.NoSession)
     }
 
     private suspend fun acquireToken(): AccessToken {

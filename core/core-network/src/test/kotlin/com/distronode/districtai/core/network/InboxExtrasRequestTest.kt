@@ -4,6 +4,12 @@
 
 package com.distronode.districtai.core.network
 
+import com.distronode.districtai.core.auth.NativeTokens
+import com.distronode.districtai.core.auth.PersistedSession
+import com.distronode.districtai.core.auth.ReauthReason
+import com.distronode.districtai.core.auth.RefreshApi
+import com.distronode.districtai.core.auth.RefreshResult
+import com.distronode.districtai.core.auth.TokenRefreshCoordinator
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -170,4 +176,66 @@ class InboxExtrasRequestTest {
             assertEquals(setOf("workspaceId"), body.keys)
             assertEquals("ws-2", body["workspaceId"]?.jsonPrimitive?.content)
         }
+
+    @Test
+    fun `a hang-up of the current session goes out, also after a refresh`() = runTest {
+        // ⚠️ Every token is stale at once, so each request refreshes first.
+        refreshApi.rotating(ttlMillis = 0)
+        repeat(2) { server.enqueue(MockResponse(code = 200, body = HUNG_UP)) }
+        val calls = calls()
+        val placedIn = calls.session
+
+        repeat(2) { assertTrue(calls.hangUpCall("ws-2", "CA123", placedIn) is ApiResult.Success) }
+
+        assertEquals("Bearer access-1", server.takeRequest().headers["Authorization"])
+        assertEquals("Bearer access-2", server.takeRequest().headers["Authorization"])
+    }
+
+    @Test
+    fun `a hang-up of a session that is over is not sent`() = runTest {
+        val tokens = signedInCoordinator(refreshApi)
+        val calls = HttpCallControlApi(testApiClient(server, tokens = tokens))
+        val placedIn = calls.session
+
+        tokens.forget()
+        assertEquals(OVER, calls.hangUpCall("ws-2", "CA123", placedIn))
+        tokens.adopt(nextSession(), "device-under-test")
+        assertEquals(OVER, calls.hangUpCall("ws-2", "CA123", placedIn))
+        assertEquals(0, server.requestCount)
+
+        // ⚠️ Without a session it is a request of the current one, as ever.
+        server.enqueue(MockResponse(code = 200, body = HUNG_UP))
+        assertTrue(calls.hangUpCall("ws-2", "CA123") is ApiResult.Success)
+        assertEquals("Bearer next", server.takeRequest().headers["Authorization"])
+    }
+
+    @Test
+    fun `a session that ends during the refresh stops the hang-up too`() = runTest {
+        lateinit var tokens: TokenRefreshCoordinator
+        tokens = TokenRefreshCoordinator(
+            store = FakeTokenStore(PersistedSession("refresh-0", Long.MAX_VALUE, "device-under-test")),
+            refreshApi = object : RefreshApi {
+                override suspend fun refresh(refreshToken: String): RefreshResult {
+                    tokens.adopt(nextSession(), "device-under-test")
+                    return RefreshResult.Success(nextSession())
+                }
+            },
+        )
+        val calls = HttpCallControlApi(testApiClient(server, tokens = tokens))
+
+        assertEquals(OVER, calls.hangUpCall("ws-2", "CA123", calls.session))
+        assertEquals(0, server.requestCount)
+    }
+
+    private fun nextSession() = NativeTokens(
+        accessToken = "next",
+        accessTokenExpiresAt = Long.MAX_VALUE,
+        refreshToken = "refresh-next",
+        refreshTokenExpiresAt = Long.MAX_VALUE,
+    )
+
+    private companion object {
+        const val HUNG_UP = """{"success":true,"ended":true}"""
+        val OVER = ApiResult.Unauthorized(ReauthReason.NoSession)
+    }
 }

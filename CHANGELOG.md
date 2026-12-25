@@ -77,14 +77,6 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 
 ### Fixed
 
-- Renaming a contact changes the name alone. The other values went out with it, as old as when the
-  contact was opened, and could replace newer ones, such as the summary of a call just ended.
-- Scheduling: an action the service does not know is reported as a fault in the app again. The check
-  read the general code beside the answer's name, so it never matched.
-- A refused account change or number filing that comes without a sentence says what the screen knows
-  about it, instead of "Something went wrong. Please try again."
-- An error on the devices list, when a device or all of them are signed out, and when the scheduling
-  dashboard is opened shows its sentence in English instead of a code such as `rate_limited`.
 - A placed call that loses its connection for good is ended at the carrier at once. Until now the
   other phone could stay on the call until you pressed Hang up or left the screen (#245). If your
   phone is offline at that moment, the request goes out again when you press Hang up, close the
@@ -122,6 +114,14 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 - Attaching a very large photo, or picking one as a logo or for the booking page, says it is too
   large instead of running the app out of memory: only as much of the file is read as the 5 MB
   rule needs (#235).
+- Renaming a contact changes the name alone. The other values went out with it, as old as when the
+  contact was opened, and could replace newer ones, such as the summary of a call just ended.
+- Scheduling: an action the service does not know is reported as a fault in the app again. The check
+  read the general code beside the answer's name, so it never matched.
+- A refused account change or number filing that comes without a sentence says what the screen knows
+  about it, instead of "Something went wrong. Please try again."
+- An error on the devices list, when a device or all of them are signed out, and when the scheduling
+  dashboard is opened shows its sentence in English instead of a code such as `rate_limited`.
 - Phone numbers: after a release got no clear answer, closing the number and opening it again
   offered Release a second time. It stays off now, for that number only, until you leave the Phone
   numbers screen. A released number leaves the list at once and cannot be released again.

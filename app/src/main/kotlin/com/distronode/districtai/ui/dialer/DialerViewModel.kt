@@ -304,6 +304,11 @@ class DialerViewModel(
         session?.toggleMicrophone(viewModelScope)
     }
 
+    /** ⚠️ Safe at any time: a call that is over, or whose microphone is on, ignores it. */
+    fun retryMicrophone() {
+        session?.retryMicrophone(viewModelScope)
+    }
+
     fun toggleSpeaker() {
         session?.toggleSpeaker()
     }

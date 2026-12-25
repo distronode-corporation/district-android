@@ -8,10 +8,12 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DontMemoize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.distronode.districtai.call.IncomingCallController
+import com.distronode.districtai.ui.dialer.rememberMicrophoneAccess
 
 /**
  * Draws the ringing/in-call screen while there is a call, and nothing when there is not.
@@ -38,8 +40,9 @@ import com.distronode.districtai.call.IncomingCallController
  * `microphone`-typed foreground service threw at `startForeground`. `RequestPermission` invokes
  * its callback immediately when the permission is already held, so this is one path rather than
  * two, and the ring is still on screen behind the dialog, which is the reason a user needs. ⚠️ A
- * denial still answers: the user pressed Answer, they can hear the caller, and the service no
- * longer claims a type the app cannot back (see [foregroundServiceTypes]). The controller drops
+ * denial still answers: the user pressed Answer, they can hear the caller, the call says that
+ * the caller cannot hear them and offers the microphone again ([rememberMicrophoneAccess]), and the
+ * service does not claim a type the app cannot back (see [foregroundServiceTypes]). The controller drops
  * the answer if the ring timed out while the dialog was up.
  *
  * ⛔ THE LAUNCHER IS REMEMBERED BEFORE THE EARLY RETURN. `rememberLauncherForActivityResult` must
@@ -63,6 +66,7 @@ internal fun IncomingCallHost(controller: IncomingCallController) {
         }
     }
     val call by controller.state.collectAsStateWithLifecycle()
+    val microphoneAccess = rememberMicrophoneAccess(@DontMemoize { controller.retryMicrophone() })
     val state = call ?: return
     IncomingCallScreen(
         state = state,
@@ -73,6 +77,7 @@ internal fun IncomingCallHost(controller: IncomingCallController) {
             onToggleSpeaker = controller::toggleSpeaker,
             onHangUp = controller::hangUp,
             onDismiss = controller::dismiss,
+            microphoneAccess = microphoneAccess,
         ),
     )
 }

@@ -54,11 +54,13 @@ internal fun ConnectionBanner(connection: CallConnectionState, dropped: Boolean)
         // to hang up on something that was about to fix itself.
         CallConnectionState.Reconnecting ->
             Banner(R.string.room_state_reconnecting, Tone.Warning, ROOM_BANNER_RECONNECTING_DESCRIPTION)
-        // ⛔ NOT "You have left": the person did not. It does not guess why, nor say the meeting is over.
-        is CallConnectionState.Disconnected if dropped ->
-            Banner(R.string.room_state_dropped, Tone.Warning, ROOM_BANNER_DROPPED_DESCRIPTION)
         is CallConnectionState.Disconnected ->
-            Banner(R.string.room_state_left, Tone.Neutral, ROOM_BANNER_LEFT_DESCRIPTION)
+            if (dropped) {
+                // ⛔ NOT "You have left": the person did not. It does not guess why, nor say the meeting is over.
+                Banner(R.string.room_state_dropped, Tone.Warning, ROOM_BANNER_DROPPED_DESCRIPTION)
+            } else {
+                Banner(R.string.room_state_left, Tone.Neutral, ROOM_BANNER_LEFT_DESCRIPTION)
+            }
         is CallConnectionState.Failed ->
             Banner(R.string.room_state_failed, Tone.Danger, ROOM_BANNER_FAILED_DESCRIPTION)
         CallConnectionState.Connected -> return

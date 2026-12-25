@@ -94,6 +94,11 @@ class RoomsLobbyViewModel(
      */
     fun away() {
         wasAway = true
+        dropRejoin()
+    }
+
+    /** ⚠️ ENDS ITS READ WITH IT, so its answer opens nothing. The rows on screen stay. */
+    private fun dropRejoin() {
         if (_state.value.rejoining == null) return
         listJob?.cancel()
         _state.value = _state.value.copy(rejoining = null)
@@ -137,8 +142,11 @@ class RoomsLobbyViewModel(
      * ⚠️ THE LOADING STATE IS SET BEFORE THE REQUEST so the overlay opens immediately. Waiting for
      * the response would make a tap on a slow connection look like it did nothing, and the second
      * tap would issue a second read.
+     *
+     * ⛔ ENDS A "Rejoin" STILL ASKING: a room must not open over the record the person went to read.
      */
     fun openMeeting(meetingId: String) {
+        dropRejoin()
         detailJob?.cancel()
         _state.value = _state.value.copy(openMeeting = MeetingDetailState.Loading)
         detailJob = viewModelScope.launch {

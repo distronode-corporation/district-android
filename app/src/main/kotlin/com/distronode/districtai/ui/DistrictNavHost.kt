@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -2054,8 +2053,20 @@ private fun NavGraphBuilder.roomsLobbyDestination(
         // is unconditionally safe. The typed room name is deliberately NOT reset with
         // it — that is the user's input, not server state.
         OnSessionChanged(sessionEpoch) { viewModel.load(refreshing = true) }
-        LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.away() }
-        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.shownAgain() }
+        // ⛔ NOT `LifecycleEventEffect(ON_STOP)`: a screen pushed on top disposes this composition
+        // before its entry stops, so only the dispose half of this effect hears of it.
+        LifecycleStartEffect(viewModel) {
+            viewModel.shownAgain()
+            onStopOrDispose { viewModel.away() }
+        }
+        // ⛔ ONLY FROM THE SCREEN IN FRONT. While another one slides in, this one is still composed and
+        // still takes presses and answers. `launchSingleTop`: two quick presses are one room, not two of
+        // them holding the microphone.
+        val openRoom = { roomName: String ->
+            if (entry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                navController.navigate(Routes.activeRoom(workspaceId, role, roomName)) { launchSingleTop = true }
+            }
+        }
 
         RoomsLobbyScreen(
             state = state,
@@ -2065,17 +2076,9 @@ private fun NavGraphBuilder.roomsLobbyDestination(
                 // NULL CASE IS A REFUSAL RATHER THAN A FALLBACK. An empty suffix would
                 // produce `meet_<ws>_`, which the server rejects as a malformed room —
                 // a 400 that reads as a server fault for what is really an empty field.
-                viewModel.roomNameToJoin()?.let { roomName ->
-                    // ⛔ `launchSingleTop`: two quick presses are one room, not two of them holding the
-                    // microphone.
-                    navController.navigate(Routes.activeRoom(workspaceId, role, roomName)) { launchSingleTop = true }
-                }
+                viewModel.roomNameToJoin()?.let(openRoom)
             },
-            onRejoin = { meetingId ->
-                viewModel.rejoin(meetingId) { roomName ->
-                    navController.navigate(Routes.activeRoom(workspaceId, role, roomName)) { launchSingleTop = true }
-                }
-            },
+            onRejoin = { meetingId -> viewModel.rejoin(meetingId, openRoom) },
             onOpenMeeting = viewModel::openMeeting,
             onCloseMeeting = viewModel::closeMeeting,
             onRetry = viewModel::load,

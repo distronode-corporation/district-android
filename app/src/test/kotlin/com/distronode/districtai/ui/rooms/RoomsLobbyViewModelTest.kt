@@ -249,21 +249,25 @@ class RoomsLobbyViewModelTest {
     }
 
     @Test
-    fun `leaving the screen while a rejoin is asking joins nothing later`() = runTest {
-        val (vm, lists) = held()
-        advanceUntilIdle()
-        lists.asked[0].complete(ApiResult.Success(listOf(liveMeeting)))
-        advanceUntilIdle()
-        val joined = mutableListOf<String>()
-        vm.rejoin("m-live") { joined += it }
-        advanceUntilIdle()
+    fun `leaving the screen, or opening a record, while a rejoin is asking joins nothing later`() = runTest {
+        val moves = listOf<(RoomsLobbyViewModel) -> Unit>({ it.away() }, { it.openMeeting("m-done") })
+        for (move in moves) {
+            val (vm, lists) = held()
+            advanceUntilIdle()
+            lists.asked[0].complete(ApiResult.Success(listOf(liveMeeting)))
+            advanceUntilIdle()
+            val joined = mutableListOf<String>()
+            vm.rejoin("m-live") { joined += it }
+            advanceUntilIdle()
 
-        vm.away()
-        assertNull(vm.state.value.rejoining)
-        lists.asked[1].complete(ApiResult.Success(listOf(liveMeeting)))
-        advanceUntilIdle()
+            move(vm)
+            assertNull(vm.state.value.rejoining)
+            lists.asked[1].complete(ApiResult.Success(listOf(liveMeeting)))
+            advanceUntilIdle()
 
-        assertTrue(joined.isEmpty())
+            assertTrue(joined.isEmpty())
+            assertTrue("the rows stay", vm.state.value.meetings is MeetingsListState.Ready)
+        }
     }
 
     @Test

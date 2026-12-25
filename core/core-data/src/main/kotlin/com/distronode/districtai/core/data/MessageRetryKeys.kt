@@ -48,6 +48,12 @@ internal class MessageRetryKeys(private val now: () -> Instant = Instant::now) {
     /** ⚠️ In the order sent, the latest last. The messages are without their key. */
     private val pending = LinkedHashMap<SendMessageRequest, Sent>()
 
+    /**
+     * The messages that went out after all, and when their last attempt failed. ⚠️ A saved draft can
+     * still hold their words.
+     */
+    private val goneOut = mutableMapOf<SendMessageRequest, Instant>()
+
     /** The thread read last: the address it replies to, and its events. */
     private var shown: Pair<String, Set<String>> = "" to emptySet()
 
@@ -102,11 +108,39 @@ internal class MessageRetryKeys(private val now: () -> Instant = Instant::now) {
             message.to == to && sent.failed != null && sent.maybeSent && events.any { it.isIt(message, sent) }
         }
         pending -= gone.keys
-        return WentOut(messages = gone.filterValues { it.isKept(at) }.keys, latest = latest in gone.keys)
+        val kept = gone.filterValues { it.isKept(at) }
+        goneOut.values.removeAll { !it.isRetry(at) }
+        kept.forEach { (message, sent) -> sent.failed?.let { goneOut[message] = it } }
+        return WentOut(messages = kept.keys, latest = latest in gone.keys)
+    }
+
+    /**
+     * Whether the draft of the thread that reaches [to], [body] with [mediaUrls], is a message that went
+     * out after all. ⛔ It was saved when the message had failed, and is not there to be sent again.
+     */
+    @Synchronized
+    fun isGoneOut(to: String, body: String, mediaUrls: List<String>): Boolean {
+        val at = now()
+        return goneOut.any { (message, failed) ->
+            message.to == to && message.templateId == null &&
+                message.body.trim() == body.trim() && message.mediaUrls == mediaUrls && failed.isRetry(at)
+        }
+    }
+
+    /**
+     * Something is written to [to]: a draft saved from here on is a new message, also with the same
+     * words.
+     */
+    @Synchronized
+    fun writtenTo(to: String) {
+        goneOut.keys.removeAll { it.to == to }
     }
 
     /** Whether the same content is still a retry [at] this time. */
-    private fun Sent.isKept(at: Instant): Boolean = failed == null || Duration.between(failed, at) <= KEPT_FOR
+    private fun Sent.isKept(at: Instant): Boolean = failed == null || failed.isRetry(at)
+
+    /** Whether the same content is still a retry [at] this time of an attempt that failed now. */
+    private fun Instant.isRetry(at: Instant): Boolean = Duration.between(this, at) <= KEPT_FOR
 
     /** ⚠️ The time as well as the id: the same words from before the attempt may not have been on screen. */
     private fun TimelineEvent.isIt(message: SendMessageRequest, sent: Sent): Boolean {
@@ -115,15 +149,8 @@ internal class MessageRetryKeys(private val now: () -> Instant = Instant::now) {
             id !in sent.seen && at >= sent.first - CLOCK_SLACK
     }
 
-    private fun TimelineEvent.says(message: SendMessageRequest): Boolean =
-        body.trim() == message.body.trim() &&
-            mediaUrls.size == message.mediaUrls.size &&
-            (message.subject == null || subject == message.subject)
-
     /** ⚠️ Not one still waiting, which may yet be refused, nor one that was not delivered. */
     private val TimelineEvent.hasLeft: Boolean get() = direction == "outbound" && status !in NOT_LEFT
-
-    private fun ApiResult.Failure.code(): String? = (this as? ApiResult.HttpFailure)?.code
 
     /**
      * ⛔ A REFUSAL, AND A REQUEST THAT WAS NEVER SENT, SENT NOTHING. Anything else lost the answer.
@@ -153,6 +180,13 @@ internal class MessageRetryKeys(private val now: () -> Instant = Instant::now) {
         val CLOCK_SLACK: Duration = Duration.ofMinutes(1)
     }
 }
+
+private fun TimelineEvent.says(message: SendMessageRequest): Boolean =
+    body.trim() == message.body.trim() &&
+        mediaUrls.size == message.mediaUrls.size &&
+        (message.subject == null || subject == message.subject)
+
+private fun ApiResult.Failure.code(): String? = (this as? ApiResult.HttpFailure)?.code
 
 /**
  * The messages that failed and that the thread shows gone out.

@@ -152,6 +152,39 @@ class MessageRetryKeysTest {
     }
 
     @Test
+    fun `the draft of a message found gone out is known for ten minutes, until something is written`() {
+        val media = listOf("https://example.com/a.png")
+        fail()
+        keys.wentOut(TO, listOf(event()))
+
+        assertTrue(keys.isGoneOut(TO, "${hello.body} ", emptyList()))
+        assertFalse(keys.isGoneOut(OTHER, hello.body, emptyList()))
+        assertFalse(keys.isGoneOut(TO, "Bye", emptyList()))
+        assertFalse(keys.isGoneOut(TO, hello.body, media))
+        keys.writtenTo(OTHER)
+        at(600)
+        assertTrue(keys.isGoneOut(TO, hello.body, emptyList()))
+        at(601)
+        assertFalse(keys.isGoneOut(TO, hello.body, emptyList()))
+        keys.wentOut(TO, emptyList())
+        at(0)
+        assertFalse("and is forgotten then", keys.isGoneOut(TO, hello.body, emptyList()))
+
+        fail()
+        keys.wentOut(TO, listOf(event()))
+        keys.writtenTo(TO)
+        assertFalse(keys.isGoneOut(TO, hello.body, emptyList()))
+    }
+
+    @Test
+    fun `a template found gone out is nobody's draft`() {
+        val template = hello.copy(templateId = "t-1", templateVariables = listOf("Ada"))
+        fail(template)
+        keys.wentOut(TO, listOf(event()))
+        assertFalse(keys.isGoneOut(TO, hello.body, emptyList()))
+    }
+
+    @Test
     fun `an earlier message found does not clear the failure of the latest one`() {
         fail()
         fail(hello.copy(body = "Bye"))

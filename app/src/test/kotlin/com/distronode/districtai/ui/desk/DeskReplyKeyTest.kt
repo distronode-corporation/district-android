@@ -128,6 +128,32 @@ class DeskReplyKeyTest {
     }
 
     @Test
+    fun `a lost reply found in the thread does not say what became of an earlier one's email`() = runTest {
+        val earlier = team("m2", "On it.")
+        val api = api().apply {
+            replyResult = ApiResult.Success(
+                DeskReplyResponse(
+                    success = true,
+                    ticket = DeskTicketSummary(id = "tkt_1", status = "waiting"),
+                    message = earlier,
+                    notified = true,
+                ),
+            )
+        }
+        val model = viewModel(api)
+        advanceUntilIdle()
+        reply(model, "On it.")
+        assertEquals(true, content(model).lastNotified)
+
+        api.replyResult = lost
+        api.ticketResult = thread(earlier, team("m3", "Done."))
+        reply(model, "Done.")
+
+        assertNull(content(model).sendFailure)
+        assertNull(content(model).lastNotified)
+    }
+
+    @Test
     fun `a lost reply whose thread cannot be read says only that it failed`() = runTest {
         val api = api().apply { replyResult = lost }
         val model = viewModel(api)

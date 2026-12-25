@@ -169,7 +169,8 @@ class DeskTicketViewModel(
         if (posted?.inBox == true) _draft.value = ""
         updateContent { latest ->
             val shown = latest.ticket
-            settle(latest).copy(
+            val settled = settle(latest)
+            settled.copy(
                 ticket = when {
                     read == null -> shown
                     statusEchoes == echoesBefore -> read
@@ -181,6 +182,8 @@ class DeskTicketViewModel(
                 },
                 replyNotShown = read == null && (replySent || latest.replyNotShown),
                 sendFailure = latest.sendFailure.takeUnless { posted?.latest == true },
+                // ⚠️ What is known of an earlier reply's email is not about the one just found.
+                lastNotified = settled.lastNotified.takeUnless { posted?.latest == true },
             )
         }
     }

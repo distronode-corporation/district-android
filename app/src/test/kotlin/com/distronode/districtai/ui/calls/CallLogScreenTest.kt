@@ -172,6 +172,24 @@ class CallLogScreenTest {
     }
 
     @Test
+    fun `a re-read in flight keeps the rows`() {
+        render(listOf(testCall(id = "c1")), states(refresh = LoadState.Loading))
+
+        composeRule.onNodeWithText("Ada").assertIsDisplayed()
+        composeRule.onNodeWithTag(CALL_LOG_LOADING_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a failed re-read keeps the rows and says so above them`() {
+        render(listOf(testCall(id = "c1")), states(refresh = LoadState.Error(degraded())))
+
+        composeRule.onNodeWithText("Ada").assertIsDisplayed()
+        composeRule.onNodeWithTag(CALL_LOG_REREAD_FAILURE_DESCRIPTION).assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.overview_retry)).assertIsDisplayed()
+        composeRule.onNodeWithTag(CALL_LOG_FAILURE_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `an append failure keeps the rows and reports only in the footer`() {
         // ⛔ THE OTHER HALF. One failed extra page must not destroy a list the user has scrolled.
         render(

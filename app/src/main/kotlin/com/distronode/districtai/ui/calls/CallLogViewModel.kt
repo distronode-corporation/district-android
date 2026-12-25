@@ -37,6 +37,14 @@ class CallLogViewModel(
 
     companion object {
         /**
+         * How far down the log may be read again on coming back to it.
+         *
+         * ⚠️ A re-read starts from the newest call and brings the first page back, so someone
+         * further down than that would lose their place. Pulling down is still there for them.
+         */
+        const val REREAD_WITHIN_ROWS: Int = 50
+
+        /**
          * ⚠️ Keyed on the workspace by the caller, not here — see the class note. The factory takes
          * the id so the ViewModelStore holds one instance per workspace rather than one that
          * silently changes tenant underneath its cached pages.

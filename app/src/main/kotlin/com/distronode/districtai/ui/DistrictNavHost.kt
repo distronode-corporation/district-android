@@ -16,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DontMemoize
 import androidx.compose.runtime.LaunchedEffect
@@ -458,8 +459,22 @@ fun DistrictNavHost(
                     // ended" behind a Sign in button that had already done its job.
                     OnSessionChanged(sessionEpoch, calls::retry)
 
+                    // ⚠️ Read again when the log starts AGAIN (back from a call, or the app back in
+                    // front), so a call that came or ended meanwhile is there. SAVEABLE for the
+                    // reason the thread's own `startedBefore` below gives.
+                    val listState = rememberLazyListState()
+                    var startedBefore by rememberSaveable { mutableStateOf(false) }
+                    LifecycleStartEffect(viewModel) {
+                        if (startedBefore && listState.firstVisibleItemIndex < CallLogViewModel.REREAD_WITHIN_ROWS) {
+                            calls.refresh()
+                        }
+                        startedBefore = true
+                        onStopOrDispose { }
+                    }
+
                     CallLogScreen(
                         calls = calls,
+                        listState = listState,
                         onOpenCall = { callId ->
                             navController.navigate(Routes.callDetail(workspaceId, callId, role))
                         },

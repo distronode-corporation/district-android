@@ -193,6 +193,7 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   reached. The app read both and said nothing.
 - Billing: a subscription whose payment did not go through says so. It showed only the date it
   renews on.
+- Phone numbers: a release's warnings each sit on their own line under the first one, as on Apple.
 
 ### Security
 

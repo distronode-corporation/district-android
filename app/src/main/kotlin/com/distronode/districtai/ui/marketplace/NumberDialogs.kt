@@ -150,14 +150,15 @@ private fun confirmationWords(confirmation: NumberConfirmation): ConfirmationWor
 }
 
 /**
- * What the last write of a family said: done in the foreground colour, failed in the destructive
+ * What the last write of a family said, each detail the server added on its own line: done in the
+ * foreground colour, failed in the destructive
  * one, and, after a failure that may have gone through, that it is not offered again.
  */
 @Composable
 fun NumberWriteNotice(state: NumberWriteState, modifier: Modifier = Modifier) {
     val (text, failed) = when (state) {
         NumberWriteState.Idle, NumberWriteState.Running -> return
-        is NumberWriteState.Done -> (listOf(state.notice.resolve()) + state.details).joinToString(" ") to false
+        is NumberWriteState.Done -> (listOf(state.notice.resolve()) + state.details).joinToString("\n") to false
         is NumberWriteState.Failed -> state.failure.message.resolve() to true
     }
     Column(

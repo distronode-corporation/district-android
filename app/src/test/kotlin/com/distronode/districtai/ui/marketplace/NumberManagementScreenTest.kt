@@ -500,7 +500,7 @@ class NumberManagementScreenTest {
             ),
             MarketplaceTab.OWNED,
         )
-        composeRule.onNodeWithText(str(R.string.numbers_release_warning_eyebrow) + " Rule kept.").assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.numbers_release_warning_eyebrow) + "\nRule kept.").assertIsDisplayed()
         composeRule.onNodeWithTag(NUMBER_CONFIGURE_TAG).performClick()
         composeRule.onNodeWithTag(NUMBER_RELEASE_TAG).performClick()
         composeRule.onNodeWithTag(NUMBER_ACTIONS_CLOSE_TAG).performClick()

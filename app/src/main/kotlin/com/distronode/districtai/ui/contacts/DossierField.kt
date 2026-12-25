@@ -52,6 +52,12 @@ internal data class DossierField(
 internal data class DossierEntry(val label: String, val value: String, val raw: Boolean = false)
 
 /**
+ * Keys the service keeps in the same blob that are no part of the dossier: the contact's tags, and
+ * the id a messaging carrier knows the contact by. They are not rows.
+ */
+private val NON_DOSSIER_KEYS = setOf("tags", "sinchContactId")
+
+/**
  * Flatten a dossier blob into rows.
  *
  * ⛔ ONE LEVEL DEEP, DELIBERATELY, AND THE SECOND LEVEL DEGRADES TO RAW JSON RATHER THAN
@@ -69,7 +75,9 @@ internal data class DossierEntry(val label: String, val value: String, val raw: 
  */
 internal fun dossierFields(source: JsonObject?): List<DossierField> {
     if (source == null) return emptyList()
-    return source.entries.mapNotNull { (key, element) -> topLevelField(key, element) }
+    return source.entries
+        .filter { it.key !in NON_DOSSIER_KEYS }
+        .mapNotNull { (key, element) -> topLevelField(key, element) }
 }
 
 private fun topLevelField(key: String, element: JsonElement): DossierField? {

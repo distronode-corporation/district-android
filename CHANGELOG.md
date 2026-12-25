@@ -77,6 +77,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 
 ### Fixed
 
+- A contact's dossier no longer lists the contact's tags and an internal id among the research
+  results.
 - Hanging up the second and later calls placed without leaving the dialler ends them at the carrier
   too. Until now only the first was, so the other phone could go on ringing, or the call go on
   being billed, until the service timed it out (#233).

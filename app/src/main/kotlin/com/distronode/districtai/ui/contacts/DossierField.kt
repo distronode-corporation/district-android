@@ -4,6 +4,7 @@
 
 package com.distronode.districtai.ui.contacts
 
+import com.distronode.districtai.core.model.Contact
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -58,11 +59,14 @@ internal data class DossierEntry(val label: String, val value: String, val raw: 
 private val NON_DOSSIER_KEYS = setOf("tags", "sinchContactId")
 
 /**
- * Whether the blob holds any research. Clearing a dossier leaves [NON_DOSSIER_KEYS] behind, so a
- * blob that is there is not yet a dossier.
+ * Whether there is a dossier: its run is complete, or its summary is there. The website's rule. The
+ * blob alone says nothing: it also holds [NON_DOSSIER_KEYS] and what a carrier knows about the
+ * caller, for a contact never researched and for one whose dossier was cleared.
  */
-internal fun hasDossier(source: JsonObject?): Boolean =
-    source.orEmpty().keys.any { it !in NON_DOSSIER_KEYS }
+internal fun hasDossier(contact: Contact): Boolean {
+    val summary = contact.intelligence?.get("executiveSummary") as? JsonPrimitive
+    return contact.dgiStatus == "complete" || (summary?.isString == true && summary.content.isNotBlank())
+}
 
 /**
  * Flatten a dossier blob into rows.

@@ -92,7 +92,7 @@ private fun DossierStatus(contact: Contact) {
             value = stringResource(R.string.contact_detail_dossier_failed, contact.dgiError!!),
             modifier = Modifier.testTag(CONTACT_DETAIL_DOSSIER_FAILED_DESCRIPTION),
         )
-        !hasDossier(contact.intelligence) -> LabelledCard(
+        !hasDossier(contact) -> LabelledCard(
             label = stringResource(R.string.contact_detail_dossier),
             value = stringResource(R.string.contact_detail_dossier_none),
             modifier = Modifier.testTag(CONTACT_DETAIL_DOSSIER_DESCRIPTION),
@@ -245,7 +245,7 @@ private fun DossierActions(
 
     // ⚠️ Offered whenever there is something to clear, INCLUDING a failed run — clearing is how a
     // failed dossier's error is dismissed and the contact returned to an enrichable state.
-    if (hasDossier(contact.intelligence) || contact.company != null || contact.dgiStatus != null) {
+    if (hasDossier(contact) || contact.company != null || contact.dgiStatus != null) {
         TextButton(
             onClick = onClearIntel,
             enabled = !busy,

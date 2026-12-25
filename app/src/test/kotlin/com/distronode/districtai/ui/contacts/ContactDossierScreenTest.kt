@@ -27,6 +27,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -193,14 +195,38 @@ class ContactDossierScreenTest {
     }
 
     @Test
-    fun `tags and a carrier's id alone are no dossier and nothing to clear`() {
-        // Clearing a dossier leaves these two behind in the same blob.
+    fun `tags alone are no dossier and nothing to clear`() {
+        // Clearing a dossier leaves them behind in the same blob.
+        render(contact(intelligence = JsonObject(mapOf("tags" to JsonArray(listOf(JsonPrimitive("vip")))))))
+
+        composeRule.onNodeWithText(str(R.string.contact_detail_dossier_none)).assertIsDisplayed()
+        composeRule.onNodeWithTag(CONTACT_DETAIL_CLEAR_INTEL_DESCRIPTION, useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun `a complete run or a summary is a dossier`() {
+        assertTrue(hasDossier(contact(dgiStatus = "complete")))
+        for ((summary, there) in listOf("Wants Thursday." to true, " " to false)) {
+            val blob = JsonObject(mapOf("executiveSummary" to JsonPrimitive(summary)))
+            assertEquals(there, hasDossier(contact(intelligence = blob)))
+        }
+        // A summary that is no text is not one.
+        assertFalse(hasDossier(contact(intelligence = JsonObject(mapOf("executiveSummary" to JsonPrimitive(1))))))
+        assertFalse(
+            hasDossier(contact(intelligence = JsonObject(mapOf("executiveSummary" to JsonArray(emptyList()))))),
+        )
+    }
+
+    @Test
+    fun `what a carrier knows about the caller is no dossier and nothing to clear`() {
         render(
             contact(
                 intelligence = JsonObject(
                     mapOf(
                         "tags" to JsonArray(listOf(JsonPrimitive("vip"))),
                         "sinchContactId" to JsonPrimitive("01ABC"),
+                        "callerIntel" to JsonObject(mapOf("carrier" to JsonPrimitive("Bell"))),
                     ),
                 ),
             ),

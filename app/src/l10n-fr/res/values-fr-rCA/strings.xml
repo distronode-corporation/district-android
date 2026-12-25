@@ -68,6 +68,7 @@
     <string name="billing_money_discount">%1$s, %2$s de rabais</string>
     <string name="billing_money_tax">dont %1$s de taxes</string>
     <string name="billing_open">Facturation</string>
+    <string name="billing_other_workspace">Cet abonnement et ces factures appartiennent à un autre espace de travail de ce compte.</string>
     <string name="billing_overage_auto_bill">Les minutes hors forfait sont facturées automatiquement.</string>
     <string name="billing_overage_blocked">Les appels sont refusés\u00A0: vos minutes incluses sont épuisées</string>
     <string name="billing_overage_exceeded">Vous avez dépassé vos minutes incluses\u00A0: l\'excédent est facturé</string>

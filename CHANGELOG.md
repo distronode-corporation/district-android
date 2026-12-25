@@ -127,6 +127,9 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 - Billing: a subscription's price names no period. A plan paid by the year read as "/ month".
 - Billing: a viewer sees the plan without a red failure under it. The subscriptions and invoices
   are not a viewer's to read, and that is left out rather than shown as something that failed.
+- Billing: when the service answers with the subscriptions and invoices of another workspace on
+  the account, the screen says so, and this workspace's minutes are no longer measured against
+  that plan.
 
 ### Security
 

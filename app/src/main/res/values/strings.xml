@@ -68,6 +68,7 @@
     <string name="billing_money_discount">%1$s, %2$s off</string>
     <string name="billing_money_tax">incl. %1$s tax</string>
     <string name="billing_open">Billing</string>
+    <string name="billing_other_workspace">These subscription and invoice details belong to another workspace on this account.</string>
     <string name="billing_overage_auto_bill">Extra minutes beyond your plan are billed automatically.</string>
     <string name="billing_overage_blocked">Calls are being declined — your included minutes are used up</string>
     <string name="billing_overage_exceeded">Over your included minutes — the extra is being billed</string>

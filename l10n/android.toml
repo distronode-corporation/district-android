@@ -610,6 +610,15 @@ tier = "T1"
 state = "reviewed"
 note = "══ Billing (read-only) ══════════════════════════════════════════════ ⛔ THERE IS NO PURCHASE, UPGRADE, CANCEL OR PAYMENT COPY IN THIS SECTION AND THERE MUST NOT BE. Google Play's Payments policy prohibits an in-app route to a purchase for this kind of subscription, so the screen states what is being billed and names the website in prose, never as a tappable link into a checkout."
 
+[billing.other_workspace]
+en = "These subscription and invoice details belong to another workspace on this account."
+fr = "Cet abonnement et ces factures appartiennent à un autre espace de travail de ce compte."
+ctx = "body"
+screen = "billing"
+tier = "T1"
+state = "reviewed"
+note = "The iOS app's `BillingCopy.otherWorkspace`, word for word. Above the subscriptions and invoices when the service answers with those of another workspace of the same member."
+
 [billing.overage_auto_bill]
 en = "Extra minutes beyond your plan are billed automatically."
 fr = "Les minutes hors forfait sont facturées automatiquement."

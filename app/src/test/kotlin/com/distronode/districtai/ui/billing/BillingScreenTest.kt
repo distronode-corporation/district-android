@@ -339,6 +339,22 @@ class BillingScreenTest {
         }
     }
 
+    @Test
+    fun `another workspace's bill is named as that, and no meter is measured against it`() {
+        render(content(stripe = StripeSectionState.Ready(detail, otherWorkspace = true)))
+
+        composeRule.onNodeWithTag(BILLING_OTHER_WORKSPACE_DESCRIPTION).assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.billing_meter_used, "1522.75")).assertIsDisplayed()
+    }
+
+    @Test
+    fun `this workspace's own bill carries no such line`() {
+        render(content())
+
+        composeRule.onAllNodesWithTag(BILLING_OTHER_WORKSPACE_DESCRIPTION, useUnmergedTree = true)
+            .assertCountEquals(0)
+    }
+
     // ── Subscriptions: renews vs ends, cents, discount ───────────────────────
 
     @Test

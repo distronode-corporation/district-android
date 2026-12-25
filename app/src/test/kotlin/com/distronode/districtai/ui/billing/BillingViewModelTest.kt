@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.distronode.districtai.core.network.testing.FakeDistrictApi
@@ -202,6 +203,27 @@ class BillingViewModelTest {
             assertTrue(stripe is StripeSectionState.Ready)
             assertTrue((stripe as StripeSectionState.Ready).detail.subscriptions.isEmpty())
         }
+
+    @Test
+    fun `an answer about another workspace says so and lends this one no allowance`() = runTest(dispatcher) {
+        // ⛔ THIS WORKSPACE'S MINUTES AGAINST ANOTHER ONE'S PLAN would be a made-up meter.
+        suspend fun ready(answered: String?): StripeSectionState.Ready {
+            val api = healthyApi().apply {
+                stripeBillingResult = ApiResult.Success(detail.copy(usageWorkspaceId = answered))
+            }
+            val vm = viewModel(api)
+            advanceUntilIdle()
+            return content(vm).stripe as StripeSectionState.Ready
+        }
+
+        assertTrue(ready("ws-2").otherWorkspace)
+        assertNull(ready("ws-2").allowance)
+        assertFalse(ready("ws-1").otherWorkspace)
+        assertEquals(1500, ready("ws-1").allowance)
+        // Nobody named one: not another workspace.
+        assertFalse(ready(null).otherWorkspace)
+        assertEquals(1500, ready(null).allowance)
+    }
 
     // ── Reload ───────────────────────────────────────────────────────────────
 

@@ -310,3 +310,16 @@ internal fun StripeUnavailableCard() {
         )
     }
 }
+
+/** Whose bill this is, when it is not the bill of the workspace on screen. */
+@Composable
+internal fun OtherWorkspaceNote() {
+    Text(
+        text = stringResource(R.string.billing_other_workspace),
+        style = MaterialTheme.typography.bodyMedium,
+        color = DistrictTheme.colors.mutedForeground,
+        modifier = Modifier
+            .padding(horizontal = DistrictTheme.spacing.gutter)
+            .testTag(BILLING_OTHER_WORKSPACE_DESCRIPTION),
+    )
+}

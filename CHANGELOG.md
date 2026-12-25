@@ -77,8 +77,6 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 
 ### Fixed
 
-- Settings, Members: a new workspace name shows on the overview, in the workspace menu and in the
-  widget at once. It showed only after the overview was read again.
 - A placed call that loses its connection for good is ended at the carrier at once. Until now the
   other phone could stay on the call until you pressed Hang up or left the screen (#245). If your
   phone is offline at that moment, the request goes out again when you press Hang up, close the
@@ -155,6 +153,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   again from the screen (#232).
 - Signing out is final even while the app is refreshing your sign-in: a refresh that finishes
   afterwards no longer signs you back in or saves anything for an account that has gone.
+- Settings, Members: a new workspace name shows on the overview, in the workspace menu and in the
+  widget at once. It showed only after the overview was read again.
 - Workflows: when the answer to pausing or resuming the campaign, or to a workflow's switch, is
   lost, the app reads what it changed again instead of leaving the old value there as if nothing
   had happened. The failure stays until a later read, because the service may still be at work;

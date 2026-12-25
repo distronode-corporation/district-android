@@ -6,10 +6,17 @@ package com.distronode.districtai.ui.calls
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -35,6 +42,7 @@ import com.distronode.districtai.core.designsystem.DistrictTopBarAction
 import com.distronode.districtai.core.designsystem.Tone
 import com.distronode.districtai.core.model.CallSummary
 import com.distronode.districtai.ui.FailureState
+import com.distronode.districtai.ui.InlineFailure
 import com.distronode.districtai.ui.PagedAppendFailure
 import com.distronode.districtai.ui.PagedAppendLoading
 import com.distronode.districtai.ui.PagedListEmpty
@@ -63,6 +71,8 @@ fun CallLogScreen(
     onSignIn: () -> Unit,
     onBack: () -> Unit,
     onOpenLiveCalls: (() -> Unit)? = null,
+    /** Hoisted so the destination can tell whether a re-read would move the reader. */
+    listState: LazyListState = rememberLazyListState(),
 ) {
     DistrictScaffold(
         modifier = Modifier.testTag(CALL_LOG_ROOT_DESCRIPTION),
@@ -90,40 +100,111 @@ fun CallLogScreen(
         // by hand into a single branch is easy to get wrong on every screen that does it; a Box
         // around the `when` makes it structural instead.
         Box(modifier = inset.fillMaxSize()) {
-            // ⛔ The REFRESH load state decides the whole screen; append/prepend only decide the
-            // footer. Conflating them would replace a populated list with a full-screen error
-            // because one extra page failed to load.
-            when (val refresh = calls.loadState.refresh) {
-                is LoadState.Loading -> PagedListLoading(CALL_LOG_LOADING_DESCRIPTION)
-                is LoadState.Error -> FailureState(
+            val refresh = calls.loadState.refresh
+            // ⛔ The REFRESH load state decides the whole screen only while there is no row to keep;
+            // append/prepend only decide the footer. Conflating them would replace a populated list
+            // with a spinner or a full-screen error because the log was read again.
+            when {
+                calls.itemCount > 0 -> LoadedLog(calls, listState, refresh, onOpenCall, onSignIn)
+                refresh is LoadState.Loading -> PagedListLoading(CALL_LOG_LOADING_DESCRIPTION)
+                refresh is LoadState.Error -> FailureState(
                     failure = refresh.error.toPagedFailure(FALLBACK_MESSAGE),
                     onRetry = calls::retry,
                     onSignIn = onSignIn,
                     description = CALL_LOG_FAILURE_DESCRIPTION,
                 )
-                is LoadState.NotLoading ->
-                    if (calls.itemCount == 0) {
-                        // ⚠️ Only reachable once refresh SUCCEEDED, so this means "no calls".
-                        PagedListEmpty(
-                            description = CALL_LOG_EMPTY_DESCRIPTION,
-                            title = stringResource(R.string.call_log_empty_title),
-                            body = stringResource(R.string.overview_recent_empty),
-                        )
-                    } else {
-                        LoadedLog(calls, onOpenCall, onSignIn)
-                    }
+                // ⚠️ Only reachable once refresh SUCCEEDED, so this means "no calls".
+                else -> EmptyLog(onRefresh = calls::refresh)
             }
         }
     }
 }
 
+/** ⚠️ IN A LIST OF ONE, the size of the screen: a pull is seen only over something that scrolls. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EmptyLog(onRefresh: () -> Unit) {
+    PullToRefreshBox(
+        isRefreshing = false,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize().testTag(CALL_LOG_PULL_TAG),
+    ) {
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            item {
+                Box(modifier = Modifier.fillParentMaxSize()) {
+                    PagedListEmpty(
+                        description = CALL_LOG_EMPTY_DESCRIPTION,
+                        title = stringResource(R.string.call_log_empty_title),
+                        body = stringResource(R.string.overview_recent_empty),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The rows, which stay while the log is read again and after a re-read that failed.
+ *
+ * ⚠️ THE FAILURE IS ABOVE THE LIST, NOT ITS FIRST ITEM: a lazy list keeps its place by key, so an
+ * item put in before the first visible row would be scrolled out of sight.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LoadedLog(
     calls: LazyPagingItems<CallSummary>,
+    listState: LazyListState,
+    refresh: LoadState,
     onOpenCall: (String) -> Unit,
     onSignIn: () -> Unit,
 ) {
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
+    ShowNewestAtTop(calls, listState)
+    PullToRefreshBox(
+        isRefreshing = refresh is LoadState.Loading,
+        onRefresh = calls::refresh,
+        modifier = Modifier.fillMaxSize().testTag(CALL_LOG_PULL_TAG),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (refresh is LoadState.Error) {
+                ContentContainer(contentPadding = PaddingValues(DistrictTheme.spacing.gutter)) {
+                    InlineFailure(
+                        title = null,
+                        failure = refresh.error.toPagedFailure(FALLBACK_MESSAGE),
+                        onRetry = calls::retry,
+                        onSignIn = onSignIn,
+                        description = CALL_LOG_REREAD_FAILURE_DESCRIPTION,
+                    )
+                }
+            }
+            LogRows(calls, listState, onOpenCall, onSignIn)
+        }
+    }
+}
+
+/**
+ * Keep the top of the log at the top when a re-read brings a newer call.
+ *
+ * ⚠️ A lazy list holds its place by key, so without this a new call lands above the first row and
+ * nothing on screen says it came. Someone reading further down keeps their place.
+ */
+@Composable
+private fun ShowNewestAtTop(calls: LazyPagingItems<CallSummary>, listState: LazyListState) {
+    DisposableEffect(calls.peek(0)?.id) {
+        if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+            listState.requestScrollToItem(0)
+        }
+        onDispose { }
+    }
+}
+
+@Composable
+private fun LogRows(
+    calls: LazyPagingItems<CallSummary>,
+    listState: LazyListState,
+    onOpenCall: (String) -> Unit,
+    onSignIn: () -> Unit,
+) {
+    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
         items(
             count = calls.itemCount,
             // See the ⛔ on CallLogScreen: the id, never the index.
@@ -244,5 +325,7 @@ const val CALL_LOG_LIVE_CALLS_TAG: String = "district-call-log-live-calls"
 const val CALL_LOG_LOADING_DESCRIPTION: String = "district-call-log-loading"
 const val CALL_LOG_EMPTY_DESCRIPTION: String = "district-call-log-empty"
 const val CALL_LOG_FAILURE_DESCRIPTION: String = "district-call-log-failure"
+const val CALL_LOG_REREAD_FAILURE_DESCRIPTION: String = "district-call-log-reread-failure"
+const val CALL_LOG_PULL_TAG: String = "district-call-log-pull"
 const val CALL_LOG_APPENDING_DESCRIPTION: String = "district-call-log-appending"
 const val CALL_LOG_APPEND_FAILURE_DESCRIPTION: String = "district-call-log-append-failure"

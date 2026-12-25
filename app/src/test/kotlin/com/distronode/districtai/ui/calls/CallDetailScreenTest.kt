@@ -295,12 +295,27 @@ class CallDetailScreenTest {
         // ⚠️ Transcripts are large enough that the timeline stopped embedding them, so Idle offers
         // a control rather than showing content.
         var shows = 0
-        render(content(), onShowTranscript = { shows++ })
+        render(content(testCall().copy(hasTranscript = true)), onShowTranscript = { shows++ })
 
         composeRule.onNodeWithTag(CALL_DETAIL_SHOW_TRANSCRIPT_DESCRIPTION)
             .performScrollTo().performClick()
 
         assertEquals(1, shows)
+    }
+
+    @Test
+    fun `a call that does not say whether it has a transcript offers it`() {
+        render(content(testCall(status = "completed").copy(hasTranscript = null)))
+
+        composeRule.onNodeWithTag(CALL_DETAIL_SHOW_TRANSCRIPT_DESCRIPTION).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `a call without a transcript offers none`() {
+        render(content(testCall(status = "no-answer").copy(hasTranscript = false)))
+
+        composeRule.onNodeWithTag(CALL_DETAIL_SHOW_TRANSCRIPT_DESCRIPTION, useUnmergedTree = true)
+            .assertDoesNotExist()
     }
 
     @Test
@@ -322,10 +337,24 @@ class CallDetailScreenTest {
     }
 
     @Test
-    fun `a failed transcript fetch shows why`() {
-        render(content(transcript = TranscriptState.Failed(failure("Transcript unavailable."))))
+    fun `a failed transcript fetch shows why and can be tried again`() {
+        var asked = 0
+        render(
+            content(transcript = TranscriptState.Failed(failure("Transcript unavailable."))),
+            onShowTranscript = { asked++ },
+        )
 
         composeRule.onNodeWithText("Transcript unavailable.").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.overview_retry)).performScrollTo().performClick()
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun `a transcript that trying again cannot bring offers no retry`() {
+        render(content(transcript = TranscriptState.Failed(failure("Not yours.", retryable = false))))
+
+        composeRule.onNodeWithText("Not yours.").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.overview_retry)).assertDoesNotExist()
     }
 
     @Test

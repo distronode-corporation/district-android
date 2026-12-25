@@ -35,7 +35,30 @@ class CallLogViewModel(
     val calls: Flow<PagingData<CallSummary>> =
         repository.callLog(workspaceId).cachedIn(viewModelScope)
 
+    private var left = false
+
+    /** The log's screen stopped; when it is only [recreating] (a rotation), nobody left it. */
+    fun onStopped(recreating: Boolean) {
+        left = !recreating
+    }
+
+    /**
+     * Whether the log's screen starts after it was left, so it is worth reading again.
+     *
+     * ⚠️ HELD HERE, NOT SAVED: once the system has ended the process, the rows are gone with this
+     * instance and are being read anyway.
+     */
+    fun onStarted(): Boolean = left.also { left = false }
+
     companion object {
+        /**
+         * How far down the log may be read again on coming back to it.
+         *
+         * ⚠️ A re-read starts from the newest call and brings the first page back, so someone
+         * further down than that would lose their place. Pulling down is still there for them.
+         */
+        const val REREAD_WITHIN_ROWS: Int = 50
+
         /**
          * ⚠️ Keyed on the workspace by the caller, not here — see the class note. The factory takes
          * the id so the ViewModelStore holds one instance per workspace rather than one that

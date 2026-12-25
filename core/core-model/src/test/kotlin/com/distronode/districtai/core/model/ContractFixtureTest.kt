@@ -262,9 +262,9 @@ class ContractFixtureTest {
 
         // ⛔ The feed carries no transcript text; the flag is what says the transcript route has one.
         // The key itself stays, empty, for builds that still require it.
-        assertTrue("the answered call has a transcript to fetch", answered.hasTranscript)
+        assertEquals("the answered call has a transcript to fetch", true, answered.hasTranscript)
         assertEquals("the feed must never carry transcript text", "", answered.transcript)
-        assertFalse("the missed call has none", missed.hasTranscript)
+        assertEquals("the missed call has none", false, missed.hasTranscript)
 
         // Both branches of the carrier half: a stored lookup on the answered caller, none on the
         // missed one. Metadata never fills these, so null is the honest "nobody asked".

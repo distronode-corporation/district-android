@@ -71,10 +71,12 @@ data class CallSummary(
      * Whether `GET /api/district/calls/{callId}/transcript` has a transcript to return.
      *
      * ⛔ THE TEXT IS NOT ON THIS ROW. It would be the largest value on the feed and ride every
-     * page load; fetch it with [CallTranscriptResponse] when a call is opened. Defaults
-     * to false so a response from an older server, which sends no such key, still decodes.
+     * page load; fetch it with [CallTranscriptResponse] when a call is opened.
+     *
+     * ⚠️ NULL IS "NOT STATED", NOT "NO": a server that sends no such key says nothing about the
+     * transcript, so only a stated `false` may hide the way to it.
      */
-    val hasTranscript: Boolean = false,
+    val hasTranscript: Boolean? = null,
 
     // ── Fields the web console also consumes; the handler calls these
     // "compatibility fields". They overlap the above on purpose.
@@ -120,6 +122,32 @@ data class CallSummary(
      * existed offers whisper and takeover as it always did, and the refusal stays the fallback.
      */
     val receptionistOnCall: Boolean = true,
+)
+
+/**
+ * Whether [CallSummary.from] holds something other than a number: nothing, the word a carrier sends
+ * for a withheld one, or one of the server's own two descriptions of such a caller.
+ *
+ * ⛔ ASK THIS OF `from`, NEVER OF A NAME. The server puts a contact's name in `number` and
+ * `callerName`, and a contact may be called anything, one of these included.
+ */
+val CallSummary.hasNoCallerNumber: Boolean
+    get() = from.orEmpty().trim().lowercase().let { it.isEmpty() || it in NO_CALLER_NUMBER }
+
+/**
+ * ⛔ THE LIST OF `isWithheldCallerId` IN THE SERVER'S `src/lib/district/withheld-caller-id.ts`, in
+ * lower case. Keep the two equal.
+ */
+private val NO_CALLER_NUMBER = setOf(
+    "anonymous",
+    "restricted",
+    "unknown",
+    "private",
+    "unavailable",
+    "withheld",
+    "blocked",
+    "inbound sip caller",
+    "outbound campaign caller",
 )
 
 /**

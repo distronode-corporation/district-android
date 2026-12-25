@@ -172,6 +172,24 @@ class CallLogScreenTest {
     }
 
     @Test
+    fun `a re-read in flight keeps the rows`() {
+        render(listOf(testCall(id = "c1")), states(refresh = LoadState.Loading))
+
+        composeRule.onNodeWithText("Ada").assertIsDisplayed()
+        composeRule.onNodeWithTag(CALL_LOG_LOADING_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a failed re-read keeps the rows and says so above them`() {
+        render(listOf(testCall(id = "c1")), states(refresh = LoadState.Error(degraded())))
+
+        composeRule.onNodeWithText("Ada").assertIsDisplayed()
+        composeRule.onNodeWithTag(CALL_LOG_REREAD_FAILURE_DESCRIPTION).assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.overview_retry)).assertIsDisplayed()
+        composeRule.onNodeWithTag(CALL_LOG_FAILURE_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `an append failure keeps the rows and reports only in the footer`() {
         // ⛔ THE OTHER HALF. One failed extra page must not destroy a list the user has scrolled.
         render(
@@ -202,6 +220,29 @@ class CallLogScreenTest {
 
         composeRule.onNodeWithText(str(R.string.overview_no_caller_id)).assertIsDisplayed()
         composeRule.onNodeWithText("Unknown").assertDoesNotExist()
+    }
+
+    @Test
+    fun `renders the placeholder for a caller without a number`() {
+        val texts = listOf("Inbound SIP Caller", "Outbound Campaign Caller", "anonymous", " Blocked ")
+        render(texts.map { testCall(id = it).copy(number = it, from = it, callerName = "Unknown") })
+
+        composeRule.onAllNodesWithText(str(R.string.overview_no_caller_id)).assertCountEquals(texts.size)
+        texts.forEach { composeRule.onNodeWithText(it).assertDoesNotExist() }
+    }
+
+    @Test
+    fun `a contact named like a caller without a number still shows`() {
+        render(listOf(testCall(id = "c1").copy(number = "Inbound SIP Caller", callerName = "Inbound SIP Caller")))
+
+        composeRule.onNodeWithText("Inbound SIP Caller").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a contact named like a withheld number still shows`() {
+        render(listOf(testCall(id = "c1").copy(number = "Private", callerName = "Private")))
+
+        composeRule.onNodeWithText("Private").assertIsDisplayed()
     }
 
     @Test

@@ -35,7 +35,7 @@ import com.distronode.districtai.l10n.serverText
 import com.distronode.districtai.l10n.wireLabel
 import com.distronode.districtai.ui.CenteredState
 import com.distronode.districtai.ui.FailureState
-import com.distronode.districtai.ui.resolve
+import com.distronode.districtai.ui.InlineFailure
 
 /**
  * One call in full.
@@ -197,21 +197,30 @@ private fun Content(
         if (live != null && !live.fallsBack) {
             LiveTranscriptSection(live)
         } else {
-            TranscriptSection(state, onShowTranscript)
+            TranscriptSection(state, display.live, onShowTranscript)
         }
     }
 }
 
 @Composable
-private fun TranscriptSection(state: CallDetailUiState.Content, onShowTranscript: () -> Unit) {
+private fun TranscriptSection(
+    state: CallDetailUiState.Content,
+    inProgress: Boolean,
+    onShowTranscript: () -> Unit,
+) {
     when (val transcript = state.transcript) {
         // Not fetched until asked for — transcripts are large enough that the timeline stopped
         // embedding them.
-        TranscriptState.Idle -> TextButton(
-            onClick = onShowTranscript,
-            modifier = Modifier.testTag(CALL_DETAIL_SHOW_TRANSCRIPT_DESCRIPTION),
-        ) {
-            Text(stringResource(R.string.call_detail_transcript_show))
+        //
+        // ⚠️ OFFERED FOR A CALL IN PROGRESS WHATEVER ITS ROW SAYS: the row was written before the
+        // transcript was.
+        TranscriptState.Idle -> if (state.call.hasTranscript != false || inProgress) {
+            TextButton(
+                onClick = onShowTranscript,
+                modifier = Modifier.testTag(CALL_DETAIL_SHOW_TRANSCRIPT_DESCRIPTION),
+            ) {
+                Text(stringResource(R.string.call_detail_transcript_show))
+            }
         }
 
         TranscriptState.Loading -> CircularProgressIndicator(color = DistrictTheme.colors.district)
@@ -230,10 +239,11 @@ private fun TranscriptSection(state: CallDetailUiState.Content, onShowTranscript
             modifier = Modifier.testTag(CALL_DETAIL_NO_TRANSCRIPT_DESCRIPTION),
         )
 
-        is TranscriptState.Failed -> Text(
-            text = transcript.failure.message.resolve(),
-            style = MaterialTheme.typography.bodySmall,
-            color = DistrictTheme.colors.destructive,
+        is TranscriptState.Failed -> InlineFailure(
+            title = null,
+            failure = transcript.failure,
+            onRetry = onShowTranscript,
+            description = CALL_DETAIL_TRANSCRIPT_FAILURE_DESCRIPTION,
         )
     }
 }
@@ -272,4 +282,5 @@ const val CALL_DETAIL_LOADING_DESCRIPTION: String = "district-call-detail-loadin
 const val CALL_DETAIL_FAILURE_DESCRIPTION: String = "district-call-detail-failure"
 const val CALL_DETAIL_SHOW_TRANSCRIPT_DESCRIPTION: String = "district-call-detail-show-transcript"
 const val CALL_DETAIL_TRANSCRIPT_DESCRIPTION: String = "district-call-detail-transcript"
+const val CALL_DETAIL_TRANSCRIPT_FAILURE_DESCRIPTION: String = "district-call-detail-transcript-failure"
 const val CALL_DETAIL_NO_TRANSCRIPT_DESCRIPTION: String = "district-call-detail-no-transcript"

@@ -577,6 +577,28 @@ class DialerServerHangUpTest {
     }
 
     @Test
+    fun `a press that waits for a repeat belongs to the session it was made in`() = runTest {
+        connection.complete(Unit)
+        callControlApi.result = ApiResult.NetworkFailure(IOException("no route"))
+        val vm = viewModel()
+        vm.dial()
+        advanceUntilIdle()
+        vm.hangUp {}
+        runCurrent()
+        val answer = CompletableDeferred<Unit>()
+        callControlApi.gate = answer
+        advanceTimeBy(LATER)
+        runCurrent()
+        assertEquals("the repeat is on its way", 2, callControlApi.hangUps.size)
+
+        vm.hangUp {}
+        callControlApi.session += 1
+        answer.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("the press waited, and its session is over", 2, callControlApi.hangUps.size)
+    }
+
+    @Test
     fun `a session that ends between two repeats stops the next one`() = runTest {
         connection.complete(Unit)
         callControlApi.result = ApiResult.NetworkFailure(IOException("no route"))

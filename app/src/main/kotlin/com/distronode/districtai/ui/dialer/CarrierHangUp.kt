@@ -60,6 +60,9 @@ internal class CarrierHangUp(
 
     private var sending: Job? = null
 
+    /** ⚠️ The session at the last press, not when its request goes out: that one can have to wait. */
+    private var askedIn = call.session
+
     /** ⚠️ Set once the automatic repeats have been arranged, whatever became of them. */
     private var repeating = false
 
@@ -75,16 +78,17 @@ internal class CarrierHangUp(
      * SESSION THAT PLACED THE CALL, and end with it.
      */
     fun request(byPerson: Boolean = false) {
+        if (byPerson || step == Step.NOT_ASKED) askedIn = repository.session
         when (step) {
-            Step.NOT_ASKED -> send()
-            Step.FAILED, Step.LOST -> if (byPerson) send()
+            Step.NOT_ASKED -> send(askedIn)
+            Step.FAILED, Step.LOST -> if (byPerson) send(askedIn)
             Step.SENDING -> if (byPerson) step = Step.SENDING_ASKED_AGAIN
             Step.SENDING_ASKED_AGAIN, Step.ANSWERED -> Unit
         }
     }
 
-    /** [session]: send only while this one is current. Null when the person asks. */
-    private fun send(session: Long? = null) {
+    /** [session]: send only while this one is current. */
+    private fun send(session: Long) {
         step = Step.SENDING
         sending = scope.launch {
             val outcome = repository.hangUp(call.workspaceId, call.callId, session)
@@ -95,7 +99,7 @@ internal class CarrierHangUp(
                 outcome.failure is ApiResult.NetworkFailure -> Step.LOST
                 else -> Step.FAILED
             }
-            if (askedAgain) request(byPerson = true)
+            if (askedAgain && step != Step.ANSWERED) send(askedIn)
             if (step == Step.LOST) scope.launch { repeatOnReturn() }
         }
     }

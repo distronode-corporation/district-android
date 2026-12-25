@@ -78,6 +78,43 @@ class TokenRefreshCoordinatorTest {
         )
     }
 
+    @Test
+    fun `a request of a session that is over does not refresh the current one`() = runTest {
+        val store = FakeTokenStore(session("r0"))
+        val api = CountingRefreshApi(null) { RefreshResult.Success(tokens("r1")) }
+        val coordinator = TokenRefreshCoordinator(store, api, nowMillis = { NOW })
+        val over = coordinator.session
+
+        coordinator.adopt(tokens("next", accessTtlMs = 0), deviceId)
+
+        assertEquals(AccessToken.ReauthRequired(ReauthReason.NoSession), coordinator.accessToken(over))
+        assertEquals(0, api.callCount)
+        assertEquals("access-r1", (coordinator.accessToken() as AccessToken.Available).token)
+    }
+
+    @Test
+    fun `nor does one whose session ends while it waits for another refresh`() = runTest {
+        val store = FakeTokenStore(session("r0"))
+        val gate = CompletableDeferred<Unit>()
+        val api = CountingRefreshApi(gate) { RefreshResult.Success(tokens("r1")) }
+        val coordinator = TokenRefreshCoordinator(
+            store,
+            api,
+            nowMillis = { NOW },
+            io = StandardTestDispatcher(testScheduler),
+        )
+
+        val first = async { coordinator.accessToken() }
+        val waiting = async { coordinator.accessToken(coordinator.session) }
+        advanceUntilIdle()
+        coordinator.adopt(tokens("next", accessTtlMs = 0), deviceId)
+        gate.complete(Unit)
+
+        listOf(first, waiting).awaitAll()
+        assertEquals(AccessToken.ReauthRequired(ReauthReason.NoSession), waiting.await())
+        assertEquals("only the first caller's", listOf("r0"), api.presentedTokens)
+    }
+
     // ── 2. Persist before use ────────────────────────────────────────────────
 
     @Test

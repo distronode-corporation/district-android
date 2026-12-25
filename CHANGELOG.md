@@ -77,6 +77,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 
 ### Fixed
 
+- Settings, Members: a new workspace name shows on the overview, in the workspace menu and in the
+  widget at once. It showed only after the overview was read again.
 - A placed call that loses its connection for good is ended at the carrier at once. Until now the
   other phone could stay on the call until you pressed Hang up or left the screen (#245). If your
   phone is offline at that moment, the request goes out again when you press Hang up, close the

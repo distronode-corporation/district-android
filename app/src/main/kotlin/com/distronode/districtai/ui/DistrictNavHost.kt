@@ -1331,6 +1331,11 @@ fun DistrictNavHost(
                     // HqViewModel.retryOrNoop states for a confirm.
                     OnSessionChanged(sessionEpoch, viewModel::load)
 
+                    // ⚠️ The overview holds the name the title and the switcher show.
+                    LaunchedEffect(state.storedName) {
+                        state.storedName?.let { overviewViewModel.workspaceRenamed(workspaceId, it) }
+                    }
+
                     MembersScreen(
                         state = state,
                         onEditEmail = viewModel::editEmail,

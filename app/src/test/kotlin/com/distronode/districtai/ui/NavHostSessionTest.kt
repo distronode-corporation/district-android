@@ -25,6 +25,11 @@ import org.junit.rules.RuleChain
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import androidx.compose.ui.test.performTextInput
+import com.distronode.districtai.core.model.WorkspaceListResponse
+import com.distronode.districtai.ui.overview.OverviewUiState
+import com.distronode.districtai.ui.settings.workspace.MEMBERS_RENAME_DESCRIPTION
+import com.distronode.districtai.ui.settings.workspace.MEMBERS_RENAME_FIELD_DESCRIPTION
 
 /**
  * What the graph does when the session changes under it, and when its own inputs change.
@@ -115,6 +120,24 @@ class NavHostSessionTest {
             harness.awaitMain { case.reads() > before }
             case.settled?.let(harness::awaitDescription)
         }
+    }
+
+    @Test
+    fun `a workspace renamed in the members section has its new name on the overview`() {
+        harness.api.workspaceListResult = ApiResult.Success(
+            WorkspaceListResponse(success = true, workspaces = listOf(NavHostHarness.workspace)),
+        )
+        harness.render()
+        composeRule.runOnIdle { harness.overviewViewModel.load() }
+        harness.navigate(Routes.workspaceSettings("ws-1", WorkspaceRole.AGENCY, Routes.SECTION_MEMBERS))
+        composeRule.onNodeWithTag(MEMBERS_RENAME_FIELD_DESCRIPTION).performTextInput("Renamed")
+        composeRule.waitForIdle()
+
+        harness.tap(MEMBERS_RENAME_DESCRIPTION)
+
+        val overview = harness.overviewViewModel.state.value as OverviewUiState.Content
+        assertEquals("Renamed", overview.active.name)
+        assertEquals(1, harness.api.renameRequests.size)
     }
 
     @Test

@@ -77,9 +77,10 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 
 ### Fixed
 
-- A Desk reply that says it failed is looked for in the thread. If it is there, it was sent, and it
-  is no longer left in the box to be sent twice. The same words sent more than ten minutes after a
-  failure are a new reply; the service took them for the old one, and they were never posted.
+- A Desk reply whose answer was lost is looked for in the thread. If it is there, it was sent, and it
+  is no longer left in the box to be sent twice. The same words written again more than ten minutes
+  after they left the box are a new reply; the service took them for the old one, and they were never
+  posted.
 - Hanging up the second and later calls placed without leaving the dialler ends them at the carrier
   too. Until now only the first was, so the other phone could go on ringing, or the call go on
   being billed, until the service timed it out (#233).

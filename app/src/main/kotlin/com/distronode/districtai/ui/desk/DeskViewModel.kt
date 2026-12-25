@@ -185,13 +185,7 @@ class DeskViewModel(
         if (!draft.submittable) return
 
         _compose.value = draft.copy(submitting = true, failure = null)
-        val ticket = DeskTicketDraft(
-            subject = draft.subject,
-            message = draft.message,
-            requesterName = draft.requesterName,
-            requesterEmail = draft.requesterEmail,
-            requesterPhone = draft.requesterPhone,
-        )
+        val ticket = draft.ticket()
         val key = createKey.keyFor(ticket.asSent())
         viewModelScope.launch {
             when (val result = repository.createTicket(workspaceId, ticket, key)) {
@@ -205,7 +199,7 @@ class DeskViewModel(
                     load(refreshing = true)
                 }
                 is ApiResult.Failure -> {
-                    createKey.failed(key)
+                    createKey.failed(key, result, box = ticket.asSent())
                     _compose.value = draft.copy(submitting = false, failure = result.toFailureText())
                 }
             }
@@ -229,8 +223,18 @@ class DeskViewModel(
     }
 
     private fun editCompose(block: (DeskComposeState) -> DeskComposeState) {
-        _compose.value = block(_compose.value).copy(failure = null)
+        val edited = block(_compose.value).copy(failure = null)
+        _compose.value = edited
+        createKey.boxHolds(edited.ticket().asSent())
     }
+
+    private fun DeskComposeState.ticket() = DeskTicketDraft(
+        subject = subject,
+        message = message,
+        requesterName = requesterName,
+        requesterEmail = requesterEmail,
+        requesterPhone = requesterPhone,
+    )
 
     /** ⚠️ Replays the load only when it failed; a loaded queue is left alone. */
     fun retryOrNoop() {

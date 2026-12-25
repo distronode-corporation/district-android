@@ -365,6 +365,41 @@ class DeskTicketViewModelTest {
     }
 
     @Test
+    fun `a refused reply is not looked for`() = runTest {
+        // ⛔ IT WAS NOT POSTED. The same words in the thread are a colleague's.
+        val api = api().apply { replyResult = ApiResult.RateLimited("Too many replies") }
+        val model = viewModel(api)
+        advanceUntilIdle()
+        api.ticketResult = thread(team("m2", "Thanks!"))
+        val reads = api.ticketDetailReads
+
+        reply(model, "Thanks!")
+
+        assertEquals(reads, api.ticketDetailReads)
+        assertEquals("Thanks!", model.draft.value)
+        assertTrue(content(model).sendFailure != null)
+        assertFalse(content(model).sending)
+    }
+
+    @Test
+    fun `a reload that shows a lost reply takes it out of the box`() = runTest {
+        // ⛔ LEFT THERE, IT WOULD BE SENT AGAIN UNDER A NEW KEY, and the customer gets it twice.
+        val api = api()
+        val model = notShown(api)
+        api.replyResult = lost
+        reply(model, "Anything else?")
+        assertEquals("Anything else?", model.draft.value)
+
+        api.ticketResult = thread(team("m2", "Done."), team("m3", "Anything else?"))
+        model.reload()
+        advanceUntilIdle()
+
+        assertEquals("", model.draft.value)
+        assertNull(content(model).sendFailure)
+        assertFalse(content(model).replyNotShown)
+    }
+
+    @Test
     fun `what is typed while a lost reply is looked for is kept`() = runTest {
         val api = api().apply { replyResult = lost }
         val gate = CompletableDeferred<Unit>()
@@ -380,6 +415,7 @@ class DeskTicketViewModelTest {
 
         reply(model, "Thanks!")
         assertTrue("nothing is sent until it is known", content(model).sending)
+        assertTrue("the failure is said at once", content(model).sendFailure != null)
         model.editDraft("And Tuesday?")
         gate.complete(Unit)
         advanceUntilIdle()

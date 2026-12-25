@@ -531,9 +531,15 @@ class WorkflowsViewModelTest {
         assertFalse(state.campaignPending)
         assertTrue(state.campaignFailure != null)
 
-        // ⚠️ AND ASKING AGAIN CLEARS IT. There is no dedicated dismiss: the failure sits on the
-        // card whose own button is the way out of it, so every route forward already clears it.
+        // ⚠️ CONFIRMING AGAIN CLEARS IT, asking alone does not: the question sends nothing, so what
+        // the card says about the last try is still true while it is open and after a "Cancel".
         vm.requestCampaignChange(enable = false)
+        assertTrue(vm.state.value.campaignFailure != null)
+        api.campaignPauseResult = ApiResult.Success(
+            CampaignStatusResponse(success = true, campaign = CampaignStatus(infiniteSdrEnabled = false)),
+        )
+        vm.confirmCampaignChange()
+        advanceUntilIdle()
         assertNull(vm.state.value.campaignFailure)
     }
 

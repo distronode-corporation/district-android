@@ -204,15 +204,40 @@ class WorkflowsLostAnswerTest {
     }
 
     @Test
-    fun `asking again after a lost answer ends the check`() = runTest {
-        val api = Api(pause = Route(lost))
+    fun `confirming again after a lost answer ends the check`() = runTest {
+        val api = Api(pause = Route(lost, campaign(false)))
         val vm = opened(api)
         pause(vm)
+        pause(vm)
 
-        vm.requestCampaignChange(enable = false)
+        assertFalse(running(vm))
         assertNull(vm.state.value.campaignFailure)
         recheck(vm)
         assertEquals(2, api.campaign.sent)
+    }
+
+    @Test
+    fun `a lost resume stays open when the next question is put away`() = runTest {
+        // ⛔ THE CAMPAIGN MAY BE ON ALTHOUGH IT READS AS PAUSED, and asking changes nothing.
+        val api = Api(campaign = Route(campaign(false), campaign(false), campaign(true)), pause = Route(lost))
+        val vm = opened(api)
+        vm.requestCampaignChange(enable = true)
+        vm.confirmCampaignChange()
+        advanceUntilIdle()
+        assertFalse(running(vm))
+
+        vm.requestCampaignChange(enable = true)
+        assertNotNull(vm.state.value.campaignConfirm)
+        assertNotNull(vm.state.value.campaignFailure)
+        vm.dismissCampaignConfirm()
+        assertNotNull(vm.state.value.campaignFailure)
+
+        recheck(vm)
+        assertTrue(running(vm))
+        assertNull(vm.state.value.campaignFailure)
+        recheck(vm)
+        assertEquals("once", 3, api.campaign.sent)
+        assertEquals(1, api.pause.sent)
     }
 
     @Test
@@ -245,6 +270,24 @@ class WorkflowsLostAnswerTest {
         assertFalse(isOn(vm))
         assertNull(vm.state.value.toggleFailure)
         assertEquals(1, api.toggle.sent)
+    }
+
+    @Test
+    fun `another switch, taken or refused, leaves a lost answer open`() = runTest {
+        for (answer in listOf(accepted, refused)) {
+            val rows = list(true).value.workflows
+            val both = ApiResult.Success(WorkflowListResponse(workflows = rows + rows.map { it.copy(id = "wf-2") }))
+            val api = Api(list = Route(both), toggle = Route(lost, answer))
+            val vm = opened(api)
+            switch(vm, active = false)
+            vm.setActive("wf-2", false)
+            advanceUntilIdle()
+            assertNotNull(vm.state.value.toggleFailure)
+
+            recheck(vm)
+            assertNull(vm.state.value.toggleFailure)
+            assertEquals(3, api.list.sent)
+        }
     }
 
     @Test

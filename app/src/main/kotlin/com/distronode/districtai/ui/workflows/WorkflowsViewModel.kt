@@ -207,11 +207,8 @@ class WorkflowsViewModel(
         if (current.campaignPending) return
         val ready = current.campaign as? CampaignState.Ready ?: return
         if (ready.status.infiniteSdrEnabled == enable) return
-        exchange.campaignOrder.settle()
-        _state.value = current.copy(
-            campaignConfirm = CampaignConfirm(enable),
-            campaignFailure = null,
-        )
+        // ⛔ A failure still standing stays: asking changes nothing, and may be put away again.
+        _state.value = current.copy(campaignConfirm = CampaignConfirm(enable))
     }
 
     /**
@@ -219,8 +216,8 @@ class WorkflowsViewModel(
      *
      * ⚠️ AND THERE IS NO `dismissCampaignFailure`, UNLIKE [dismissToggleFailure]. That one exists
      * because the toggle failure is a banner over the whole list with no natural end; the campaign
-     * failure sits ON the card whose button clears it, so every route out of it — asking again,
-     * confirming again, a retry, a session change — already sets it to null. A dedicated dismiss
+     * failure sits ON the card whose button clears it, so every route out of it
+     * (confirming again, a retry, a session change) already sets it to null. A dedicated dismiss
      * would be a fifth way to do what the button beside it does.
      */
     fun dismissCampaignConfirm() {
@@ -250,6 +247,7 @@ class WorkflowsViewModel(
         // tap always finds the confirmation gone.
         val confirm = current.campaignConfirm ?: return
 
+        exchange.campaignOrder.settle()
         _state.value = current.copy(
             campaignConfirm = null,
             campaignPending = true,

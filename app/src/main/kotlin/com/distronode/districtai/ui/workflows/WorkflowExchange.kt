@@ -31,6 +31,9 @@ internal class WorkflowExchange(
     val campaignOrder = ReadOrder()
     val listOrder = ReadOrder()
 
+    /** The workflow whose lost answer [listOrder] keeps open. */
+    private var lostToggle: String? = null
+
     private val toggling = mutableMapOf<String, Toggle>()
 
     /** Changes accepted while a read of the list was on its way: it may be from before them. */
@@ -122,12 +125,14 @@ internal class WorkflowExchange(
         val before = list.workflows.firstOrNull { it.id == workflowId }?.active ?: return false
         if (workflowId in toggling) return false
         toggling[workflowId] = Toggle(wanted = active, before = before)
-        listOrder.settle()
+        // What another workflow's lost answer left open stays open.
+        val stays = listOrder.isOpen && lostToggle != workflowId
+        if (!stays) listOrder.settle()
         state.update {
             it.copy(
                 workflows = it.workflows.replacingActive(workflowId, active),
                 pendingToggles = it.pendingToggles + workflowId,
-                toggleFailure = null,
+                toggleFailure = if (stays) it.toggleFailure else null,
             )
         }
         return true
@@ -153,6 +158,7 @@ internal class WorkflowExchange(
         }
         if (failure?.leavesTheChangeOpen == true) {
             listOrder.answerLost()
+            lostToggle = workflowId
             readList()
         }
     }

@@ -4,6 +4,9 @@
 
 package com.distronode.districtai.ui.dialer
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -11,8 +14,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.distronode.districtai.R
 import com.distronode.districtai.core.designsystem.DistrictTheme
 import com.distronode.districtai.core.media.CallConnectionState
+import com.distronode.districtai.str
 import com.distronode.districtai.ui.ROBOLECTRIC_SDK
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -43,28 +48,30 @@ class InCallScreenTest {
     private var speakerTaps = 0
     private var hangUpTaps = 0
     private var dismissTaps = 0
+    private var allowTaps = 0
 
-    private fun render(call: ActiveCallUiState) {
+    private fun render(call: ActiveCallUiState, step: MicrophoneStep = MicrophoneStep.RETRY) {
         composeRule.setContent {
             DistrictTheme {
-                InCallScreen(
-                    call = call,
-                    handlers = DialerHandlers(
-                        onEntryChange = {},
-                        onCallBack = {},
-                        onDial = {},
-                        onCheckLength = {},
-                        onPickCountry = {},
-                        onToggleMicrophone = { micTaps++ },
-                        onToggleSpeaker = { speakerTaps++ },
-                        onHangUp = { hangUpTaps++ },
-                        onDismissEndedCall = { dismissTaps++ },
-                        onBack = {},
-                    ),
-                )
+                InCallScreen(call = call, handlers = handlers(step))
             }
         }
     }
+
+    private fun handlers(step: MicrophoneStep = MicrophoneStep.RETRY) =
+        DialerHandlers(
+            onEntryChange = {},
+            onCallBack = {},
+            onDial = {},
+            onCheckLength = {},
+            onPickCountry = {},
+            onToggleMicrophone = { micTaps++ },
+            onToggleSpeaker = { speakerTaps++ },
+            onHangUp = { hangUpTaps++ },
+            onDismissEndedCall = { dismissTaps++ },
+            onBack = {},
+            microphoneAccess = MicrophoneAccess(step) { allowTaps++ },
+        )
 
     private fun call(
         connection: CallConnectionState = CallConnectionState.Connected,
@@ -218,6 +225,49 @@ class InCallScreenTest {
         composeRule.onNodeWithTag(IN_CALL_RINGING_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag(IN_CALL_TIMER_DESCRIPTION).assertTextEquals("00:00")
         composeRule.onNodeWithTag(IN_CALL_HANG_UP_DESCRIPTION).assertIsDisplayed()
+    }
+
+    @Test
+    fun `an unheard call says so and offers the microphone, from the notice and from Unmute`() {
+        render(call(answered = true, micEnabled = false).copy(microphoneRefused = true))
+
+        composeRule.onNodeWithText(str(R.string.call_microphone_not_on)).assertIsDisplayed()
+        composeRule.onNodeWithTag(IN_CALL_MIC_DESCRIPTION).assertTextEquals("Unmute").performClick()
+        composeRule.onNodeWithTag(IN_CALL_ALLOW_MIC_DESCRIPTION)
+            .assertTextEquals(str(R.string.call_microphone_turn_on))
+            .performClick()
+
+        assertEquals(2, allowTaps)
+        assertEquals(0, micTaps)
+        composeRule.onNodeWithTag(IN_CALL_HANG_UP_DESCRIPTION).assertIsDisplayed()
+    }
+
+    @Test
+    fun `without the permission the notice says how to allow the microphone`() {
+        render(call(answered = true, micEnabled = false).copy(microphoneRefused = true), MicrophoneStep.ASK)
+
+        composeRule.onNodeWithText(str(R.string.call_microphone_not_allowed)).assertIsDisplayed()
+        composeRule.onNodeWithTag(IN_CALL_ALLOW_MIC_DESCRIPTION)
+            .assertTextEquals(str(R.string.call_microphone_allow))
+    }
+
+    @Test
+    fun `after a refusal the notice names Settings`() {
+        render(call(answered = true, micEnabled = false).copy(microphoneRefused = true), MicrophoneStep.SETTINGS)
+
+        composeRule.onNodeWithText(str(R.string.call_microphone_blocked)).assertIsDisplayed()
+        composeRule.onNodeWithTag(IN_CALL_ALLOW_MIC_DESCRIPTION)
+            .assertTextEquals(str(R.string.call_microphone_settings))
+    }
+
+    @Test
+    fun `a muted call and a call that is over carry no notice`() {
+        var shown by mutableStateOf(call(answered = true, micEnabled = false))
+        composeRule.setContent { DistrictTheme { InCallScreen(shown, handlers()) } }
+        composeRule.onNodeWithTag(IN_CALL_UNHEARD_DESCRIPTION).assertDoesNotExist()
+
+        shown = call(connection = CallConnectionState.Disconnected(), micEnabled = false).copy(microphoneRefused = true)
+        composeRule.onNodeWithTag(IN_CALL_UNHEARD_DESCRIPTION).assertDoesNotExist()
     }
 
     @Test

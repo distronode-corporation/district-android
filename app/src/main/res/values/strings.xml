@@ -52,7 +52,6 @@
     <string name="analytics_usage_whatsapp_outbound">WhatsApp sent</string>
     <string name="app_name">District AI</string>
     <string name="billing_amount">$%1$s</string>
-    <string name="billing_amount_monthly">$%1$s / month</string>
     <string name="billing_discount_amount">%1$s — $%2$s off</string>
     <string name="billing_discount_percent">%1$s — %2$s%% off</string>
     <string name="billing_ends_on">Ends %1$s</string>
@@ -67,9 +66,9 @@
     <string name="billing_meter_used">%1$s minutes used</string>
     <string name="billing_meter_used_of">%1$s of %2$s included minutes used</string>
     <string name="billing_money_discount">%1$s, %2$s off</string>
-    <string name="billing_money_monthly">%1$s / month</string>
     <string name="billing_money_tax">incl. %1$s tax</string>
     <string name="billing_open">Billing</string>
+    <string name="billing_other_workspace">These subscription and invoice details belong to another workspace on this account.</string>
     <string name="billing_overage_auto_bill">Extra minutes beyond your plan are billed automatically.</string>
     <string name="billing_overage_blocked">Calls are being declined — your included minutes are used up</string>
     <string name="billing_overage_exceeded">Over your included minutes — the extra is being billed</string>
@@ -80,6 +79,11 @@
     <string name="billing_read_only">Plan changes, payment methods and cancellations are not available in this app. This screen is read-only.</string>
     <string name="billing_read_only_viewer">This screen is read-only. Ask an agency or client member of this workspace to change the plan.</string>
     <string name="billing_renews_on">Renews %1$s</string>
+    <string name="billing_spend_cap_blocked">Calls are being declined, this month\'s overage spending cap has been reached</string>
+    <string name="billing_spend_cap_none">No monthly cap is set on overage spending.</string>
+    <string name="billing_spend_cap_remedy">The cap cannot be raised or removed in this app.</string>
+    <string name="billing_spend_cap_set">Overage beyond your plan is capped at %1$s a month.</string>
+    <string name="billing_spend_cap_title">Overage spending cap</string>
     <string name="billing_status_active">Active</string>
     <string name="billing_status_canceled">Cancelled</string>
     <string name="billing_status_canceled_caption">This plan will not renew.</string>

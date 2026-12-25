@@ -69,8 +69,14 @@ sealed interface StripeSectionState {
      * @param detail ⚠️ May legitimately carry empty lists. Empty here means "no subscription and no
      *   invoices on this account", which is a real answer — see [Unavailable] for the one that is
      *   not.
+     * @param otherWorkspace the answer is about another workspace of this member: the service falls
+     *   back to one when the workspace on screen has no billing account of its own.
      */
-    data class Ready(val detail: StripeBilling) : StripeSectionState
+    data class Ready(val detail: StripeBilling, val otherWorkspace: Boolean = false) : StripeSectionState {
+
+        /** The minutes this workspace's plan includes. ⛔ Never another workspace's. */
+        val allowance: Int? get() = if (otherWorkspace) null else includedMinutes(detail)
+    }
 
     /**
      * ⛔ STRIPE IS DOWN, THE ACCOUNT IS UNCHANGED, AND THE SCREEN MUST SAY EXACTLY THAT. Never
@@ -78,6 +84,12 @@ sealed interface StripeSectionState {
      * plan card beside it is still correct, because it never went to Stripe.
      */
     data object Unavailable : StripeSectionState
+
+    /**
+     * This member's role may not read the subscriptions and invoices. Nothing of them is drawn: the
+     * caption under the plan already says who can manage billing.
+     */
+    data object NotAllowed : StripeSectionState
 
     data class Failed(val failure: FailureText) : StripeSectionState
 }

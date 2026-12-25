@@ -152,6 +152,16 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 - Workflows: a read asked for before a change no longer undoes it. A run history whose first page
   could not be read can be tried again, and a run written while the history is being read is no
   longer listed twice.
+- Billing: a subscription's price names no period. A plan paid by the year read as "/ month".
+- Billing: a viewer sees the plan without a red failure under it. The subscriptions and invoices
+  are not a viewer's to read, and that is left out rather than shown as something that failed.
+- Billing: when the service answers with the subscriptions and invoices of another workspace on
+  the account, the screen says so, and this workspace's minutes are no longer measured against
+  that plan.
+- Billing: a monthly spending cap on overage is shown, and that calls are declined once it is
+  reached. The app read both and said nothing.
+- Billing: a subscription whose payment did not go through says so. It showed only the date it
+  renews on.
 
 ### Security
 

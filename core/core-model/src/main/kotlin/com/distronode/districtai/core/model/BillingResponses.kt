@@ -88,6 +88,9 @@ const val SUBSCRIPTION_STATUS_ACTIVE: String = "active"
 const val SUBSCRIPTION_STATUS_PAST_DUE: String = "past_due"
 const val SUBSCRIPTION_STATUS_CANCELED: String = "canceled"
 
+/** ⚠️ Only on a [BillingSubscription]: the plan's own status says `past_due` for it. */
+const val SUBSCRIPTION_STATUS_UNPAID: String = "unpaid"
+
 /** ⛔ See [WorkspaceBilling]: with an exceeded cap, this one BLOCKS CALLS and the other bills. */
 const val OVERAGE_POLICY_HARD_CAP: String = "hard_cap"
 const val OVERAGE_POLICY_AUTO_BILL: String = "auto_bill"
@@ -183,8 +186,11 @@ data class StripeBilling(
      *
      * ⚠️ NOT PUBLISHED BY `/api/district/workspace/billing`, unlike [overageCapExceeded]. There is
      * no Stripe-independent copy of this field to fall back on during a Stripe outage.
+     *
+     * ⛔ NULL WHEN THE ANSWER DID NOT NAME IT, and then it knows nothing of [overageSpendCapCents]
+     * either: a null cap beside that is unknown, not "no cap".
      */
-    val overageSpendCapExceeded: Boolean = false,
+    val overageSpendCapExceeded: Boolean? = null,
 )
 
 /**

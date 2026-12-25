@@ -5,8 +5,11 @@
 package com.distronode.districtai.ui.billing
 
 import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -117,18 +120,24 @@ class BillingScreenTest {
         onOpenInvoice: (String) -> Unit = {},
         onRetry: () -> Unit = {},
     ) {
-        composeRule.setContent {
-            DistrictTheme {
-                BillingScreen(
-                    state = state,
-                    role = role,
-                    onRetry = onRetry,
-                    onSignIn = {},
-                    onOpenInvoice = onOpenInvoice,
-                    onBack = {},
-                )
-            }
-        }
+        composeRule.setContent { DistrictTheme { ScreenFor(state, role, onOpenInvoice, onRetry) } }
+    }
+
+    @Composable
+    private fun ScreenFor(
+        state: BillingUiState,
+        role: WorkspaceRole? = WorkspaceRole.CLIENT,
+        onOpenInvoice: (String) -> Unit = {},
+        onRetry: () -> Unit = {},
+    ) {
+        BillingScreen(
+            state = state,
+            role = role,
+            onRetry = onRetry,
+            onSignIn = {},
+            onOpenInvoice = onOpenInvoice,
+            onBack = {},
+        )
     }
 
     private fun content(
@@ -323,6 +332,83 @@ class BillingScreenTest {
         composeRule.onNodeWithText("Voice Pro").assertIsDisplayed()
     }
 
+    @Test
+    fun `a role that may not read the billing account gets neither a failure nor an empty list`() {
+        render(content(stripe = StripeSectionState.NotAllowed), role = WorkspaceRole.VIEWER)
+
+        composeRule.onNodeWithText("Voice Pro").assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.billing_read_only_viewer)).assertIsDisplayed()
+        for (tag in listOf(
+            BILLING_STRIPE_FAILURE_DESCRIPTION,
+            BILLING_UNAVAILABLE_DESCRIPTION,
+            BILLING_SUBSCRIPTIONS_DESCRIPTION,
+            BILLING_INVOICES_DESCRIPTION,
+        )) {
+            composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).assertCountEquals(0)
+        }
+    }
+
+    @Test
+    fun `another workspace's bill is named as that, and neither its allowance nor its cap is drawn`() {
+        val capped = detail.copy(overagePolicy = "auto_bill", overageSpendCapExceeded = true)
+        render(content(stripe = StripeSectionState.Ready(capped, otherWorkspace = true)))
+
+        composeRule.onNodeWithTag(BILLING_OTHER_WORKSPACE_DESCRIPTION).assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.billing_meter_used, "1522.75")).assertIsDisplayed()
+        composeRule.onAllNodesWithTag(BILLING_SPEND_CAP_DESCRIPTION, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `this workspace's own bill carries no such line`() {
+        render(content())
+
+        composeRule.onAllNodesWithTag(BILLING_OTHER_WORKSPACE_DESCRIPTION, useUnmergedTree = true)
+            .assertCountEquals(0)
+    }
+
+    // ── The spending cap ─────────────────────────────────────────────────────
+
+    @Test
+    fun `a reached spending cap says that calls are declined, with the ceiling in dollars`() {
+        val capped = detail.copy(
+            overagePolicy = "auto_bill",
+            overageSpendCapCents = 5000,
+            overageSpendCapExceeded = true,
+        )
+        render(content(stripe = StripeSectionState.Ready(capped)))
+
+        composeRule.onNodeWithText(str(R.string.billing_spend_cap_set, "$50.00")).assertExists()
+        composeRule.onNodeWithTag(BILLING_SPEND_CAP_BLOCKED_DESCRIPTION).assertExists()
+        composeRule.onNodeWithText(str(R.string.billing_spend_cap_remedy)).assertExists()
+    }
+
+    @Test
+    fun `no cap, a cap of nothing and an unread cap are three answers`() {
+        val state = mutableStateOf(content(stripe = capState(policy = "auto_bill", cents = null)))
+        composeRule.setContent { DistrictTheme { ScreenFor(state.value) } }
+
+        composeRule.onNodeWithText(str(R.string.billing_spend_cap_none)).assertExists()
+
+        state.value = content(stripe = capState(policy = "auto_bill", cents = 0))
+        composeRule.onNodeWithText(str(R.string.billing_spend_cap_set, "$0.00")).assertExists()
+        composeRule.onAllNodesWithTag(BILLING_SPEND_CAP_BLOCKED_DESCRIPTION).assertCountEquals(0)
+
+        // ⛔ The setting was not read, or the service does not know it: nothing is claimed about it.
+        for (unread in listOf(capState(policy = null, cents = null), capState("auto_bill", null, exceeded = null))) {
+            state.value = content(stripe = unread)
+            composeRule.onAllNodesWithTag(BILLING_SPEND_CAP_DESCRIPTION).assertCountEquals(0)
+        }
+
+        // Declined calls are said all the same, without a word about the ceiling.
+        state.value = content(stripe = capState(policy = null, cents = null, exceeded = true))
+        composeRule.onNodeWithTag(BILLING_SPEND_CAP_BLOCKED_DESCRIPTION).assertExists()
+        composeRule.onAllNodesWithText(str(R.string.billing_spend_cap_none)).assertCountEquals(0)
+    }
+
+    private fun capState(policy: String?, cents: Int?, exceeded: Boolean? = false) = StripeSectionState.Ready(
+        detail.copy(overagePolicy = policy, overageSpendCapCents = cents, overageSpendCapExceeded = exceeded),
+    )
+
     // ── Subscriptions: renews vs ends, cents, discount ───────────────────────
 
     @Test
@@ -337,13 +423,38 @@ class BillingScreenTest {
     }
 
     @Test
-    fun `a subscription price renders in DOLLARS, not in the cents it arrives as`() {
+    fun `a subscription price renders in DOLLARS, not in the cents it arrives as, and names no period`() {
         // ⛔ 24900 IS $249.00. The integer rendered verbatim overstates the price by a factor of a
-        // hundred.
-        render(content())
+        // hundred. A year's price arrives the same way, so "/ month" beside it would be a guess.
+        render(content(stripe = StripeSectionState.Ready(detail.copy(invoices = emptyList()))))
 
-        composeRule.onNodeWithText("$249.00 / month").assertIsDisplayed()
-        composeRule.onNodeWithText("$15.00 / month").assertIsDisplayed()
+        composeRule.onNodeWithText("$249.00").assertIsDisplayed()
+        composeRule.onNodeWithText("$15.00").assertIsDisplayed()
+        composeRule.onAllNodesWithText("/ month", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a subscription whose payment did not go through says so beside its date`() {
+        fun row(status: String) = BillingSubscription(
+            id = status,
+            tierName = "Plan $status",
+            status = status,
+            currentPeriodEnd = 1_756_909_800,
+        )
+        val rows = listOf(row("past_due"), row("unpaid"), row("paused"), row("active"))
+        render(content(stripe = StripeSectionState.Ready(StripeBilling(subscriptions = rows))))
+
+        val labels = mapOf(
+            "past_due" to str(R.string.wire_billing_subscription_status_past_due),
+            "unpaid" to str(R.string.wire_billing_subscription_status_unpaid),
+            "paused" to str(R.string.wire_billing_subscription_status_unknown, "paused"),
+        )
+        for ((status, label) in labels) {
+            composeRule.onNodeWithTag(subscriptionStatusDescription(status)).assertTextContains(label)
+            assertRenewalStartsWith(status, "Renews")
+        }
+        composeRule.onAllNodesWithTag(subscriptionStatusDescription("active"), useUnmergedTree = true)
+            .assertCountEquals(0)
     }
 
     @Test
@@ -375,7 +486,7 @@ class BillingScreenTest {
     fun `invoice amounts render in dollars and an OPEN row shows what is OWED`() {
         // ⛔ An unpaid invoice has `amount_paid: 0`; showing that zero tells a customer they owe
         // nothing. The open row here has total 1500 → $15.00.
-        render(content())
+        render(content(stripe = StripeSectionState.Ready(detail.copy(subscriptions = emptyList()))))
 
         composeRule.onNodeWithText("$249.00").assertIsDisplayed()
         composeRule.onNodeWithText("$15.00").assertIsDisplayed()
@@ -398,10 +509,10 @@ class BillingScreenTest {
         )
         render(content(stripe = StripeSectionState.Ready(withCurrency)))
 
-        composeRule.onNodeWithText("$249.00 / month").assertIsDisplayed()
-        composeRule.onNodeWithText("$359.00 / month").assertIsDisplayed()
+        composeRule.onNodeWithText("$359.00").assertIsDisplayed()
         composeRule.onNodeWithText(str(R.string.billing_discount_amount, "Welcome", "20.00")).assertExists()
-        composeRule.onNodeWithText("$249.00").assertIsDisplayed()
+        // The subscription's and the paid invoice's.
+        composeRule.onAllNodesWithText("$249.00").assertCountEquals(2)
         composeRule.onNodeWithText("incl. $32.37 tax").assertIsDisplayed()
     }
 

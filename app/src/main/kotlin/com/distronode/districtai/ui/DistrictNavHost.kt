@@ -10,6 +10,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -460,16 +461,15 @@ fun DistrictNavHost(
                     OnSessionChanged(sessionEpoch, calls::retry)
 
                     // ⚠️ Read again when the log starts AGAIN (back from a call, or the app back in
-                    // front), so a call that came or ended meanwhile is there. SAVEABLE for the
-                    // reason the thread's own `startedBefore` below gives.
+                    // front), so a call that came or ended meanwhile is there.
                     val listState = rememberLazyListState()
-                    var startedBefore by rememberSaveable { mutableStateOf(false) }
+                    val activity = LocalActivity.current
                     LifecycleStartEffect(viewModel) {
-                        if (startedBefore && listState.firstVisibleItemIndex < CallLogViewModel.REREAD_WITHIN_ROWS) {
+                        val back = viewModel.onStarted()
+                        if (back && listState.firstVisibleItemIndex < CallLogViewModel.REREAD_WITHIN_ROWS) {
                             calls.refresh()
                         }
-                        startedBefore = true
-                        onStopOrDispose { }
+                        onStopOrDispose { viewModel.onStopped(activity?.isChangingConfigurations == true) }
                     }
 
                     CallLogScreen(

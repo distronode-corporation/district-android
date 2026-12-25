@@ -19,8 +19,8 @@ import org.junit.Test
 /**
  * The wire body of `PATCH /api/district/contacts/update`.
  *
- * ⛔ THE ROUTE IS A WHOLESALE REPLACE, SO THE BODY'S KEY SET IS THE CONTRACT. Every column it writes
- * is cleared when its key is absent, and the two whose wire name differs from the column
+ * ⛔ THE BODY'S KEY SET IS THE CONTRACT. The route writes the columns whose key is present and leaves
+ * the others as they are, and the two whose wire name differs from the column
  * (`linkedin` for `socialHandles.linkedin`, `contextSummary` for `latestContextSummary`) are silently
  * ignored under any other spelling. Nothing server-side pins a REQUEST body, so this does.
  *
@@ -91,10 +91,8 @@ class ContactUpdateRequestTest {
     }
 
     @Test
-    fun `a null column is omitted, which the route treats exactly like a null`() = runTest {
-        // ⚠️ `explicitNulls = false` drops the key. Harmless on this route, where an absent key and
-        // a null are written the same way, and pinned so the difference is a decision rather than
-        // an accident if either side ever changes.
+    fun `a null column is omitted, which leaves it as it is`() = runTest {
+        // ⛔ `explicitNulls = false` drops the key. An explicit null would CLEAR the column.
         server.enqueue(MockResponse(code = 200, body = """{"success":true}"""))
 
         api().updateContact(

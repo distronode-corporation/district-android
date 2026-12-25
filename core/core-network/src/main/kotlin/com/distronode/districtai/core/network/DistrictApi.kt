@@ -249,9 +249,8 @@ data class CreateContactRequest(
 /**
  * ⚠️ `workspaceId` is REQUIRED by this route specifically. See [ContactsApi.updateContact].
  *
- * ⛔ A WHOLESALE REPLACE WEARING A PATCH. The route writes every column below whether or not its key
- * is present (an absent key and a null are the same thing to it), so a body that omits a column the
- * row holds CLEARS it. Build it through `ContactsRepository.update`, which starts from the loaded row.
+ * ⚠️ ONLY THE KEYS SENT ARE WRITTEN: a null here leaves its column as it is, and an empty string clears
+ * it. Send what changed and nothing else.
  */
 @kotlinx.serialization.Serializable
 data class UpdateContactRequest(
@@ -261,15 +260,14 @@ data class UpdateContactRequest(
     val phoneNumber: String? = null,
     val email: String? = null,
     /**
-     * ⚠️ A BARE HANDLE, NOT THE `socialHandles` OBJECT. The route wraps it as
-     * `socialHandles: {linkedin}` and REPLACES the column with that, so any other platform key the
-     * row held is dropped by the server regardless of what is sent here.
+     * ⚠️ A BARE HANDLE, NOT THE `socialHandles` OBJECT. The route puts it there under `linkedin`, and a
+     * handle on any other platform stays.
      */
     val linkedin: String? = null,
     /**
      * ⚠️ THE `latestContextSummary` COLUMN, UNDER A DIFFERENT NAME. The route reads `contextSummary`
      * off the body and writes `latestContextSummary`; a client sending the column name would have the
-     * field ignored and the summary replaced with the literal "Manual edit update."
+     * field ignored.
      */
     val contextSummary: String? = null,
     val budget: String? = null,

@@ -337,13 +337,14 @@ class BillingScreenTest {
     }
 
     @Test
-    fun `a subscription price renders in DOLLARS, not in the cents it arrives as`() {
+    fun `a subscription price renders in DOLLARS, not in the cents it arrives as, and names no period`() {
         // ⛔ 24900 IS $249.00. The integer rendered verbatim overstates the price by a factor of a
-        // hundred.
-        render(content())
+        // hundred. A year's price arrives the same way, so "/ month" beside it would be a guess.
+        render(content(stripe = StripeSectionState.Ready(detail.copy(invoices = emptyList()))))
 
-        composeRule.onNodeWithText("$249.00 / month").assertIsDisplayed()
-        composeRule.onNodeWithText("$15.00 / month").assertIsDisplayed()
+        composeRule.onNodeWithText("$249.00").assertIsDisplayed()
+        composeRule.onNodeWithText("$15.00").assertIsDisplayed()
+        composeRule.onAllNodesWithText("/ month", substring = true).assertCountEquals(0)
     }
 
     @Test
@@ -375,7 +376,7 @@ class BillingScreenTest {
     fun `invoice amounts render in dollars and an OPEN row shows what is OWED`() {
         // ⛔ An unpaid invoice has `amount_paid: 0`; showing that zero tells a customer they owe
         // nothing. The open row here has total 1500 → $15.00.
-        render(content())
+        render(content(stripe = StripeSectionState.Ready(detail.copy(subscriptions = emptyList()))))
 
         composeRule.onNodeWithText("$249.00").assertIsDisplayed()
         composeRule.onNodeWithText("$15.00").assertIsDisplayed()
@@ -398,10 +399,10 @@ class BillingScreenTest {
         )
         render(content(stripe = StripeSectionState.Ready(withCurrency)))
 
-        composeRule.onNodeWithText("$249.00 / month").assertIsDisplayed()
-        composeRule.onNodeWithText("$359.00 / month").assertIsDisplayed()
+        composeRule.onNodeWithText("$359.00").assertIsDisplayed()
         composeRule.onNodeWithText(str(R.string.billing_discount_amount, "Welcome", "20.00")).assertExists()
-        composeRule.onNodeWithText("$249.00").assertIsDisplayed()
+        // The subscription's and the paid invoice's.
+        composeRule.onAllNodesWithText("$249.00").assertCountEquals(2)
         composeRule.onNodeWithText("incl. $32.37 tax").assertIsDisplayed()
     }
 

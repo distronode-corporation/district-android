@@ -52,7 +52,6 @@
     <string name="analytics_usage_whatsapp_outbound">Messages WhatsApp envoyés</string>
     <string name="app_name">District AI</string>
     <string name="billing_amount">%1$s\u00A0$</string>
-    <string name="billing_amount_monthly">%1$s\u00A0$ / mois</string>
     <string name="billing_discount_amount">%1$s, %2$s\u00A0$ de rabais</string>
     <string name="billing_discount_percent">%1$s, %2$s\u00A0%% de rabais</string>
     <string name="billing_ends_on">Fin le %1$s</string>
@@ -67,7 +66,6 @@
     <string name="billing_meter_used">Minutes utilisées\u00A0: %1$s</string>
     <string name="billing_meter_used_of">Minutes utilisées\u00A0: %1$s sur %2$s incluses</string>
     <string name="billing_money_discount">%1$s, %2$s de rabais</string>
-    <string name="billing_money_monthly">%1$s / mois</string>
     <string name="billing_money_tax">dont %1$s de taxes</string>
     <string name="billing_open">Facturation</string>
     <string name="billing_overage_auto_bill">Les minutes hors forfait sont facturées automatiquement.</string>

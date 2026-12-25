@@ -466,15 +466,6 @@ args = { amount = "str" }
 state = "reviewed"
 note = "⚠️ The \"$\" is this client mirroring the web console. Nothing on /api/billing carries a currency, so the assumption lives here, in one translatable place."
 
-[billing.amount_monthly]
-en = "${amount} / month"
-fr = "{amount}\u00A0$ / mois"
-ctx = "label"
-screen = "billing"
-tier = "T1"
-args = { amount = "str" }
-state = "reviewed"
-
 [billing.discount_amount]
 en = "{coupon} — ${amount} off"
 fr = "{coupon}, {amount}\u00A0$ de rabais"
@@ -599,16 +590,6 @@ tier = "T1"
 args = { coupon = "str", money = "str" }
 state = "reviewed"
 note = "French only in practice: a coupon's amount off when the server sent the currency. {money} is already formatted with its currency (\"20,00 $ US\"). English keeps billing.discount_amount (English prices stay as they are in 3.0)."
-
-[billing.money_monthly]
-en = "{money} / month"
-fr = "{money} / mois"
-ctx = "label"
-screen = "billing"
-tier = "T1"
-args = { money = "str" }
-state = "reviewed"
-note = "French only in practice: a subscription's monthly price when the server sent the currency. {money} is already formatted with its currency (\"249,00 $ US\", \"249,00 $ CA\"). English keeps billing.amount_monthly (English prices stay as they are in 3.0)."
 
 [billing.money_tax]
 en = "incl. {money} tax"

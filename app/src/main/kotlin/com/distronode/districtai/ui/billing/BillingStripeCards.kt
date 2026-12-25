@@ -100,12 +100,12 @@ private fun SubscriptionRow(subscription: BillingSubscription) {
                 modifier = Modifier.weight(1f),
             )
             // ⛔ CENTS. An absent amount renders NOTHING rather than "0.00", which would quote a
-            // free plan to someone who is paying.
+            // free plan to someone who is paying. ⛔ AND NO PERIOD: the price can be a year's, and the
+            // answer does not say which.
             subscription.amount?.let {
                 Text(
                     text = frenchMoney(it, subscription.currency, language)
-                        ?.let { money -> stringResource(R.string.billing_money_monthly, money) }
-                        ?: stringResource(R.string.billing_amount_monthly, formatCents(it, language)),
+                        ?: stringResource(R.string.billing_amount, formatCents(it, language)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = DistrictTheme.colors.foreground,
                 )

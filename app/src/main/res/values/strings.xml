@@ -52,7 +52,6 @@
     <string name="analytics_usage_whatsapp_outbound">WhatsApp sent</string>
     <string name="app_name">District AI</string>
     <string name="billing_amount">$%1$s</string>
-    <string name="billing_amount_monthly">$%1$s / month</string>
     <string name="billing_discount_amount">%1$s — $%2$s off</string>
     <string name="billing_discount_percent">%1$s — %2$s%% off</string>
     <string name="billing_ends_on">Ends %1$s</string>
@@ -67,7 +66,6 @@
     <string name="billing_meter_used">%1$s minutes used</string>
     <string name="billing_meter_used_of">%1$s of %2$s included minutes used</string>
     <string name="billing_money_discount">%1$s, %2$s off</string>
-    <string name="billing_money_monthly">%1$s / month</string>
     <string name="billing_money_tax">incl. %1$s tax</string>
     <string name="billing_open">Billing</string>
     <string name="billing_overage_auto_bill">Extra minutes beyond your plan are billed automatically.</string>

@@ -111,6 +111,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   speaker buttons turn off, and "Nobody else here yet" is said only while you are in the room.
 - A meeting you were disconnected from, or could not join, offers "Rejoin" on its own screen. Until
   now the only way back was to leave it and find it again in the list.
+- The record of a finished meeting without minutes says that none were saved, as its row does. It
+  said that they are written when the meeting ends.
 - A finished call, meeting, supervised call or District HQ voice session gives back the memory and
   audio threads it used. Until now each one kept them until the app was closed (#230).
 - Attaching a very large photo, or picking one as a logo or for the booking page, says it is too

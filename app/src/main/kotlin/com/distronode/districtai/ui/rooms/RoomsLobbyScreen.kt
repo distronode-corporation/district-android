@@ -162,9 +162,7 @@ private fun MeetingCard(
             // than an empty line — an in-progress meeting has no summary and that is normal, not
             // a fault. See MeetingSummary.summaryPreview.
             text = meeting.summaryPreview?.let { stringResource(R.string.rooms_preview, previewShown(it)) }
-                ?: stringResource(
-                    if (live) R.string.rooms_no_minutes_yet else R.string.rooms_no_minutes,
-                ),
+                ?: withoutMinutes(meeting.status),
             style = MaterialTheme.typography.bodySmall,
             color = DistrictTheme.colors.mutedForeground,
             modifier = Modifier.padding(top = DistrictTheme.spacing.tight),
@@ -209,6 +207,7 @@ private const val SKELETON_ROWS = 3
 
 /** ⚠️ The server's own string for a running meeting; the column carries no enum. */
 internal const val STATUS_IN_PROGRESS: String = "in-progress"
+internal const val STATUS_COMPLETED: String = "completed"
 
 /**
  * Per-row handles, derived in one place so a row and its test cannot drift apart.
@@ -246,7 +245,7 @@ internal fun RoomsLobbyScreenPreview() {
                             id = "m2",
                             roomName = "meet_ws_weekly-review",
                             title = "Weekly review",
-                            status = "completed",
+                            status = STATUS_COMPLETED,
                             durationSec = 2520,
                             summaryPreview = "The team reviewed Thursday's inbound volume…",
                             participantCount = 2,

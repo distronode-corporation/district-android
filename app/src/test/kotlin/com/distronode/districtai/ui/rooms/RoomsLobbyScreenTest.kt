@@ -9,10 +9,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -404,6 +406,19 @@ class RoomsLobbyScreenTest {
     }
 
     @Test
+    fun `an unknown status claims nothing about the minutes, in the row and in the record`() {
+        render(
+            ready(doneMeeting.copy(status = "paused", summaryPreview = null)).copy(
+                openMeeting = MeetingDetailState.Ready(MeetingDetail(id = "m-done", status = "paused")),
+            ),
+        )
+
+        composeRule.onAllNodesWithText("—").assertCountEquals(2)
+        composeRule.onNodeWithText(str(R.string.rooms_no_minutes)).assertDoesNotExist()
+        composeRule.onNodeWithText(str(R.string.rooms_no_minutes_yet)).assertDoesNotExist()
+    }
+
+    @Test
     fun `an opening record shows a placeholder, not an empty dialog`() {
         render(ready(doneMeeting).copy(openMeeting = MeetingDetailState.Loading))
 
@@ -414,20 +429,22 @@ class RoomsLobbyScreenTest {
 
     @Test
     fun `a record with no minutes says so, whether the summary is missing or blank`() {
-        var summary: String? by mutableStateOf(null)
+        var shown by mutableStateOf(MeetingDetail(id = "m-done", transcript = "  "))
         composeRule.setContent {
             DistrictTheme {
                 MeetingRecordDialog(
-                    detail = MeetingDetailState.Ready(
-                        MeetingDetail(id = "m-done", summary = summary, transcript = "  "),
-                    ),
+                    detail = MeetingDetailState.Ready(shown),
                     onDismiss = {},
                 )
             }
         }
 
-        listOf(null, "  ").forEach { next ->
-            summary = next
+        listOf(null, "  ").forEach { summary ->
+            // ⛔ A meeting that is over is not said to get its minutes when it ends.
+            shown = shown.copy(status = "completed", summary = summary)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(str(R.string.rooms_no_minutes)).assertExists()
+            shown = shown.copy(status = "in-progress")
             composeRule.waitForIdle()
             composeRule.onNodeWithText(str(R.string.rooms_no_minutes_yet)).assertExists()
             // ⚠️ A blank transcript is no transcript: an empty heading over nothing reads as a

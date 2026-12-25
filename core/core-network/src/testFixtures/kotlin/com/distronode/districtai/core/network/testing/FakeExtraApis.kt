@@ -157,14 +157,18 @@ class FakeCallControlApi : CallControlApi {
      */
     var result: ApiResult<CallHangUpResponse> = ApiResult.Success(CallHangUpResponse(success = true))
 
-    /** ⛔ The count matters as much as the content: nothing may retry a hang-up. */
+    /** ⛔ The count matters as much as the content: nothing may retry a hang-up by itself. */
     val hangUps = mutableListOf<Pair<String, String>>()
+
+    /** When set, [hangUpCall] waits for it before returning: a request still in flight. */
+    var gate: CompletableDeferred<Unit>? = null
 
     override suspend fun hangUpCall(
         workspaceId: String,
         callId: String,
     ): ApiResult<CallHangUpResponse> {
         hangUps += workspaceId to callId
+        gate?.await()
         return result
     }
 }

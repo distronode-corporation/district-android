@@ -77,8 +77,8 @@ sealed interface HangUpOutcome {
     data object NotDirectCall : HangUpOutcome
 
     /**
-     * ⛔ THE ONLY BRANCH WHERE A CARRIER LEG MAY STILL BE BILLING. Recorded for diagnostics; never
-     * retried and never shown, because the operator has already finished with the call.
+     * ⛔ THE ONLY BRANCH WHERE A CARRIER LEG MAY STILL BE BILLING. Never shown, because the operator
+     * has already finished with the call, and sent again only when they do something more with it.
      */
     data class NotEnded(val failure: ApiResult.Failure) : HangUpOutcome
 }

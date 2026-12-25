@@ -91,6 +91,7 @@ fun ActiveRoomScreen(
 
                 Box(modifier = Modifier.weight(1f)) {
                     ParticipantGrid(state)
+                    if (state.ended) RejoinButton(controls.onRejoin)
                 }
 
                 RoomControlsRow(state, controls)
@@ -270,10 +271,10 @@ private fun LeaveRow(
 }
 
 /**
- * The four media controls, bundled.
+ * What the room can be asked to do, bundled.
  *
- * ⚠️ A HOLDER RATHER THAN FOUR PARAMETERS, for the reason `ComposerHandlers` exists on the thread
- * screen: detekt caps a function's parameter list, and four callbacks that always travel together
+ * ⚠️ A HOLDER RATHER THAN FIVE PARAMETERS, for the reason `ComposerHandlers` exists on the thread
+ * screen: detekt caps a function's parameter list, and callbacks that always travel together
  * are one concept. It also stops a call site silently swapping two identically-typed lambdas.
  */
 data class RoomControls(
@@ -281,6 +282,8 @@ data class RoomControls(
     val onToggleCamera: () -> Unit,
     val onFlipCamera: () -> Unit,
     val onToggleSpeaker: () -> Unit,
+    /** Offered only once the room has ended, or could not be joined. */
+    val onRejoin: () -> Unit,
 )
 
 private const val GRID_COLUMNS = 2
@@ -311,6 +314,7 @@ const val ROOM_CAMERA_DESCRIPTION: String = "district-room-camera"
 const val ROOM_FLIP_DESCRIPTION: String = "district-room-flip"
 const val ROOM_SPEAKER_DESCRIPTION: String = "district-room-speaker"
 const val ROOM_LEAVE_DESCRIPTION: String = "district-room-leave"
+const val ROOM_REJOIN_DESCRIPTION: String = "district-room-rejoin"
 const val ROOM_SHARE_DESCRIPTION: String = "district-room-share"
 
 @Preview(showBackground = true)
@@ -337,7 +341,7 @@ internal fun ActiveRoomScreenPreview() {
                 guestLink = "https://www.distronode.com/meet/meet_ws_standup?e=1&s=x",
             ),
             roomName = "meet_ws_standup",
-            controls = RoomControls({}, {}, {}, {}),
+            controls = RoomControls({}, {}, {}, {}, {}),
             onLeave = {},
             onShareInvite = {},
         )

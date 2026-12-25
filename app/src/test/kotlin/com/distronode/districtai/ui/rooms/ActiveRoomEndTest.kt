@@ -164,4 +164,118 @@ class ActiveRoomEndTest {
         assertFalse(vm.state.value.dropped)
         assertTrue(vm.state.value.ended)
     }
+
+    // ── Coming back ──────────────────────────────────────────────────────────
+
+    @Test
+    fun `rejoin joins once more with a new engine, after the old one is freed`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val old = FakeCallEngine()
+        val new = FakeCallEngine()
+        val vm = roomOn(slowCamera(gate, old), new)
+        vm.onPermissionsResult(microphoneGranted = true, cameraGranted = true)
+        advanceUntilIdle()
+        vm.toggleCamera()
+        vm.toggleSpeaker()
+        advanceUntilIdle()
+        old.emitConnection(CallConnectionState.Disconnected("PARTICIPANT_REMOVED"))
+        advanceUntilIdle()
+
+        // ⚠️ Two quick presses are one way back.
+        vm.rejoin()
+        vm.rejoin()
+        advanceUntilIdle()
+        assertEquals(CallConnectionState.Connecting, vm.state.value.connection)
+        assertFalse(vm.state.value.dropped)
+        assertFalse(vm.state.value.speakerOn)
+        assertEquals("the old engine still has a change running", 0, old.releases)
+        assertTrue("two engines would fight over the microphone", new.calls.isEmpty())
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, old.releases)
+        assertEquals(listOf("connect:wss://livekit.test:jwt-abc", "mic:true"), new.calls)
+        assertEquals(CallConnectionState.Connected, vm.state.value.connection)
+        assertTrue(vm.state.value.micEnabled)
+        assertEquals("a token of its own", 2, api.roomTokenRequests.size)
+
+        // What the old engine still says is not about this room.
+        old.emitParticipants(listOf(MediaParticipant("user-gone", "Gone")))
+        advanceUntilIdle()
+        assertTrue(vm.state.value.participants.isEmpty())
+
+        vm.leave {}
+        advanceUntilIdle()
+        assertEquals("disconnect", new.calls.last())
+        assertEquals(1, new.releases)
+        assertEquals(1, old.releases)
+    }
+
+    @Test
+    fun `a join that failed can be tried again, whether the token or the media server refused`() = runTest {
+        for (refusedByServer in listOf(true, false)) {
+            val good = api.roomTokenResult
+            val first = FakeCallEngine()
+            val second = FakeCallEngine()
+            if (refusedByServer) {
+                api.roomTokenResult = ApiResult.Forbidden("no")
+            } else {
+                first.connectFailure = IllegalStateException("media server unreachable")
+            }
+            val vm = roomOn(first, second)
+            vm.onPermissionsResult(microphoneGranted = false, cameraGranted = false)
+            advanceUntilIdle()
+            assertTrue(vm.state.value.ended)
+
+            api.roomTokenResult = good
+            vm.rejoin()
+            advanceUntilIdle()
+
+            assertEquals(1, first.releases)
+            assertEquals(CallConnectionState.Connected, vm.state.value.connection)
+            assertFalse(vm.state.value.ended)
+        }
+    }
+
+    @Test
+    fun `leaving while the old engine is still being closed opens no new one`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val old = FakeCallEngine()
+        val vm = roomOn(slowCamera(gate, old))
+        vm.onPermissionsResult(microphoneGranted = false, cameraGranted = true)
+        advanceUntilIdle()
+        vm.toggleCamera()
+        advanceUntilIdle()
+        old.emitConnection(CallConnectionState.Disconnected())
+        advanceUntilIdle()
+        vm.rejoin()
+        advanceUntilIdle()
+
+        var left = 0
+        vm.leave { left++ }
+        advanceUntilIdle()
+        assertEquals("the screen does not wait for it", 1, left)
+        gate.complete(Unit)
+        // ⚠️ `roomOn` has no second engine: asking for one would throw.
+        advanceUntilIdle()
+
+        assertEquals(1, old.releases)
+        assertEquals(1, api.roomTokenRequests.size)
+        vm.rejoin()
+        advanceUntilIdle()
+        assertEquals(1, api.roomTokenRequests.size)
+    }
+
+    @Test
+    fun `there is nothing to rejoin while the room is running`() = runTest {
+        val vm = roomOn(FakeCallEngine())
+        vm.onPermissionsResult(microphoneGranted = true, cameraGranted = true)
+        advanceUntilIdle()
+
+        vm.rejoin()
+        advanceUntilIdle()
+
+        assertEquals(CallConnectionState.Connected, vm.state.value.connection)
+        assertEquals(1, api.roomTokenRequests.size)
+    }
 }

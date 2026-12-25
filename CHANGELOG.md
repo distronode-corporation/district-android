@@ -109,6 +109,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 - A meeting that ends without your leaving it (you were removed, it was closed, or you joined on
   another device) says you were disconnected, instead of that you left. The microphone, camera and
   speaker buttons turn off, and "Nobody else here yet" is said only while you are in the room.
+- A meeting you were disconnected from, or could not join, offers "Rejoin" on its own screen. Until
+  now the only way back was to leave it and find it again in the list.
 - A finished call, meeting, supervised call or District HQ voice session gives back the memory and
   audio threads it used. Until now each one kept them until the app was closed (#230).
 - Attaching a very large photo, or picking one as a logo or for the booking page, says it is too

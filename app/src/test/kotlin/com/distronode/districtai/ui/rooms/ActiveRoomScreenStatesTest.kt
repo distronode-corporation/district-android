@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.distronode.districtai.core.designsystem.DistrictTheme
@@ -50,7 +51,8 @@ class ActiveRoomScreenStatesTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val controls = RoomControls({}, {}, {}, {})
+    private var rejoins = 0
+    private val controls = RoomControls({}, {}, {}, {}, { rejoins++ })
 
     private fun render(state: ActiveRoomUiState, modifier: Modifier = Modifier) {
         composeRule.setContent {
@@ -120,12 +122,15 @@ class ActiveRoomScreenStatesTest {
             composeRule.onNodeWithTag(control).assertIsNotEnabled()
         }
         composeRule.onNodeWithTag(ROOM_LEAVE_DESCRIPTION).assertIsEnabled()
+        composeRule.onNodeWithTag(ROOM_REJOIN_DESCRIPTION).performClick()
+        assertEquals(1, rejoins)
     }
 
     @Test
-    fun `nobody is called absent before the room is joined`() {
+    fun `nobody is called absent before the room is joined, and there is nothing to rejoin`() {
         render(ActiveRoomUiState(connection = CallConnectionState.Connecting))
 
+        composeRule.onNodeWithTag(ROOM_REJOIN_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag(ROOM_ALONE_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
     }
 

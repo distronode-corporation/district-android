@@ -4,7 +4,9 @@
 
 package com.distronode.districtai.ui.rooms
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -14,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.distronode.districtai.R
+import com.distronode.districtai.core.designsystem.ButtonVariant
+import com.distronode.districtai.core.designsystem.DistrictButton
 import com.distronode.districtai.core.designsystem.DistrictCard
 import com.distronode.districtai.core.designsystem.DistrictTheme
 import com.distronode.districtai.core.designsystem.Eyebrow
@@ -136,6 +140,22 @@ internal fun JoinFailure(failure: FailureText) {
             style = MaterialTheme.typography.bodySmall,
             color = DistrictTheme.colors.destructive,
             modifier = Modifier.padding(top = DistrictTheme.spacing.tight),
+        )
+    }
+}
+
+/**
+ * ⛔ THE WAY BACK IN, beside the sentence that says what happened. The meeting may well be running for
+ * everybody else, and leaving the screen to find it again in the lobby is a long way round.
+ */
+@Composable
+internal fun RejoinButton(onRejoin: () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        DistrictButton(
+            text = stringResource(R.string.rooms_rejoin),
+            onClick = onRejoin,
+            variant = ButtonVariant.Secondary,
+            modifier = Modifier.testTag(ROOM_REJOIN_DESCRIPTION),
         )
     }
 }

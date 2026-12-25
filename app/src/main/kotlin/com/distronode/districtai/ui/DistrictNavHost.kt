@@ -2162,6 +2162,7 @@ private fun NavGraphBuilder.activeRoomDestination(
                 onToggleCamera = viewModel::toggleCamera,
                 onFlipCamera = viewModel::flipCamera,
                 onToggleSpeaker = viewModel::toggleSpeaker,
+                onRejoin = viewModel::rejoin,
             ),
             // ⛔ POPS ONLY AFTER THE DISCONNECT RESOLVES. Popping first would clear the
             // ViewModel and route the teardown through onCleared, which exists for the

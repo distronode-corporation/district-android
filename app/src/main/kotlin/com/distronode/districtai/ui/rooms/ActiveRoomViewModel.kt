@@ -14,7 +14,6 @@ import com.distronode.districtai.core.data.MeetingsRepository
 import com.distronode.districtai.core.media.CallConnectionState
 import com.distronode.districtai.core.media.CallEngineFactory
 import com.distronode.districtai.core.media.MediaParticipant
-import com.distronode.districtai.core.model.RoomTokenResponse
 import com.distronode.districtai.core.model.WorkspaceRole
 import com.distronode.districtai.core.network.ApiResult
 import com.distronode.districtai.ui.toFailureText
@@ -22,15 +21,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
  * One live `meet_` room, for as long as its destination exists.
  *
- * ⛔ IT OWNS EXACTLY ONE ENGINE, CREATED IN THE CONSTRUCTOR AND RELEASED ONCE. The engine holds a
+ * ⛔ IT OWNS ONE ENGINE AT A TIME, EACH RELEASED ONCE, AND THE NEXT ONLY AFTER THE LAST ([rejoin]). The engine holds a
  * live socket and the device's audio focus; a second instance would fight the first for the route,
  * which is the failure mode `CallEngine` itself warns about. The destination is keyed on the room
  * name so navigating to a different room builds a different ViewModel with a different engine
@@ -51,7 +52,7 @@ import kotlinx.coroutines.launch
  * exactly the length of the disconnect and is cancelled by the disconnect itself.
  */
 class ActiveRoomViewModel(
-    engineFactory: CallEngineFactory,
+    private val engineFactory: CallEngineFactory,
     private val repository: MeetingsRepository,
     /**
      * The FULL `meet_<workspaceId>_<suffix>` name, minted by
@@ -84,7 +85,9 @@ class ActiveRoomViewModel(
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel() {
 
-    private val session = RoomSession(engineFactory.create(engineScope), engineScope)
+    /** ⛔ ONE AT A TIME: see [rejoin], which is the only thing that puts another one here. */
+    private val sessions = MutableStateFlow(RoomSession(engineFactory.create(engineScope), engineScope))
+    private val session: RoomSession get() = sessions.value
 
     private val _state = MutableStateFlow(
         // ⛔ `role != null &&`, NOT JUST `role != VIEWER`. A null role is what `WorkspaceRole.fromWire`
@@ -107,33 +110,41 @@ class ActiveRoomViewModel(
     init {
         // ⚠️ Collected in `viewModelScope`, not `engineScope`: these only feed the UI, so they
         // should stop the moment the screen is gone. The disconnect is the one thing that must not.
+        // ⛔ `collectLatest`: a replaced engine's own end is not heard in the next one's room.
         viewModelScope.launch {
-            session.engine.connectionState.collect { connection ->
-                // ⚠️ What the end of a room reports about itself is no news: see [drop].
-                if (session.over && !released) return@collect
-                _state.value = _state.value.copy(connection = connection)
-                if (connection is CallConnectionState.Disconnected) drop()
-            }
-        }
-        viewModelScope.launch {
-            session.engine.participants.collect { people ->
-                if (session.over) return@collect
-                // ⚠️ Both derived from ONE list in one write, so the grid and the chip can never
-                // disagree about whether the Companion is in the room.
-                _state.value = _state.value.copy(
-                    participants = people.filterNot(::isCompanion),
-                    companionPresent = people.any(::isCompanion),
-                )
-            }
-        }
-        viewModelScope.launch {
-            session.engine.isMicrophoneEnabled.collect { on ->
-                if (!session.over) _state.value = _state.value.copy(micEnabled = on)
-            }
-        }
-        viewModelScope.launch {
-            session.engine.isCameraEnabled.collect { on ->
-                if (!session.over) _state.value = _state.value.copy(cameraEnabled = on)
+            sessions.collectLatest { session ->
+                coroutineScope {
+                    launch {
+                        session.engine.connectionState.collect { connection ->
+                            // ⚠️ What the end of a room reports about itself is no news: see [drop]. Nor is Idle,
+                            // which a new engine says while this screen is already connecting it.
+                            if (session.over && !released || connection == CallConnectionState.Idle) return@collect
+                            _state.value = _state.value.copy(connection = connection)
+                            if (connection is CallConnectionState.Disconnected) drop()
+                        }
+                    }
+                    launch {
+                        session.engine.participants.collect { people ->
+                            if (session.over) return@collect
+                            // ⚠️ Both derived from ONE list in one write, so the grid and the chip can never
+                            // disagree about whether the Companion is in the room.
+                            _state.value = _state.value.copy(
+                                participants = people.filterNot(::isCompanion),
+                                companionPresent = people.any(::isCompanion),
+                            )
+                        }
+                    }
+                    launch {
+                        session.engine.isMicrophoneEnabled.collect { on ->
+                            if (!session.over) _state.value = _state.value.copy(micEnabled = on)
+                        }
+                    }
+                    launch {
+                        session.engine.isCameraEnabled.collect { on ->
+                            if (!session.over) _state.value = _state.value.copy(cameraEnabled = on)
+                        }
+                    }
+                }
             }
         }
     }
@@ -168,11 +179,39 @@ class ActiveRoomViewModel(
         )
         viewModelScope.launch {
             when (val result = repository.roomToken(roomName)) {
-                is ApiResult.Success -> session.use { connectWith(result.value) }
+                is ApiResult.Success -> session.use {
+                    val token = result.value
+                    _state.value = _state.value.copy(
+                        // ⚠️ NULL FOR A VIEWER, BY SERVER DECISION. Never synthesised — see
+                        // [ActiveRoomUiState.guestLink].
+                        guestLink = token.guestPath?.let { webOrigin.trimEnd('/') + it },
+                    )
+                    val failure = session.connect(token)
+                    if (session.over) return@use
+                    if (failure != null) {
+                        // ⚠️ The engine has already set its own state to Failed and rethrown; this only records
+                        // that the throw was seen. Swallowing it here is correct: the connection state IS the
+                        // user-facing outcome, and letting it escape would crash the process for a network
+                        // condition.
+                        _state.value = _state.value.copy(connection = CallConnectionState.Failed(failure.message))
+                        return@use
+                    }
+                    if (session.engine.connectionState.value is CallConnectionState.Disconnected) return@use drop()
+
+                    // ⛔ MICROPHONE ON, CAMERA OFF, AND THE ASYMMETRY IS DELIBERATE. Joining muted is a
+                    // well-known way to have a meeting where nobody realises they are inaudible; joining with
+                    // the camera live is a well-known way to be seen before you meant to be. Granting the
+                    // camera permission is consent to USE it, not consent to be on it. Both respect
+                    // canPublish, because a viewer's token would have the server refuse either. ⚠️ A microphone the
+                    // SDK cannot publish leaves the person in the room, shown as muted: they can still listen, and
+                    // press Unmute to try again.
+                    if (_state.value.canPublish && _state.value.permissions.microphoneGranted) {
+                        attemptMedia { session.microphone.turnTo(true) }
+                    }
+                }
                 is ApiResult.Failure -> _state.value = _state.value.copy(
-                    // ⛔ BACK TO Idle, NOT Failed. The engine never connected, so its own state
-                    // flow still reads Idle and would immediately overwrite anything set here —
-                    // and the reason the user needs is the API failure, which lives in
+                    // ⛔ BACK TO Idle, NOT Failed. The engine never connected, so no connection was
+                    // lost, and the reason the user needs is the API failure, which lives in
                     // `joinFailure`. Leaving `connection` on `Connecting` would render a spinner
                     // over a join that will never happen.
                     connection = CallConnectionState.Idle,
@@ -182,33 +221,35 @@ class ActiveRoomViewModel(
         }
     }
 
-    private suspend fun connectWith(token: RoomTokenResponse) {
+    /**
+     * The person asks to come back, after a join that failed or a room that ended by itself.
+     *
+     * ⛔ A NEW ENGINE, AND ONLY ONCE THE OLD ONE IS FULLY CLOSED. One that has disconnected is not
+     * joined a second time, and two at once would fight over the microphone and the audio focus.
+     *
+     * ⚠️ IT ASKS NOTHING FIRST, unlike the lobby's "Rejoin": somebody whose connection was just lost
+     * must get back quickly. If the meeting ended in that very moment, this can open a new one.
+     */
+    fun rejoin() {
+        if (released || !_state.value.ended) return
+        val last = session
+        last.end()
+        // ⛔ No failure and no `dropped` from here on, so a second press finds nothing to rejoin.
         _state.value = _state.value.copy(
-            // ⚠️ NULL FOR A VIEWER, BY SERVER DECISION. Never synthesised — see
-            // [ActiveRoomUiState.guestLink].
-            guestLink = token.guestPath?.let { webOrigin.trimEnd('/') + it },
+            connection = CallConnectionState.Connecting,
+            joinFailure = null,
+            dropped = false,
+            participants = emptyList(),
+            companionPresent = false,
+            micEnabled = false,
+            cameraEnabled = false,
+            speakerOn = false,
         )
-        val failure = session.connect(token)
-        if (session.over) return
-        if (failure != null) {
-            // ⚠️ The engine has already set its own state to Failed and rethrown; this only records
-            // that the throw was seen. Swallowing it here is correct: the connection state IS the
-            // user-facing outcome, and letting it escape would crash the process for a network
-            // condition.
-            _state.value = _state.value.copy(connection = CallConnectionState.Failed(failure.message))
-            return
-        }
-        if (session.engine.connectionState.value is CallConnectionState.Disconnected) return drop()
-
-        // ⛔ MICROPHONE ON, CAMERA OFF, AND THE ASYMMETRY IS DELIBERATE. Joining muted is a
-        // well-known way to have a meeting where nobody realises they are inaudible; joining with
-        // the camera live is a well-known way to be seen before you meant to be. Granting the
-        // camera permission is consent to USE it, not consent to be on it. Both respect
-        // canPublish, because a viewer's token would have the server refuse either. ⚠️ A microphone the
-        // SDK cannot publish leaves the person in the room, shown as muted: they can still listen, and
-        // press Unmute to try again.
-        if (_state.value.canPublish && _state.value.permissions.microphoneGranted) {
-            attemptMedia { session.microphone.turnTo(true) }
+        viewModelScope.launch {
+            last.close().join()
+            if (released) return@launch
+            sessions.value = RoomSession(engineFactory.create(engineScope), engineScope)
+            join()
         }
     }
 

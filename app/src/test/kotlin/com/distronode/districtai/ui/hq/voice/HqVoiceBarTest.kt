@@ -24,6 +24,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -306,6 +307,14 @@ class HqVoiceBarTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithText(str(sentence)).assertIsDisplayed()
             composeRule.onNodeWithTag(hqVoiceConfirmTag("p1")).assertDoesNotExist()
+        }
+
+        val refusal = UiText.Resource(R.string.hq_voice_already_handled)
+        for (isOver in listOf(false, true)) {
+            state = live().copy(proposals = listOf(card("p1").copy(refusal = refusal, isOver = isOver)))
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(str(R.string.hq_voice_already_handled)).assertIsDisplayed()
+            composeRule.onAllNodesWithTag(hqVoiceConfirmTag("p1")).assertCountEquals(if (isOver) 0 else 1)
         }
         theme.flip()
     }

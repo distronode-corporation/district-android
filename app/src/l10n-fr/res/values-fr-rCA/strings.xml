@@ -405,6 +405,7 @@
     <string name="hq_send">Envoyer</string>
     <string name="hq_thinking">Réflexion…</string>
     <string name="hq_title">District HQ</string>
+    <string name="hq_voice_already_handled">Ce changement a déjà été traité.</string>
     <string name="hq_voice_applied">C\'est fait.</string>
     <string name="hq_voice_busy">Le mode vocal ne peut pas démarrer pendant un appel ou une réunion.</string>
     <string name="hq_voice_cancel">Annuler</string>
@@ -414,6 +415,7 @@
     <string name="hq_voice_ended">Le mode vocal est terminé.</string>
     <string name="hq_voice_ended_interrupted">Le mode vocal s\'est arrêté, car un appel ou une autre application a pris le contrôle de l\'audio.</string>
     <string name="hq_voice_ended_timeout">La session vocale de 30 minutes est terminée.</string>
+    <string name="hq_voice_expired">Ce changement a expiré avant d\'être confirmé. Demandez-le de nouveau pour l\'appliquer.</string>
     <string name="hq_voice_failed">La modification n\'a pas pu être faite.</string>
     <string name="hq_voice_hold_to_talk">Maintenir pour parler</string>
     <string name="hq_voice_join_failed">Le mode vocal n\'a pas pu se connecter. Réessayez.</string>

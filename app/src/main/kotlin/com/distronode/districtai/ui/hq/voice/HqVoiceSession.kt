@@ -203,23 +203,31 @@ class HqVoiceSession(
     /** Applies a voice proposal by a tap. ⛔ Single-flight per card. */
     fun confirm(proposalId: String): Job = scope.launch {
         val card = cardFor(proposalId) ?: return@launch
-        if (!canConfirm || card.isWorking || card.outcome != null) return@launch
-        updateCard(proposalId) { it.copy(isWorking = true) }
+        if (!canConfirm || !card.isOpen) return@launch
+        updateCard(proposalId) { it.copy(isWorking = true, refusal = null) }
         val result = repository.confirm(workspaceId, card.proposal)
-        val applied = result is ApiResult.Success && result.value.executed
         updateCard(proposalId) {
-            it.copy(isWorking = false, outcome = if (applied) HqResolutionStatus.APPLIED else HqResolutionStatus.FAILED)
+            when (result) {
+                is ApiResult.Failure -> it.refused(result)
+                is ApiResult.Success -> it.copy(
+                    isWorking = false,
+                    outcome = if (result.value.executed) HqResolutionStatus.APPLIED else HqResolutionStatus.FAILED,
+                )
+            }
         }
     }
 
     /** Cancels a voice proposal by a tap. ⛔ Single-flight per card. */
     fun cancel(proposalId: String): Job = scope.launch {
         val card = cardFor(proposalId) ?: return@launch
-        if (card.isWorking || card.outcome != null) return@launch
-        updateCard(proposalId) { it.copy(isWorking = true) }
-        val cancelled = repository.cancel(workspaceId, proposalId) is ApiResult.Success
+        if (!card.isOpen) return@launch
+        updateCard(proposalId) { it.copy(isWorking = true, refusal = null) }
+        val result = repository.cancel(workspaceId, proposalId)
         updateCard(proposalId) {
-            it.copy(isWorking = false, outcome = if (cancelled) HqResolutionStatus.CANCELLED else it.outcome)
+            when (result) {
+                is ApiResult.Failure -> it.refused(result)
+                is ApiResult.Success -> it.copy(isWorking = false, outcome = HqResolutionStatus.CANCELLED)
+            }
         }
     }
 

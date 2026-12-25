@@ -318,6 +318,7 @@ class ThreadViewModel(
      * otherwise never save at all.
      */
     fun onComposerChange(text: String) {
+        channels.state.value.selected?.let { repository.writtenTo(it.to) }
         savedState[KEY_COMPOSER] = text
         autosaveJob?.cancel()
         autosaveJob = viewModelScope.launch {
@@ -537,6 +538,11 @@ class ThreadViewModel(
             val result = composer.loadDraft(target.workspaceId, target.threadKey)
             val draft = (result as? ApiResult.Success)?.value ?: return@launch
             if (composerText.value.isNotBlank()) return@launch
+            // ⛔ The words of a reply that went out after all are not there to be sent again.
+            if (channels.state.value.selected?.let { repository.isGoneOut(it.to, draft) } == true) {
+                composer.deleteDraft(target.workspaceId, target.threadKey)
+                return@launch
+            }
             savedState[KEY_COMPOSER] = draft.body
             if (draft.mediaUrls.isNotEmpty()) {
                 // ⚠️ A RESTORED DRAFT CARRIES URLs AND NOTHING ELSE — the drafts row stores a list

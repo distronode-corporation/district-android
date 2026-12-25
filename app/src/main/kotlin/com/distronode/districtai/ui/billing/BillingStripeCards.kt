@@ -323,3 +323,52 @@ internal fun OtherWorkspaceNote() {
             .testTag(BILLING_OTHER_WORKSPACE_DESCRIPTION),
     )
 }
+
+/**
+ * The monthly ceiling on overage spending, and whether it has already stopped calls.
+ *
+ * ⛔ THE SECOND WAY A WORKSPACE LOSES ITS PHONE LINE, and not the overage card's: see
+ * [StripeBilling.overageSpendCapExceeded]. No other screen of this app would say so.
+ *
+ * ⛔ DRAWN ONLY WHEN THE SETTING WAS READ. The service answers `overagePolicy` from the same row and
+ * leaves it null when it could not read it; a null cap beside that is unknown, not "no cap".
+ */
+@Composable
+internal fun SpendCapCard(detail: StripeBilling) {
+    if (detail.overagePolicy == null && !detail.overageSpendCapExceeded) return
+    DistrictCard(
+        modifier = Modifier
+            .padding(horizontal = DistrictTheme.spacing.gutter)
+            .testTag(BILLING_SPEND_CAP_DESCRIPTION),
+    ) {
+        Eyebrow(stringResource(R.string.billing_spend_cap_title))
+        SpendCapLine(
+            // ⛔ NULL AND 0 ARE DIFFERENT: 0 is a ceiling of nothing. ⚠️ Our own setting, in cents, with
+            // no currency on it.
+            detail.overageSpendCapCents?.let {
+                val amount = stringResource(R.string.billing_amount, formatCents(it.toLong(), appLanguage()))
+                stringResource(R.string.billing_spend_cap_set, amount)
+            } ?: stringResource(R.string.billing_spend_cap_none),
+        )
+        if (detail.overageSpendCapExceeded) {
+            DistrictBadge(
+                text = stringResource(R.string.billing_spend_cap_blocked),
+                tone = Tone.Danger,
+                modifier = Modifier
+                    .padding(top = DistrictTheme.spacing.tight)
+                    .testTag(BILLING_SPEND_CAP_BLOCKED_DESCRIPTION),
+            )
+            SpendCapLine(stringResource(R.string.billing_spend_cap_remedy))
+        }
+    }
+}
+
+@Composable
+private fun SpendCapLine(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = DistrictTheme.colors.mutedForeground,
+        modifier = Modifier.padding(top = DistrictTheme.spacing.tight),
+    )
+}

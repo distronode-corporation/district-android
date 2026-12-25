@@ -172,6 +172,7 @@ private fun StripeSection(
             // ⚠️ FIRST, because everything under it is about the workspace the answer names.
             if (stripe.otherWorkspace) ContentContainer { OtherWorkspaceNote() }
             ContentContainer { SubscriptionsCard(stripe.detail) }
+            ContentContainer { SpendCapCard(stripe.detail) }
             ContentContainer { InvoicesCard(stripe.detail, onOpenInvoice) }
         }
         StripeSectionState.NotAllowed -> Unit
@@ -253,6 +254,8 @@ const val BILLING_INVOICES_EMPTY_DESCRIPTION: String = "district-billing-invoice
 const val BILLING_INVOICES_TRUNCATED_DESCRIPTION: String = "district-billing-invoices-truncated"
 const val BILLING_UNAVAILABLE_DESCRIPTION: String = "district-billing-unavailable"
 const val BILLING_STRIPE_FAILURE_DESCRIPTION: String = "district-billing-stripe-failure"
+const val BILLING_SPEND_CAP_DESCRIPTION: String = "district-billing-spend-cap"
+const val BILLING_SPEND_CAP_BLOCKED_DESCRIPTION: String = "district-billing-spend-cap-blocked"
 const val BILLING_OTHER_WORKSPACE_DESCRIPTION: String = "district-billing-other-workspace"
 const val BILLING_READ_ONLY_DESCRIPTION: String = "district-billing-read-only"
 

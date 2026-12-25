@@ -5,6 +5,8 @@
 package com.distronode.districtai.ui.billing
 
 import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -117,18 +119,24 @@ class BillingScreenTest {
         onOpenInvoice: (String) -> Unit = {},
         onRetry: () -> Unit = {},
     ) {
-        composeRule.setContent {
-            DistrictTheme {
-                BillingScreen(
-                    state = state,
-                    role = role,
-                    onRetry = onRetry,
-                    onSignIn = {},
-                    onOpenInvoice = onOpenInvoice,
-                    onBack = {},
-                )
-            }
-        }
+        composeRule.setContent { DistrictTheme { ScreenFor(state, role, onOpenInvoice, onRetry) } }
+    }
+
+    @Composable
+    private fun ScreenFor(
+        state: BillingUiState,
+        role: WorkspaceRole? = WorkspaceRole.CLIENT,
+        onOpenInvoice: (String) -> Unit = {},
+        onRetry: () -> Unit = {},
+    ) {
+        BillingScreen(
+            state = state,
+            role = role,
+            onRetry = onRetry,
+            onSignIn = {},
+            onOpenInvoice = onOpenInvoice,
+            onBack = {},
+        )
     }
 
     private fun content(
@@ -354,6 +362,41 @@ class BillingScreenTest {
         composeRule.onAllNodesWithTag(BILLING_OTHER_WORKSPACE_DESCRIPTION, useUnmergedTree = true)
             .assertCountEquals(0)
     }
+
+    // ── The spending cap ─────────────────────────────────────────────────────
+
+    @Test
+    fun `a reached spending cap says that calls are declined, with the ceiling in dollars`() {
+        val capped = detail.copy(
+            overagePolicy = "auto_bill",
+            overageSpendCapCents = 5000,
+            overageSpendCapExceeded = true,
+        )
+        render(content(stripe = StripeSectionState.Ready(capped)))
+
+        composeRule.onNodeWithText(str(R.string.billing_spend_cap_set, "$50.00")).assertExists()
+        composeRule.onNodeWithTag(BILLING_SPEND_CAP_BLOCKED_DESCRIPTION).assertExists()
+        composeRule.onNodeWithText(str(R.string.billing_spend_cap_remedy)).assertExists()
+    }
+
+    @Test
+    fun `no cap, a cap of nothing and an unread cap are three answers`() {
+        val state = mutableStateOf(content(stripe = capState(policy = "auto_bill", cents = null)))
+        composeRule.setContent { DistrictTheme { ScreenFor(state.value) } }
+
+        composeRule.onNodeWithText(str(R.string.billing_spend_cap_none)).assertExists()
+
+        state.value = content(stripe = capState(policy = "auto_bill", cents = 0))
+        composeRule.onNodeWithText(str(R.string.billing_spend_cap_set, "$0.00")).assertExists()
+        composeRule.onAllNodesWithTag(BILLING_SPEND_CAP_BLOCKED_DESCRIPTION).assertCountEquals(0)
+
+        // ⛔ The service could not read the setting: nothing is claimed about it.
+        state.value = content(stripe = capState(policy = null, cents = null))
+        composeRule.onAllNodesWithTag(BILLING_SPEND_CAP_DESCRIPTION).assertCountEquals(0)
+    }
+
+    private fun capState(policy: String?, cents: Int?) =
+        StripeSectionState.Ready(detail.copy(overagePolicy = policy, overageSpendCapCents = cents))
 
     // ── Subscriptions: renews vs ends, cents, discount ───────────────────────
 

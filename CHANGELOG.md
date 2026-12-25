@@ -130,6 +130,8 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 - Billing: when the service answers with the subscriptions and invoices of another workspace on
   the account, the screen says so, and this workspace's minutes are no longer measured against
   that plan.
+- Billing: a monthly spending cap on overage is shown, and that calls are declined once it is
+  reached. The app read both and said nothing.
 
 ### Security
 

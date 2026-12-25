@@ -79,6 +79,11 @@
     <string name="billing_read_only">Cette application ne permet pas de changer de forfait, de gérer les moyens de paiement ni de résilier. Cet écran est en lecture seule.</string>
     <string name="billing_read_only_viewer">Cet écran est en lecture seule. Demandez à un membre ayant le rôle Administrateur ou Membre de cet espace de travail de changer de forfait.</string>
     <string name="billing_renews_on">Renouvellement le %1$s</string>
+    <string name="billing_spend_cap_blocked">Les appels sont refusés\u00A0: le plafond des frais de dépassement de ce mois-ci est atteint</string>
+    <string name="billing_spend_cap_none">Aucun plafond mensuel n\'est fixé pour les frais de dépassement.</string>
+    <string name="billing_spend_cap_remedy">Le plafond ne peut être ni relevé ni retiré dans cette app.</string>
+    <string name="billing_spend_cap_set">Les frais de dépassement de votre forfait sont plafonnés à %1$s par mois.</string>
+    <string name="billing_spend_cap_title">Plafond des frais de dépassement</string>
     <string name="billing_status_active">Actif</string>
     <string name="billing_status_canceled">Annulé</string>
     <string name="billing_status_canceled_caption">Ce forfait ne sera pas renouvelé.</string>

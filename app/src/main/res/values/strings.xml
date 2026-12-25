@@ -79,6 +79,11 @@
     <string name="billing_read_only">Plan changes, payment methods and cancellations are not available in this app. This screen is read-only.</string>
     <string name="billing_read_only_viewer">This screen is read-only. Ask an agency or client member of this workspace to change the plan.</string>
     <string name="billing_renews_on">Renews %1$s</string>
+    <string name="billing_spend_cap_blocked">Calls are being declined, this month\'s overage spending cap has been reached</string>
+    <string name="billing_spend_cap_none">No monthly cap is set on overage spending.</string>
+    <string name="billing_spend_cap_remedy">The cap cannot be raised or removed in this app.</string>
+    <string name="billing_spend_cap_set">Overage beyond your plan is capped at %1$s a month.</string>
+    <string name="billing_spend_cap_title">Overage spending cap</string>
     <string name="billing_status_active">Active</string>
     <string name="billing_status_canceled">Cancelled</string>
     <string name="billing_status_canceled_caption">This plan will not renew.</string>

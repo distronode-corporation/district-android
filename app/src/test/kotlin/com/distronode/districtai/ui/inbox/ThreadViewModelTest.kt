@@ -8,7 +8,6 @@ import androidx.lifecycle.SavedStateHandle
 import com.distronode.districtai.core.data.ComposerRepository
 import com.distronode.districtai.core.data.InboxRepository
 import com.distronode.districtai.core.data.WhatsAppRepository
-import com.distronode.districtai.core.network.testing.FakeWhatsAppApi
 import com.distronode.districtai.core.model.CHANNEL_EMAIL
 import com.distronode.districtai.core.model.CHANNEL_SMS
 import com.distronode.districtai.core.model.DraftResponse
@@ -20,6 +19,10 @@ import com.distronode.districtai.core.model.TimelinePageInfo
 import com.distronode.districtai.core.model.TimelineResponse
 import com.distronode.districtai.core.model.WorkspaceRole
 import com.distronode.districtai.core.network.ApiResult
+import com.distronode.districtai.core.network.testing.FakeDistrictApi
+import com.distronode.districtai.core.network.testing.FakeWhatsAppApi
+import com.distronode.districtai.core.network.testing.MainDispatcherRule
+import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -30,10 +33,8 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Test
-import com.distronode.districtai.core.network.testing.FakeDistrictApi
 import org.junit.Rule
-import com.distronode.districtai.core.network.testing.MainDispatcherRule
+import org.junit.Test
 
 /**
  * ⛔ FOUR OF THESE GUARD MONEY. Every send is billable SMS/MMS segments or a Postmark email, and the
@@ -613,8 +614,93 @@ class ThreadViewModelTest {
         advanceUntilIdle()
 
         assertEquals(1, api.sends.size)
-        assertNull(contentOf(vm).sendFailure)
+        // The reply did not go, and the newer thread still says so.
+        assertNotNull(contentOf(vm).sendFailure)
         assertFalse(contentOf(vm).sending)
+    }
+
+    // ── A reply whose answer was lost ────────────────────────────────────────
+
+    private fun sent(body: String) = TimelineEvent(
+        id = "m9",
+        type = CHANNEL_SMS,
+        timestamp = Instant.now().toString(),
+        direction = "outbound",
+        body = body,
+        status = "sent",
+    )
+
+    @Test
+    fun `a reply whose answer was lost is looked for, and sent again with its key while it is not there`() =
+        runTest(dispatcher) {
+            val api = api(event()).apply { sendResult = ApiResult.HttpFailure(status = 502, message = "") }
+            val vm = viewModel(api)
+            advanceUntilIdle()
+            val reads = api.timelineCursors.size
+
+            vm.onComposerChange("on our way")
+            vm.send("on our way")
+            advanceUntilIdle()
+            assertEquals("the thread is read again", reads + 1, api.timelineCursors.size)
+            assertNotNull(contentOf(vm).sendFailure)
+            assertFalse(contentOf(vm).sending)
+            assertEquals("on our way", vm.composerText.value)
+
+            vm.send("on our way")
+            advanceUntilIdle()
+            assertEquals(2, api.sends.size)
+            assertEquals(api.sends.first(), api.sends.last())
+        }
+
+    @Test
+    fun `a reply found in the thread did not fail, and is not there to be sent again`() = runTest(dispatcher) {
+        val api = api(event()).apply { sendResult = ApiResult.HttpFailure(status = 502, message = "") }
+        val vm = viewModel(api)
+        advanceUntilIdle()
+        api.timelineResult = ApiResult.Success(
+            TimelineResponse(success = true, timeline = listOf(event(), sent("on our way"))),
+        )
+
+        vm.onComposerChange("on our way")
+        vm.send("on our way")
+        advanceUntilIdle()
+
+        assertNull(contentOf(vm).sendFailure)
+        assertEquals("", vm.composerText.value)
+        assertEquals(listOf("contact:c1"), api.draftDeletes)
+        assertEquals(1, api.sends.size)
+    }
+
+    @Test
+    fun `words typed since stay when the reply before them is found`() = runTest(dispatcher) {
+        val api = api(event()).apply { sendResult = ApiResult.HttpFailure(status = 502, message = "") }
+        val vm = viewModel(api)
+        advanceUntilIdle()
+        vm.onComposerChange("on our way")
+        vm.send("on our way")
+        advanceUntilIdle()
+        api.timelineResult = ApiResult.Success(TimelineResponse(success = true, timeline = listOf(sent("on our way"))))
+
+        vm.onComposerChange("on our way, ten minutes")
+        vm.load()
+        advanceUntilIdle()
+
+        assertNull(contentOf(vm).sendFailure)
+        assertEquals("on our way, ten minutes", vm.composerText.value)
+        assertTrue(api.draftDeletes.isEmpty())
+    }
+
+    @Test
+    fun `a reply that was refused reads nothing again`() = runTest(dispatcher) {
+        val api = api(event()).apply { sendResult = ApiResult.RateLimited("Slow down.") }
+        val vm = viewModel(api)
+        advanceUntilIdle()
+        val reads = api.timelineCursors.size
+
+        vm.send("on our way")
+        advanceUntilIdle()
+
+        assertEquals(reads, api.timelineCursors.size)
     }
 
     /**

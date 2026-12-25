@@ -16,6 +16,7 @@ import com.distronode.districtai.core.network.ApiResult
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -331,6 +332,22 @@ class InboxRepositoryTest {
 
         assertTrue(result is ApiResult.RateLimited)
         assertEquals(1, api.sends.size)
+    }
+
+    @Test
+    fun `a message whose answer was lost is sent again with its key, and another one with its own`() = runTest {
+        val api = FakeDistrictApi().apply { sendResult = ApiResult.HttpFailure(status = 502, message = "") }
+        val repository = InboxRepository(api)
+
+        repeat(2) { repository.send("ws-1", "+1416", "hi", "sms") }
+        repository.send("ws-1", "+1416", "bye", "sms")
+
+        val (first, second, other) = api.sends.map { it.idempotencyKey }
+        assertEquals(36, first?.length)
+        assertEquals(first, second)
+        assertNotEquals(first, other)
+        assertTrue(repository.mayHaveGone("+1416", ApiResult.Forbidden("no")))
+        assertEquals(WentOut(emptySet(), latest = false), repository.wentOut("+1416", emptyList()))
     }
 
     // ── Mark read ────────────────────────────────────────────────────────────

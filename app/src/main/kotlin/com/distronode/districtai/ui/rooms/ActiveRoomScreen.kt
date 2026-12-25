@@ -84,13 +84,14 @@ fun ActiveRoomScreen(
                     .padding(DistrictTheme.spacing.gutter),
                 verticalArrangement = Arrangement.spacedBy(DistrictTheme.spacing.row),
             ) {
-                ConnectionBanner(state.connection)
+                ConnectionBanner(state.connection, state.dropped)
                 state.joinFailure?.let { JoinFailure(it) }
                 if (state.companionPresent) CompanionChip()
                 PermissionNotices(state)
 
                 Box(modifier = Modifier.weight(1f)) {
-                    ParticipantGrid(state.participants)
+                    ParticipantGrid(state)
+                    if (state.ended) RejoinButton(controls.onRejoin)
                 }
 
                 RoomControlsRow(state, controls)
@@ -109,8 +110,16 @@ fun ActiveRoomScreen(
  * contract. A self-tile drawn from the same source double-counts on reconnect.
  */
 @Composable
-private fun ParticipantGrid(participants: List<MediaParticipant>) {
+private fun ParticipantGrid(state: ActiveRoomUiState) {
+    val participants = state.participants
     if (participants.isEmpty()) {
+        // ⛔ "Nobody else is here" IS SAID ONLY FROM INSIDE THE ROOM. Before the join and after the end
+        // the list is empty because nobody has looked.
+        if (state.connection != CallConnectionState.Connected &&
+            state.connection != CallConnectionState.Reconnecting
+        ) {
+            return
+        }
         EmptyState(
             title = stringResource(R.string.room_alone_title),
             body = stringResource(R.string.room_alone_body),
@@ -197,7 +206,7 @@ private fun RoomControlsRow(state: ActiveRoomUiState, controls: RoomControls) {
             onClick = controls.onToggleMicrophone,
             variant = ButtonVariant.Secondary,
             size = ButtonSize.Md,
-            enabled = state.canPublish && state.permissions.microphoneGranted,
+            enabled = state.canPublish && state.permissions.microphoneGranted && !state.ended,
             modifier = Modifier.testTag(ROOM_MIC_DESCRIPTION),
         )
         DistrictButton(
@@ -207,7 +216,7 @@ private fun RoomControlsRow(state: ActiveRoomUiState, controls: RoomControls) {
             onClick = controls.onToggleCamera,
             variant = ButtonVariant.Secondary,
             size = ButtonSize.Md,
-            enabled = state.canPublish && state.permissions.cameraGranted,
+            enabled = state.canPublish && state.permissions.cameraGranted && !state.ended,
             modifier = Modifier.testTag(ROOM_CAMERA_DESCRIPTION),
         )
         DistrictButton(
@@ -217,7 +226,7 @@ private fun RoomControlsRow(state: ActiveRoomUiState, controls: RoomControls) {
             size = ButtonSize.Md,
             // ⚠️ Only while the camera is publishing — flipping an off camera does nothing visible,
             // so an enabled control would report success for an action with no effect.
-            enabled = state.cameraEnabled,
+            enabled = state.cameraEnabled && !state.ended,
             modifier = Modifier.testTag(ROOM_FLIP_DESCRIPTION),
         )
         DistrictButton(
@@ -227,6 +236,7 @@ private fun RoomControlsRow(state: ActiveRoomUiState, controls: RoomControls) {
             onClick = controls.onToggleSpeaker,
             variant = ButtonVariant.Ghost,
             size = ButtonSize.Md,
+            enabled = !state.ended,
             modifier = Modifier.testTag(ROOM_SPEAKER_DESCRIPTION),
         )
     }
@@ -261,10 +271,10 @@ private fun LeaveRow(
 }
 
 /**
- * The four media controls, bundled.
+ * What the room can be asked to do, bundled.
  *
- * ⚠️ A HOLDER RATHER THAN FOUR PARAMETERS, for the reason `ComposerHandlers` exists on the thread
- * screen: detekt caps a function's parameter list, and four callbacks that always travel together
+ * ⚠️ A HOLDER RATHER THAN FIVE PARAMETERS, for the reason `ComposerHandlers` exists on the thread
+ * screen: detekt caps a function's parameter list, and callbacks that always travel together
  * are one concept. It also stops a call site silently swapping two identically-typed lambdas.
  */
 data class RoomControls(
@@ -272,6 +282,8 @@ data class RoomControls(
     val onToggleCamera: () -> Unit,
     val onFlipCamera: () -> Unit,
     val onToggleSpeaker: () -> Unit,
+    /** Offered only once the room has ended, or could not be joined. */
+    val onRejoin: () -> Unit,
 )
 
 private const val GRID_COLUMNS = 2
@@ -291,6 +303,7 @@ const val ROOM_BANNER_IDLE_DESCRIPTION: String = "district-room-banner-idle"
 const val ROOM_BANNER_CONNECTING_DESCRIPTION: String = "district-room-banner-connecting"
 const val ROOM_BANNER_RECONNECTING_DESCRIPTION: String = "district-room-banner-reconnecting"
 const val ROOM_BANNER_LEFT_DESCRIPTION: String = "district-room-banner-left"
+const val ROOM_BANNER_DROPPED_DESCRIPTION: String = "district-room-banner-dropped"
 const val ROOM_BANNER_FAILED_DESCRIPTION: String = "district-room-banner-failed"
 const val ROOM_JOIN_FAILURE_DESCRIPTION: String = "district-room-join-failure"
 const val ROOM_VIEWER_NOTICE_DESCRIPTION: String = "district-room-viewer-notice"
@@ -301,6 +314,7 @@ const val ROOM_CAMERA_DESCRIPTION: String = "district-room-camera"
 const val ROOM_FLIP_DESCRIPTION: String = "district-room-flip"
 const val ROOM_SPEAKER_DESCRIPTION: String = "district-room-speaker"
 const val ROOM_LEAVE_DESCRIPTION: String = "district-room-leave"
+const val ROOM_REJOIN_DESCRIPTION: String = "district-room-rejoin"
 const val ROOM_SHARE_DESCRIPTION: String = "district-room-share"
 
 @Preview(showBackground = true)
@@ -327,7 +341,7 @@ internal fun ActiveRoomScreenPreview() {
                 guestLink = "https://www.distronode.com/meet/meet_ws_standup?e=1&s=x",
             ),
             roomName = "meet_ws_standup",
-            controls = RoomControls({}, {}, {}, {}),
+            controls = RoomControls({}, {}, {}, {}, {}),
             onLeave = {},
             onShareInvite = {},
         )

@@ -121,6 +121,16 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   presses could ask for the same thing, which left the call muted (#247).
 - Taking over a call by voice no longer says you are on the call when your microphone could not be
   turned on. A message says so, and you are put back to listening if the call is still going (#248).
+- Meetings: "Rejoin" on a listed meeting reads the list first and joins only while that meeting is
+  still running, so it no longer starts a second one under the name of a meeting that has ended.
+  The list is also read again when you come back to it. Two quick presses open one room.
+- A meeting that ends without your leaving it (you were removed, it was closed, or you joined on
+  another device) says you were disconnected, instead of that you left. The microphone, camera and
+  speaker buttons turn off, and "Nobody else here yet" is said only while you are in the room.
+- A meeting you were disconnected from, or could not join, offers "Rejoin" on its own screen. Until
+  now the only way back was to leave it and find it again in the list.
+- The record of a finished meeting without minutes says that none were saved, as its row does. It
+  said that they are written when the meeting ends.
 - A finished call, meeting, supervised call or District HQ voice session gives back the memory and
   audio threads it used. Until now each one kept them until the app was closed (#230).
 - Attaching a very large photo, or picking one as a logo or for the booking page, says it is too

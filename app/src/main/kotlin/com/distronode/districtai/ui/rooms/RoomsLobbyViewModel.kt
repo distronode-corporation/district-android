@@ -47,6 +47,12 @@ class RoomsLobbyViewModel(
      */
     private var detailJob: Job? = null
 
+    /** The newest read of the list. ⛔ An older one is cancelled: two could answer in the other order. */
+    private var listJob: Job? = null
+
+    /** Whether the person has been away from this screen since the list was last read. */
+    private var wasAway = false
+
     init {
         load()
     }
@@ -60,17 +66,49 @@ class RoomsLobbyViewModel(
      */
     fun load(refreshing: Boolean = false) {
         if (!refreshing) _state.value = _state.value.copy(meetings = MeetingsListState.Loading)
-        viewModelScope.launch {
-            _state.value = _state.value.copy(
-                meetings = when (val result = repository.meetings(workspaceId)) {
-                    // ⛔ AN EMPTY LIST IS A SUCCESS. A workspace that has held no meetings is every
-                    // workspace on day one, and rendering that as a failure would tell a new
-                    // customer something is broken on the screen they were sent to first.
-                    is ApiResult.Success -> MeetingsListState.Ready(result.value)
-                    is ApiResult.Failure -> MeetingsListState.Failed(result.toFailureText())
-                },
-            )
+        read()
+    }
+
+    /** ⛔ ENDS A "Rejoin" STILL ASKING, with its read: whatever asked for this one came after it. */
+    private fun read(rejoining: String? = null, then: (MeetingsListState) -> Unit = {}) {
+        listJob?.cancel()
+        _state.value = _state.value.copy(rejoining = rejoining)
+        listJob = viewModelScope.launch {
+            val list = when (val result = repository.meetings(workspaceId)) {
+                // ⛔ AN EMPTY LIST IS A SUCCESS. A workspace that has held no meetings is every
+                // workspace on day one, and rendering that as a failure would tell a new
+                // customer something is broken on the screen they were sent to first.
+                is ApiResult.Success -> MeetingsListState.Ready(result.value)
+                is ApiResult.Failure -> MeetingsListState.Failed(result.toFailureText())
+            }
+            _state.value = _state.value.copy(meetings = list, rejoining = null)
+            then(list)
         }
+    }
+
+    /**
+     * The screen is covered, or the app is in the background.
+     *
+     * ⛔ A "Rejoin" STILL ASKING JOINS NOTHING FROM HERE ON: a room opened now would take the
+     * microphone behind whatever the person went to instead.
+     */
+    fun away() {
+        wasAway = true
+        dropRejoin()
+    }
+
+    /** ⚠️ ENDS ITS READ WITH IT, so its answer opens nothing. The rows on screen stay. */
+    private fun dropRejoin() {
+        if (_state.value.rejoining == null) return
+        listJob?.cancel()
+        _state.value = _state.value.copy(rejoining = null)
+    }
+
+    /** ⚠️ BACK FROM A ROOM, OR FROM ELSEWHERE: the meeting may have ended meanwhile. The rows stay. */
+    fun shownAgain() {
+        if (!wasAway) return
+        wasAway = false
+        load(refreshing = true)
     }
 
     /**
@@ -104,8 +142,11 @@ class RoomsLobbyViewModel(
      * ⚠️ THE LOADING STATE IS SET BEFORE THE REQUEST so the overlay opens immediately. Waiting for
      * the response would make a tap on a slow connection look like it did nothing, and the second
      * tap would issue a second read.
+     *
+     * ⛔ ENDS A "Rejoin" STILL ASKING: a room must not open over the record the person went to read.
      */
     fun openMeeting(meetingId: String) {
+        dropRejoin()
         detailJob?.cancel()
         _state.value = _state.value.copy(openMeeting = MeetingDetailState.Loading)
         detailJob = viewModelScope.launch {
@@ -129,15 +170,29 @@ class RoomsLobbyViewModel(
     }
 
     /**
-     * Rejoin a meeting that is still running.
+     * Rejoin a meeting, once a fresh read says it is still running.
      *
-     * ⛔ ONLY MEANINGFUL FOR AN `in-progress` ROW, AND THE SCREEN IS WHAT ENFORCES THAT. Joining the
-     * room of a COMPLETED meeting is not an error server-side — the name is still valid and a fresh
-     * empty room would be created — but it would silently start a second meeting under a name whose
-     * minutes the user was reading. The row's own status is the gate.
+     * ⛔ THE LIST ON SCREEN IS NOT ENOUGH. It can be minutes old, and joining the room of a COMPLETED
+     * meeting is not an error server-side: the name is still valid and a fresh empty room would be
+     * created, which silently starts a second meeting under a name whose minutes the user was reading.
+     * When it is not running, or the read fails, nothing is joined: the fresh list, or the failure, says why.
+     *
+     * ⚠️ THE SERVICE MARKS A MEETING FINISHED ONLY ONCE ITS TRANSCRIPT IS SAVED, so one that ended a
+     * moment ago still counts as running here.
+     *
+     * @param join is handed the stored room name, at most once per press.
      */
-    fun rejoinName(roomName: String): String? =
-        roomName.takeIf { MeetRoomName.isMeetRoom(it) }
+    fun rejoin(meetingId: String, join: (String) -> Unit) {
+        if (_state.value.rejoining != null) return
+        read(rejoining = meetingId) { list ->
+            (list as? MeetingsListState.Ready)?.meetings
+                ?.firstOrNull { it.id == meetingId && it.status == STATUS_IN_PROGRESS }
+                ?.roomName
+                // ⚠️ The repository filters the list; this is the second guard on what navigates.
+                ?.takeIf(MeetRoomName::isMeetRoom)
+                ?.let(join)
+        }
+    }
 
     companion object {
         fun factory(

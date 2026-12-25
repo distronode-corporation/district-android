@@ -744,6 +744,7 @@ class ActiveRoomViewModelTest {
 
         assertEquals(1, factory.engine.calls.count { it == "disconnect" })
         assertEquals("the callback runs after the disconnect resolves", 1, left)
+        assertFalse("the person left, they were not dropped", vm.state.value.dropped)
     }
 
     @Test

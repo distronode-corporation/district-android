@@ -4,7 +4,9 @@
 
 package com.distronode.districtai.ui.rooms
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -14,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.distronode.districtai.R
+import com.distronode.districtai.core.designsystem.ButtonVariant
+import com.distronode.districtai.core.designsystem.DistrictButton
 import com.distronode.districtai.core.designsystem.DistrictCard
 import com.distronode.districtai.core.designsystem.DistrictTheme
 import com.distronode.districtai.core.designsystem.Eyebrow
@@ -40,7 +44,7 @@ import com.distronode.districtai.ui.resolve
  * learns to hang up on something that was about to fix itself.
  */
 @Composable
-internal fun ConnectionBanner(connection: CallConnectionState) {
+internal fun ConnectionBanner(connection: CallConnectionState, dropped: Boolean) {
     val banner = when (connection) {
         CallConnectionState.Idle ->
             Banner(R.string.room_state_idle, Tone.Neutral, ROOM_BANNER_IDLE_DESCRIPTION)
@@ -51,7 +55,12 @@ internal fun ConnectionBanner(connection: CallConnectionState) {
         CallConnectionState.Reconnecting ->
             Banner(R.string.room_state_reconnecting, Tone.Warning, ROOM_BANNER_RECONNECTING_DESCRIPTION)
         is CallConnectionState.Disconnected ->
-            Banner(R.string.room_state_left, Tone.Neutral, ROOM_BANNER_LEFT_DESCRIPTION)
+            if (dropped) {
+                // ⛔ NOT "You have left": the person did not. It does not guess why, nor say the meeting is over.
+                Banner(R.string.room_state_dropped, Tone.Warning, ROOM_BANNER_DROPPED_DESCRIPTION)
+            } else {
+                Banner(R.string.room_state_left, Tone.Neutral, ROOM_BANNER_LEFT_DESCRIPTION)
+            }
         is CallConnectionState.Failed ->
             Banner(R.string.room_state_failed, Tone.Danger, ROOM_BANNER_FAILED_DESCRIPTION)
         CallConnectionState.Connected -> return
@@ -133,6 +142,22 @@ internal fun JoinFailure(failure: FailureText) {
             style = MaterialTheme.typography.bodySmall,
             color = DistrictTheme.colors.destructive,
             modifier = Modifier.padding(top = DistrictTheme.spacing.tight),
+        )
+    }
+}
+
+/**
+ * ⛔ THE WAY BACK IN, beside the sentence that says what happened. The meeting may well be running for
+ * everybody else, and leaving the screen to find it again in the lobby is a long way round.
+ */
+@Composable
+internal fun RejoinButton(onRejoin: () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        DistrictButton(
+            text = stringResource(R.string.rooms_rejoin),
+            onClick = onRejoin,
+            variant = ButtonVariant.Secondary,
+            modifier = Modifier.testTag(ROOM_REJOIN_DESCRIPTION),
         )
     }
 }

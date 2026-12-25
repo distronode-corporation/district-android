@@ -37,6 +37,7 @@ import com.distronode.districtai.core.network.testing.VoiceStudioFixture
 import com.distronode.districtai.ui.settings.workspace.WORKSPACE_SETTINGS_VOICE_STUDIO_ROW_DESCRIPTION
 import com.distronode.districtai.ui.settings.workspace.studio.VOICE_STUDIO_SAVE_DESCRIPTION
 import com.distronode.districtai.ui.settings.workspace.WORKSPACE_SETTINGS_PERSONA_ROW_DESCRIPTION
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -66,6 +67,8 @@ class NavHostMediaTest {
     val rules: RuleChain = RuleChain.outerRule(MainLooperDrain()).around(composeRule)
 
     private val harness = NavHostHarness(composeRule)
+
+    private val running = MeetingSummary(id = "m1", roomName = "meet_ws-1_standup", status = STATUS_IN_PROGRESS)
 
     @After
     fun tearDown() = harness.close()
@@ -102,9 +105,7 @@ class NavHostMediaTest {
 
     @Test
     fun `a live meeting is rejoined by its own room name`() {
-        harness.api.meetingsResult = ApiResult.Success(
-            listOf(MeetingSummary(id = "m1", roomName = "meet_ws-1_standup", status = STATUS_IN_PROGRESS)),
-        )
+        harness.api.meetingsResult = ApiResult.Success(listOf(running))
         harness.render()
         harness.navigate(Routes.rooms("ws-1", WorkspaceRole.AGENCY))
 
@@ -112,6 +113,54 @@ class NavHostMediaTest {
 
         assertEquals(Routes.ACTIVE_ROOM, harness.route())
         assertEquals("meet_ws-1_standup", harness.argument(ARG_ROOM_NAME))
+    }
+
+    @Test
+    fun `a listed meeting that has ended meanwhile is not started again`() {
+        harness.api.meetingsResult = ApiResult.Success(listOf(running))
+        harness.render()
+        harness.navigate(Routes.rooms("ws-1", WorkspaceRole.AGENCY))
+        harness.api.meetingsResult = ApiResult.Success(listOf(running.copy(status = "completed")))
+
+        harness.tap(meetingRejoinDescription("m1"))
+
+        assertEquals(Routes.ROOMS, harness.route())
+        assertTrue(harness.engines.isEmpty())
+    }
+
+    @Test
+    fun `the lobby reads once when it opens and once more after a room`() {
+        harness.api.meetingsResult = ApiResult.Success(listOf(running))
+        harness.render()
+        harness.navigate(Routes.rooms("ws-1", WorkspaceRole.AGENCY))
+        assertEquals(1, harness.api.meetingsRequests.size)
+        harness.navigate(Routes.activeRoom("ws-1", WorkspaceRole.AGENCY, running.roomName))
+        harness.api.meetingsResult = ApiResult.Success(listOf(running.copy(status = "completed")))
+
+        harness.tap(ROOM_LEAVE_DESCRIPTION)
+
+        assertEquals(Routes.ROOMS, harness.route())
+        assertEquals(2, harness.api.meetingsRequests.size)
+        composeRule.onNodeWithTag(meetingRejoinDescription("m1")).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a rejoin still asking when another screen opens on top opens no room`() {
+        harness.api.meetingsResult = ApiResult.Success(listOf(running))
+        harness.render()
+        harness.navigate(Routes.rooms("ws-1", WorkspaceRole.AGENCY))
+        val answer = CompletableDeferred<Unit>()
+        harness.api.meetingsGate = answer
+        harness.tap(meetingRejoinDescription("m1"))
+        assertEquals(2, harness.api.meetingsRequests.size)
+
+        harness.navigate(Routes.dialer("ws-1", WorkspaceRole.AGENCY))
+        composeRule.runOnIdle { answer.complete(Unit) }
+        composeRule.waitForIdle()
+
+        assertEquals(Routes.DIALER, harness.route())
+        assertTrue(harness.engines.isEmpty())
+        assertTrue(harness.api.roomTokenRequests.isEmpty())
     }
 
     // ── One live room ──────────────────────────────────────────────────────────────────────

@@ -65,6 +65,7 @@ class ActiveRoomScreenTest {
                         onToggleCamera = { cameraTaps++ },
                         onFlipCamera = { flipTaps++ },
                         onToggleSpeaker = { speakerTaps++ },
+                        onRejoin = {},
                     ),
                     onLeave = { leaveTaps++ },
                     onShareInvite = { sharedLinks += it },

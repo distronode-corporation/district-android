@@ -114,8 +114,11 @@ class TokenRefreshCoordinator(
      * Callers should treat [AccessToken.ReauthRequired] as terminal: clear their state and
      * route to login. Retrying will not help, and on [ReauthReason.InterruptedRefresh] in
      * particular a retry is exactly what would trigger the family revocation this avoided.
+     *
+     * @param session for a request that belongs to one session: once that one is over the answer is
+     *   [ReauthReason.NoSession], whatever is current now. Null for any other request.
      */
-    suspend fun accessToken(): AccessToken {
+    suspend fun accessToken(session: Long? = null): AccessToken {
         // ── Fast path ────────────────────────────────────────────────────────
         // Deliberately outside the mutex: the overwhelmingly common case is "the token is
         // still good", and taking a lock for it would serialise every request in the app
@@ -123,22 +126,17 @@ class TokenRefreshCoordinator(
         //
         // ⚠️ ALSO OUTSIDE THE DISPATCHER SWITCH, for the same reason — two volatile reads do
         // not justify a hop. See the note on [io].
-        cachedIfFresh()?.let { return AccessToken.Available(it) }
+        val answer = cachedIfFresh()?.let { AccessToken.Available(it) }
+            // Everything past here reads or writes the store, so it moves to [io] as one unit
+            // rather than switching per call — a refresh touches it four times.
+            ?: withContext(io) { acquireToken() }
 
-        // Everything past here reads or writes the store, so it moves to [io] as one unit
-        // rather than switching per call — a refresh touches it four times.
-        return withContext(io) { acquireToken() }
-    }
-
-    /**
-     * The same, for a request that belongs to [session]: once that one is over the answer is
-     * [ReauthReason.NoSession], whatever is current now.
-     *
-     * ⚠️ COMPARED LAST. Getting here can take a refresh, and the session can end meanwhile.
-     */
-    suspend fun accessToken(session: Long): AccessToken {
-        val answer = accessToken()
-        return if (session == sessionGeneration) answer else AccessToken.ReauthRequired(ReauthReason.NoSession)
+        // ⚠️ COMPARED LAST. The lines above can take a refresh, and the session can end meanwhile.
+        return if (session == null || session == sessionGeneration) {
+            answer
+        } else {
+            AccessToken.ReauthRequired(ReauthReason.NoSession)
+        }
     }
 
     private suspend fun acquireToken(): AccessToken {

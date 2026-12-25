@@ -385,8 +385,7 @@ class DistrictApiClient(
     ): ApiResult<T> {
         var refreshedOnce = false
         while (true) {
-            val answer = if (session == null) tokens.accessToken() else tokens.accessToken(session)
-            val token = when (val outcome = answer) {
+            val token = when (val outcome = tokens.accessToken(session)) {
                 is AccessToken.Available -> outcome.token
                 // Session intact, refresh throttled, request never sent. Not a sign-out.
                 AccessToken.RetryLater -> return ApiResult.RateLimited(

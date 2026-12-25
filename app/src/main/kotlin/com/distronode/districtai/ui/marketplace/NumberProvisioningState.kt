@@ -27,15 +27,21 @@ sealed interface NumberWriteState {
 
     /**
      * Done, with the sentence that says so, and any [details] the server added (a release's
-     * warnings), shown after it as they were sent.
+     * warnings), shown after it as they were sent. ⛔ [released] IS THE END OF THE NUMBER: no control
+     * for it comes back, whatever the list still says.
      */
-    data class Done(val notice: UiText, val details: List<String> = emptyList()) : NumberWriteState
+    data class Done(
+        val notice: UiText,
+        val details: List<String> = emptyList(),
+        val released: Boolean = false,
+    ) : NumberWriteState
     data class Failed(val failure: FailureText, val resubmitAllowed: Boolean) : NumberWriteState
 
     /** Whether the control that starts this write may be pressed. */
     val isArmed: Boolean
         get() = when (this) {
-            Idle, is Done -> true
+            Idle -> true
+            is Done -> !released
             Running -> false
             is Failed -> resubmitAllowed
         }
@@ -190,7 +196,11 @@ data class NumberProvisioningUiState(
     /** The owned number whose actions are open. */
     val selected: ListedNumber? = null,
     val confirmation: NumberConfirmation? = null,
-    val numberWrite: NumberWriteState = NumberWriteState.Idle,
+    /**
+     * The last write to each owned number, by number. ⛔ ONE EACH, READ WITH [numberWrite]: a release
+     * whose answer was lost disarms its own number and no other, and stays disarmed when it is reopened.
+     */
+    val numberWrites: Map<String, NumberWriteState> = emptyMap(),
     val carrierWrite: NumberWriteState = NumberWriteState.Idle,
     val registrationWrite: NumberWriteState = NumberWriteState.Idle,
     val lookupWrite: NumberWriteState = NumberWriteState.Idle,
@@ -200,7 +210,13 @@ data class NumberProvisioningUiState(
     val sipDraft: SipTrunkDraft = SipTrunkDraft(),
     val a2pDraft: A2PDraft = A2PDraft(),
     val tollFreeDraft: TollFreeDraft = TollFreeDraft(),
-)
+) {
+    /** How many numbers were released here; the owned list is read again when it grows. */
+    val releases: Int
+        get() = numberWrites.values.count { it is NumberWriteState.Done && it.released }
+
+    fun numberWrite(phoneNumber: String): NumberWriteState = numberWrites[phoneNumber] ?: NumberWriteState.Idle
+}
 
 /** The A2P campaign types the route accepts. Wire values, shown as they are (iOS does the same). */
 val A2P_CAMPAIGN_TYPES: List<String> = listOf("CUSTOMER_CARE", "LOW_VOLUME", "MARKETING", "2FA")

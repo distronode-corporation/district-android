@@ -491,9 +491,11 @@ class NumberManagementScreenTest {
         render(
             NumberProvisioningUiState(
                 selected = ListedNumber(phoneNumber = "+14165550142", provider = "twilio", status = "active"),
-                numberWrite = NumberWriteState.Done(
-                    UiText.Resource(R.string.numbers_release_warning_eyebrow),
-                    listOf("Rule kept.")
+                numberWrites = mapOf(
+                    "+14165550142" to NumberWriteState.Done(
+                        UiText.Resource(R.string.numbers_release_warning_eyebrow),
+                        listOf("Rule kept.")
+                    ),
                 ),
             ),
             MarketplaceTab.OWNED,
@@ -530,7 +532,7 @@ class NumberManagementScreenTest {
         render(
             NumberProvisioningUiState(
                 selected = ListedNumber(phoneNumber = "+1"),
-                numberWrite = NumberWriteState.Running
+                numberWrites = mapOf("+1" to NumberWriteState.Running)
             ),
             MarketplaceTab.OWNED,
         )

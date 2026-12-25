@@ -29,6 +29,7 @@ import com.distronode.districtai.core.designsystem.DistrictScaffold
 import com.distronode.districtai.core.designsystem.DistrictTheme
 import com.distronode.districtai.ui.dialer.DialerHandlers
 import com.distronode.districtai.ui.dialer.InCallScreen
+import com.distronode.districtai.ui.dialer.MicrophoneAccess
 import com.distronode.districtai.ui.resolve
 
 /**
@@ -93,6 +94,7 @@ fun IncomingCallScreen(
                 onHangUp = handlers.onHangUp,
                 onDismissEndedCall = handlers.onDismiss,
                 onBack = handlers.onDismiss,
+                microphoneAccess = handlers.microphoneAccess,
             ),
             modifier = modifier,
         )
@@ -238,6 +240,8 @@ data class IncomingCallHandlers(
      */
     val onHangUp: () -> Unit,
     val onDismiss: () -> Unit,
+    /** For a call answered without a microphone. See [MicrophoneAccess]. */
+    val microphoneAccess: MicrophoneAccess = MicrophoneAccess {},
 )
 
 /** Stable handles for tests; a literal duplicated in a test drifts silently. */

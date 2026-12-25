@@ -4,7 +4,6 @@
 
 package com.distronode.districtai.call
 
-import com.distronode.districtai.R
 import com.distronode.districtai.core.data.CallControlRepository
 import com.distronode.districtai.core.data.CallsRepository
 import com.distronode.districtai.core.data.DialRepository
@@ -22,7 +21,6 @@ import com.distronode.districtai.core.network.testing.FakeCallControlApi
 import com.distronode.districtai.core.network.testing.FakeDistrictApi
 import com.distronode.districtai.core.network.testing.MainDispatcherRule
 import com.distronode.districtai.push.RecordingPushNotifier
-import com.distronode.districtai.ui.UiText
 import com.distronode.districtai.ui.dialer.CallPhase
 import com.distronode.districtai.ui.dialer.DialerViewModel
 import com.distronode.districtai.ui.dialer.FakeDialerCountryMemory
@@ -287,30 +285,43 @@ class OneCallAtATimeTest {
     }
 
     @Test
-    fun `a call whose microphone failed frees the line and stays failed on screen`() = callTest {
+    fun `a placed call whose microphone failed stays up, holds the line and can be heard later`() = callTest {
         prepare = { it.microphoneFailure = IllegalStateException("publisher is not configured yet!") }
         dial()
         runCurrent()
 
-        assertEquals(CallPhase.FAILED, dialer.state.value.call?.phase)
-        assertEquals("disconnect", engines.single().calls.last())
+        assertEquals(CallPhase.RINGING, dialer.state.value.call?.phase)
+        assertEquals(true, dialer.state.value.call?.unheard)
         ring()
-        assertEquals(IncomingCallPhase.RINGING, incoming.state.value?.phase)
+        assertNull("still one call at a time", incoming.state.value)
+
+        engines.single().microphoneFailure = null
+        dialer.retryMicrophone()
+        runCurrent()
+        assertEquals(true, dialer.state.value.call?.micEnabled)
+        assertEquals(false, dialer.state.value.call?.unheard)
+        assertEquals("dialled once", 1, api.dialRequests.size)
     }
 
     @Test
-    fun `an answered call whose microphone failed says so`() = callTest {
+    fun `an answered call whose microphone failed stays up and says so`() = callTest {
         prepare = { it.microphoneFailure = IllegalStateException("publisher is not configured yet!") }
         ring()
         incoming.answer()
         runCurrent()
 
-        assertEquals(IncomingCallPhase.ENDED, incoming.state.value?.phase)
-        assertEquals(
-            UiText.Resource(R.string.incoming_call_media_failed),
-            incoming.state.value?.message?.message,
-        )
-        assertTrue("the line is free", line.take(Any()))
+        assertEquals(IncomingCallPhase.IN_CALL, incoming.state.value?.phase)
+        assertEquals(true, incoming.state.value?.call?.unheard)
+        assertFalse("the line is taken", line.take(Any()))
+    }
+
+    @Test
+    fun `allowing the microphone with no call placed does nothing`() = callTest {
+        dialer.retryMicrophone()
+        incoming.retryMicrophone()
+        runCurrent()
+
+        assertTrue(engines.isEmpty())
     }
 
     @Test

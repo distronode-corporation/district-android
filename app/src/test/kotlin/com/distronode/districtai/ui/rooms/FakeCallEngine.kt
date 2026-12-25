@@ -60,6 +60,9 @@ internal class FakeCallEngine : CallEngine {
     /** Set to make [setMicrophoneEnabled] throw, as the SDK does when it cannot publish the track. */
     var microphoneFailure: Throwable? = null
 
+    /** Set to leave the microphone as it is without throwing: no permission, or the SDK answering false. */
+    var microphoneRefused = false
+
     /** Set to make [setCameraEnabled] and [flipCamera] throw, as the SDK does for a camera it cannot use. */
     var cameraFailure: Throwable? = null
 
@@ -104,6 +107,7 @@ internal class FakeCallEngine : CallEngine {
     override suspend fun setMicrophoneEnabled(enabled: Boolean) {
         calls += "mic:$enabled"
         microphoneFailure?.let { throw it }
+        if (microphoneRefused) return
         _isMicrophoneEnabled.value = enabled
     }
 

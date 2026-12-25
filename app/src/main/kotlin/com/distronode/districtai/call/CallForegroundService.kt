@@ -159,13 +159,26 @@ internal class AndroidForegroundCallHost(context: Context) : ForegroundCallHost 
     // one.
     private val appContext = context.applicationContext
 
+    private var started = false
+
+    /**
+     * ⛔ A SECOND START IN ONE CALL IS A PLAIN ONE. After each `startForegroundService` the platform waits
+     * for `startForeground`, and a service stopped before that ends the app: a hang-up right after the
+     * microphone was allowed would do it. The service is in the foreground already, and so is the app.
+     */
     override fun setCallActive(active: Boolean) {
         val intent = Intent(appContext, CallForegroundService::class.java)
         runCatching {
-            if (active) {
-                ContextCompat.startForegroundService(appContext, intent)
-            } else {
-                appContext.stopService(intent)
+            when {
+                !active -> {
+                    started = false
+                    appContext.stopService(intent)
+                }
+                started -> appContext.startService(intent)
+                else -> {
+                    ContextCompat.startForegroundService(appContext, intent)
+                    started = true
+                }
             }
         }
     }

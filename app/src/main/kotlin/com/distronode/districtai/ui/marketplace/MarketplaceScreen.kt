@@ -17,11 +17,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.distronode.districtai.R
-import com.distronode.districtai.core.model.ListedNumber
 import com.distronode.districtai.core.designsystem.ButtonSize
 import com.distronode.districtai.core.designsystem.ButtonVariant
 import com.distronode.districtai.core.designsystem.ContentContainer
@@ -30,6 +34,7 @@ import com.distronode.districtai.core.designsystem.DistrictScaffold
 import com.distronode.districtai.core.designsystem.DistrictTheme
 import com.distronode.districtai.core.designsystem.DistrictTopBar
 import com.distronode.districtai.core.designsystem.SkeletonBlock
+import com.distronode.districtai.core.model.ListedNumber
 import com.distronode.districtai.core.model.WorkspaceRole
 import com.distronode.districtai.core.model.allowsMutation
 import com.distronode.districtai.ui.InlineFailure
@@ -106,7 +111,23 @@ fun MarketplaceScreen(
             Column(modifier = Modifier.height(DistrictTheme.spacing.header)) {}
         }
     }
-    provisioning?.let { ProvisioningDialogs(it) }
+    provisioning?.let {
+        ProvisioningDialogs(it)
+        ReadOwnedAfterRelease(it.state.releases, onRetryOwned)
+    }
+}
+
+/**
+ * ⚠️ A RELEASED NUMBER LEAVES THE LIST. Its open actions stay, with the notice: a release can come
+ * back with a warning about its monthly charge. [releases] is saved, so a rotation reads nothing again.
+ */
+@Composable
+private fun ReadOwnedAfterRelease(releases: Int, onRead: () -> Unit) {
+    var read by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(releases) {
+        if (releases > read) onRead()
+        read = releases
+    }
 }
 
 /**

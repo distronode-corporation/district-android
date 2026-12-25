@@ -224,6 +224,11 @@ data class ActiveCallUiState(
      */
     val micEnabled: Boolean = true,
     /**
+     * The call connected and its microphone did not come on, so the far end hears silence. ⛔ THE CALL
+     * STAYS UP and says so. Cleared when the microphone first comes on: a mute after that is the person's own.
+     */
+    val microphoneRefused: Boolean = false,
+    /**
      * ⚠️ WHAT THE APP ASKED FOR, NOT WHAT THE DEVICE IS DOING. The engine exposes no route to read
      * back — see the audio-routing note on `CallEngine` — so this is honest for a toggle and would
      * not be honest as a status readout.
@@ -255,6 +260,9 @@ data class ActiveCallUiState(
 
     /** Nobody is on this call any more, whoever ended it. ⚠️ [ended] is only this device's own hang-up. */
     val isOver: Boolean get() = phase == CallPhase.ENDED || phase == CallPhase.FAILED
+
+    /** [microphoneRefused] on a call somebody is still on: the other side cannot hear this one. */
+    val unheard: Boolean get() = microphoneRefused && !isOver
 
     /**
      * ⚠️ A BANNER OVER A LIVE CALL, NEVER A PHASE. A phone handing over between wifi and its radio

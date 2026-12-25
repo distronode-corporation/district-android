@@ -152,12 +152,15 @@ class NumberProvisioningViewModelTest {
         val vm = viewModel()
         vm.openNumber(ListedNumber(phoneNumber = "+14165550142"))
         vm.configure("+14165550142")
-        assertEquals(NumberWriteState.Running, vm.now.numberWrite)
+        assertEquals(NumberWriteState.Running, vm.now.numberWrite("+14165550142"))
         // A second tap while it runs does nothing.
         vm.configure("+14165550142")
         advanceUntilIdle()
         assertEquals(1, numbers.calls.count { it.startsWith("configureNumber") })
-        assertEquals(NumberWriteState.Done(UiText.Resource(R.string.numbers_configure_done)), vm.now.numberWrite)
+        assertEquals(
+            NumberWriteState.Done(UiText.Resource(R.string.numbers_configure_done)),
+            vm.now.numberWrite("+14165550142"),
+        )
         vm.closeNumber()
         assertNull(vm.now.selected)
     }
@@ -173,14 +176,22 @@ class NumberProvisioningViewModelTest {
         assertNull("the confirmation closes as the write starts", vm.now.confirmation)
         advanceUntilIdle()
         assertEquals(
-            NumberWriteState.Done(UiText.Resource(R.string.numbers_release_warning_eyebrow), listOf("Rule kept.")),
-            vm.now.numberWrite,
+            NumberWriteState.Done(
+                UiText.Resource(R.string.numbers_release_warning_eyebrow),
+                listOf("Rule kept."),
+                released = true,
+            ),
+            vm.now.numberWrite("+1"),
         )
         numbers.releaseResult = ApiResult.Success(NumberReleaseResponse(success = true))
         vm.requestConfirmation(NumberConfirmation.Release("+2"))
         vm.confirm()
         advanceUntilIdle()
-        assertEquals(NumberWriteState.Done(UiText.Resource(R.string.numbers_release_done)), vm.now.numberWrite)
+        assertEquals(
+            NumberWriteState.Done(UiText.Resource(R.string.numbers_release_done), released = true),
+            vm.now.numberWrite("+2"),
+        )
+        assertEquals(2, vm.now.releases)
     }
 
     @Test
@@ -190,29 +201,62 @@ class NumberProvisioningViewModelTest {
         vm.requestConfirmation(NumberConfirmation.Release("+1"))
         vm.confirm()
         advanceUntilIdle()
-        val failed = vm.now.numberWrite as NumberWriteState.Failed
+        val failed = vm.now.numberWrite("+1") as NumberWriteState.Failed
         assertFalse(failed.resubmitAllowed)
         assertTrue(failed.refusedRepeat)
         assertFalse(failed.isArmed)
         // Nor can a confirmation be asked for again.
         vm.requestConfirmation(NumberConfirmation.Release("+1"))
         assertNull(vm.now.confirmation)
+        // Nor by closing the number and opening it again.
+        vm.closeNumber()
+        vm.openNumber(ListedNumber(phoneNumber = "+1"))
+        assertEquals(failed, vm.now.numberWrite("+1"))
+        vm.requestConfirmation(NumberConfirmation.Release("+1"))
+        assertNull(vm.now.confirmation)
+        // Another number keeps its controls.
+        vm.requestConfirmation(NumberConfirmation.Release("+2"))
+        assertEquals(NumberConfirmation.Release("+2"), vm.now.confirmation)
+        assertEquals(0, vm.now.releases)
     }
 
     @Test
-    fun `opening a number clears another's notice, but not a write still running`() = runTest(dispatcher) {
+    fun `a released number takes no more writes`() = runTest(dispatcher) {
+        numbers.releaseResult = ApiResult.Success(NumberReleaseResponse(success = true))
+        val vm = viewModel()
+        vm.requestConfirmation(NumberConfirmation.Release("+1"))
+        vm.confirm()
+        advanceUntilIdle()
+        val sent = numbers.calls.size
+
+        vm.openNumber(ListedNumber(phoneNumber = "+1"))
+        assertFalse(vm.now.numberWrite("+1").isArmed)
+        vm.requestConfirmation(NumberConfirmation.Release("+1"))
+        assertNull(vm.now.confirmation)
+        vm.configure("+1")
+        advanceUntilIdle()
+        assertEquals(sent, numbers.calls.size)
+    }
+
+    @Test
+    fun `reopening a number clears its last notice, but not a write still running`() = runTest(dispatcher) {
         val vm = viewModel()
         vm.configure("+1")
         advanceUntilIdle()
         vm.openNumber(ListedNumber(phoneNumber = "+2"))
-        assertEquals(NumberWriteState.Idle, vm.now.numberWrite)
+        assertEquals(NumberWriteState.Idle, vm.now.numberWrite("+2"))
+        assertTrue(vm.now.numberWrite("+1") is NumberWriteState.Done)
+        vm.openNumber(ListedNumber(phoneNumber = "+1"))
+        assertEquals(NumberWriteState.Idle, vm.now.numberWrite("+1"))
 
         numbers.releaseGate = CompletableDeferred()
         vm.requestConfirmation(NumberConfirmation.Release("+2"))
         vm.confirm()
         advanceUntilIdle()
         vm.openNumber(ListedNumber(phoneNumber = "+3"))
-        assertEquals(NumberWriteState.Running, vm.now.numberWrite)
+        assertEquals(NumberWriteState.Idle, vm.now.numberWrite("+3"))
+        vm.openNumber(ListedNumber(phoneNumber = "+2"))
+        assertEquals(NumberWriteState.Running, vm.now.numberWrite("+2"))
         numbers.releaseGate?.complete(Unit)
         advanceUntilIdle()
     }

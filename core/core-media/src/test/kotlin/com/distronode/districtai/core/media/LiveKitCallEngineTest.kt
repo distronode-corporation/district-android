@@ -4,7 +4,9 @@
 
 package com.distronode.districtai.core.media
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import com.twilio.audioswitch.AudioDevice
 import io.livekit.android.LiveKit
 import io.livekit.android.audio.AudioHandler
@@ -71,7 +73,9 @@ class LiveKitCallEngineTest {
     private val room = mockk<Room>(relaxed = true)
     private val local = mockk<LocalParticipant>(relaxed = true)
     private val events = MutableSharedFlow<RoomEvent>()
-    private val appContext = mockk<Context>()
+    private val appContext = mockk<Context> {
+        every { checkSelfPermission(any()) } returns PackageManager.PERMISSION_GRANTED
+    }
     private val callerContext = mockk<Context> { every { applicationContext } returns appContext }
 
     @Before
@@ -400,6 +404,31 @@ class LiveKitCallEngineTest {
             coEvery { local.setMicrophoneEnabled(false) } returns false
             engine.setMicrophoneEnabled(false)
             assertTrue("a failed mute must not read as muted", engine.isMicrophoneEnabled.value)
+        }
+
+    @Test
+    fun `without the permission nothing is published and the microphone never reads as on`() =
+        runTest(UnconfinedTestDispatcher()) {
+            // ⛔ THE SDK WOULD ANSWER TRUE: it publishes a track that carries nothing.
+            val engine = engine()
+            coEvery { local.setMicrophoneEnabled(any()) } returns true
+            every {
+                appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+            } returns PackageManager.PERMISSION_DENIED
+
+            engine.setMicrophoneEnabled(true)
+            assertFalse(engine.isMicrophoneEnabled.value)
+            coVerify(exactly = 0) { local.setMicrophoneEnabled(true) }
+
+            // Turning it off needs no permission.
+            engine.setMicrophoneEnabled(false)
+            coVerify { local.setMicrophoneEnabled(false) }
+
+            every {
+                appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+            } returns PackageManager.PERMISSION_GRANTED
+            engine.setMicrophoneEnabled(true)
+            assertTrue(engine.isMicrophoneEnabled.value)
         }
 
     @Test

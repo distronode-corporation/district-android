@@ -45,6 +45,8 @@ data class RoomsLobbyUiState(
      * there is not one yet.
      */
     val openMeeting: MeetingDetailState? = null,
+    /** The meeting whose "Rejoin" is asking whether it is still running, or null. */
+    val rejoining: String? = null,
 ) {
     /**
      * ⛔ FALSE FOR AN EMPTY SUFFIX RATHER THAN LETTING THE SERVER REFUSE IT. `meet_<ws>_` fails the
@@ -133,8 +135,14 @@ data class ActiveRoomUiState(
     val guestLink: String? = null,
     /** ⚠️ The join itself failing, shown INSTEAD of the room. Distinct from [connection]. */
     val joinFailure: FailureText? = null,
+    /** ⚠️ The room ended for this person without their pressing Leave: removed, closed, or joined elsewhere. */
+    val dropped: Boolean = false,
     val permissions: RoomPermissions = RoomPermissions(),
-)
+) {
+    /** ⛔ There is no room behind the controls any more: a camera turned on now would run for nobody. */
+    val ended: Boolean
+        get() = dropped || joinFailure != null || connection is CallConnectionState.Failed
+}
 
 /**
  * What the OS has granted, as far as this screen knows.

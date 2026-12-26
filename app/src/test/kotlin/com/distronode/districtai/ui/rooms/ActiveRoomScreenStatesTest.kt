@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.distronode.districtai.core.designsystem.DistrictTheme
@@ -48,7 +51,8 @@ class ActiveRoomScreenStatesTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val controls = RoomControls({}, {}, {}, {})
+    private var rejoins = 0
+    private val controls = RoomControls({}, {}, {}, {}, { rejoins++ })
 
     private fun render(state: ActiveRoomUiState, modifier: Modifier = Modifier) {
         composeRule.setContent {
@@ -98,6 +102,59 @@ class ActiveRoomScreenStatesTest {
 
         composeRule.onNodeWithTag(ROOM_BANNER_LEFT_DESCRIPTION).assertIsDisplayed()
         composeRule.onNodeWithTag(ROOM_BANNER_CONNECTING_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a room that ended by itself says so, turns its controls off and does not call it empty`() {
+        render(
+            ActiveRoomUiState(
+                connection = CallConnectionState.Disconnected("PARTICIPANT_REMOVED"),
+                dropped = true,
+                permissions = RoomPermissions(requested = true, microphoneGranted = true, cameraGranted = true),
+            ),
+        )
+
+        composeRule.onNodeWithTag(ROOM_BANNER_DROPPED_DESCRIPTION).assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.room_state_dropped)).assertExists()
+        composeRule.onNodeWithTag(ROOM_BANNER_LEFT_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag(ROOM_ALONE_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
+        for (control in listOf(ROOM_MIC_DESCRIPTION, ROOM_CAMERA_DESCRIPTION, ROOM_SPEAKER_DESCRIPTION)) {
+            composeRule.onNodeWithTag(control).assertIsNotEnabled()
+        }
+        composeRule.onNodeWithTag(ROOM_LEAVE_DESCRIPTION).assertIsEnabled()
+        composeRule.onNodeWithTag(ROOM_REJOIN_DESCRIPTION).performClick()
+        assertEquals(1, rejoins)
+    }
+
+    @Test
+    fun `a camera that was on when the connection was lost cannot be flipped`() {
+        // ⚠️ The engine's own flag still says on: nothing turned the camera off.
+        render(
+            ActiveRoomUiState(
+                connection = CallConnectionState.Failed("lost"),
+                cameraEnabled = true,
+                permissions = RoomPermissions(requested = true, microphoneGranted = true, cameraGranted = true),
+            ),
+        )
+
+        composeRule.onNodeWithTag(ROOM_FLIP_DESCRIPTION).assertIsNotEnabled()
+        composeRule.onNodeWithTag(ROOM_REJOIN_DESCRIPTION).assertIsEnabled()
+    }
+
+    @Test
+    fun `someone alone in the room is still told so while the connection comes back`() {
+        render(ActiveRoomUiState(connection = CallConnectionState.Reconnecting))
+
+        composeRule.onNodeWithTag(ROOM_ALONE_DESCRIPTION).assertExists()
+        composeRule.onNodeWithTag(ROOM_REJOIN_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `nobody is called absent before the room is joined, and there is nothing to rejoin`() {
+        render(ActiveRoomUiState(connection = CallConnectionState.Connecting))
+
+        composeRule.onNodeWithTag(ROOM_REJOIN_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag(ROOM_ALONE_DESCRIPTION, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

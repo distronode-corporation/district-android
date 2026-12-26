@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.distronode.districtai.core.network.testing.FakeDistrictApi
@@ -133,6 +134,21 @@ class BillingViewModelTest {
         }
 
     @Test
+    fun `a role that may not read the billing account sees the plan and no failure`() =
+        runTest(dispatcher) {
+            // ⛔ ONLY A 403. Every other failure keeps its message and its retry: the case above.
+            val api = healthyApi().apply {
+                stripeBillingResult = ApiResult.Forbidden("Forbidden: Insufficient workspace privileges")
+            }
+            val vm = viewModel(api)
+            advanceUntilIdle()
+
+            val state = content(vm)
+            assertEquals(plan, state.plan)
+            assertEquals(StripeSectionState.NotAllowed, state.stripe)
+        }
+
+    @Test
     fun `a failed PLAN read is a whole-screen failure even when Stripe answered`() =
         runTest(dispatcher) {
             // ⛔ THE DELIBERATE ASYMMETRY FROM THE ANALYTICS SCREEN, where the top-level failure
@@ -188,6 +204,27 @@ class BillingViewModelTest {
             assertTrue((stripe as StripeSectionState.Ready).detail.subscriptions.isEmpty())
         }
 
+    @Test
+    fun `an answer about another workspace says so and lends this one no allowance`() = runTest(dispatcher) {
+        // ⛔ THIS WORKSPACE'S MINUTES AGAINST ANOTHER ONE'S PLAN would be a made-up meter.
+        suspend fun ready(answered: String?): StripeSectionState.Ready {
+            val api = healthyApi().apply {
+                stripeBillingResult = ApiResult.Success(detail.copy(usageWorkspaceId = answered))
+            }
+            val vm = viewModel(api)
+            advanceUntilIdle()
+            return content(vm).stripe as StripeSectionState.Ready
+        }
+
+        assertTrue(ready("ws-2").otherWorkspace)
+        assertNull(ready("ws-2").allowance)
+        assertFalse(ready("ws-1").otherWorkspace)
+        assertEquals(1500, ready("ws-1").allowance)
+        // Nobody named one: not another workspace.
+        assertFalse(ready(null).otherWorkspace)
+        assertEquals(1500, ready(null).allowance)
+    }
+
     // ── Reload ───────────────────────────────────────────────────────────────
 
     @Test
@@ -215,8 +252,8 @@ class BillingViewModelTest {
     @Test
     fun `a viewer gets the same content — nothing on this screen is role-gated`() =
         runTest(dispatcher) {
-            // ⛔ THE ROUTE ADMITS `viewer` AND `/api/billing` IS CALLER-SCOPED, so there is nothing
-            // here to gate and the ViewModel takes no role at all. The role reaches the SCREEN only
+            // ⛔ THE PLAN'S ROUTE ADMITS `viewer`, AND `/api/billing` DECIDES FOR ITSELF (a 403, tested
+            // above), so there is nothing here to gate and the ViewModel takes no role at all. The role reaches the SCREEN only
             // to word the read-only caption — asserted in `BillingScreenTest`. A role parameter on
             // this class would imply a gate that does not exist.
             val vm = viewModel(healthyApi())

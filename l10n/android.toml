@@ -466,15 +466,6 @@ args = { amount = "str" }
 state = "reviewed"
 note = "⚠️ The \"$\" is this client mirroring the web console. Nothing on /api/billing carries a currency, so the assumption lives here, in one translatable place."
 
-[billing.amount_monthly]
-en = "${amount} / month"
-fr = "{amount}\u00A0$ / mois"
-ctx = "label"
-screen = "billing"
-tier = "T1"
-args = { amount = "str" }
-state = "reviewed"
-
 [billing.discount_amount]
 en = "{coupon} — ${amount} off"
 fr = "{coupon}, {amount}\u00A0$ de rabais"
@@ -600,16 +591,6 @@ args = { coupon = "str", money = "str" }
 state = "reviewed"
 note = "French only in practice: a coupon's amount off when the server sent the currency. {money} is already formatted with its currency (\"20,00 $ US\"). English keeps billing.discount_amount (English prices stay as they are in 3.0)."
 
-[billing.money_monthly]
-en = "{money} / month"
-fr = "{money} / mois"
-ctx = "label"
-screen = "billing"
-tier = "T1"
-args = { money = "str" }
-state = "reviewed"
-note = "French only in practice: a subscription's monthly price when the server sent the currency. {money} is already formatted with its currency (\"249,00 $ US\", \"249,00 $ CA\"). English keeps billing.amount_monthly (English prices stay as they are in 3.0)."
-
 [billing.money_tax]
 en = "incl. {money} tax"
 fr = "dont {money} de taxes"
@@ -628,6 +609,15 @@ screen = "overview"
 tier = "T1"
 state = "reviewed"
 note = "══ Billing (read-only) ══════════════════════════════════════════════ ⛔ THERE IS NO PURCHASE, UPGRADE, CANCEL OR PAYMENT COPY IN THIS SECTION AND THERE MUST NOT BE. Google Play's Payments policy prohibits an in-app route to a purchase for this kind of subscription, so the screen states what is being billed and names the website in prose, never as a tappable link into a checkout."
+
+[billing.other_workspace]
+en = "These subscription and invoice details belong to another workspace on this account."
+fr = "Cet abonnement et ces factures appartiennent à un autre espace de travail de ce compte."
+ctx = "body"
+screen = "billing"
+tier = "T1"
+state = "reviewed"
+note = "The iOS app's `BillingCopy.otherWorkspace`, word for word. Above the subscriptions and invoices when the service answers with those of another workspace of the same member."
 
 [billing.overage_auto_bill]
 en = "Extra minutes beyond your plan are billed automatically."
@@ -715,6 +705,52 @@ tier = "T1"
 args = { date = "str" }
 state = "reviewed"
 note = "⛔ SAME DATE, OPPOSITE MEANING, chosen by cancel_at_period_end. Telling someone who cancelled that their plan \"renews\" says they are about to be billed again."
+
+[billing.spend_cap_blocked]
+en = "Calls are being declined, this month's overage spending cap has been reached"
+fr = "Les appels sont refusés\u00A0: le plafond des frais de dépassement de ce mois-ci est atteint"
+ctx = "body"
+screen = "billing"
+tier = "T1"
+state = "reviewed"
+note = "The iOS app's `BillingCopy.spendCapBlocked`, word for word."
+
+[billing.spend_cap_none]
+en = "No monthly cap is set on overage spending."
+fr = "Aucun plafond mensuel n'est fixé pour les frais de dépassement."
+ctx = "body"
+screen = "billing"
+tier = "T1"
+state = "reviewed"
+note = "The iOS app's `BillingCopy.spendCapNone`, word for word. ⛔ Only beside an answer that read the setting."
+
+[billing.spend_cap_remedy]
+en = "The cap cannot be raised or removed in this app."
+fr = "Le plafond ne peut être ni relevé ni retiré dans cette app."
+ctx = "body"
+screen = "billing"
+tier = "T1"
+state = "reviewed"
+note = "The iOS app's `BillingCopy.spendCapRemedy`, word for word."
+
+[billing.spend_cap_set]
+en = "Overage beyond your plan is capped at {amount} a month."
+fr = "Les frais de dépassement de votre forfait sont plafonnés à {amount} par mois."
+ctx = "body"
+screen = "billing"
+tier = "T1"
+args = { amount = "str" }
+state = "reviewed"
+note = "The iOS app's `BillingCopy.spendCapSet(_:)`, word for word. {amount} is billing.amount, already formatted."
+
+[billing.spend_cap_title]
+en = "Overage spending cap"
+fr = "Plafond des frais de dépassement"
+ctx = "title"
+screen = "billing"
+tier = "T1"
+state = "reviewed"
+note = "The iOS app's `BillingCopy.spendCapTitle`, word for word."
 
 [billing.status_active]
 en = "Active"
@@ -7638,6 +7674,15 @@ screen = "meeting room"
 tier = "T3"
 state = "reviewed"
 note = "── A live room ─────────────────────────────────────────────────────── ⛔ \"Reconnecting\" IS WORDED AS A WAIT, NOT AS A FAILURE. A phone handing over between wifi and its radio does this routinely and the SDK recovers by itself; wording it as an error teaches people to hang up on something that was about to come back."
+
+[room.state_dropped]
+en = "You were disconnected from this room."
+fr = "Votre connexion à cette salle a été coupée."
+ctx = "body"
+screen = "meeting room"
+tier = "T2"
+state = "reviewed"
+note = "⛔ IT DOES NOT GUESS WHY, AND IT DOES NOT SAY THE MEETING IS OVER. Being removed, the room being closed and the same person joining elsewhere all end the room for this device, and the meeting may well still be running for everybody else. The same words as on iPhone and Mac."
 
 [room.state_failed]
 en = "The connection to this room was lost."

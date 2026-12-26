@@ -10,12 +10,14 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DontMemoize
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -459,8 +463,18 @@ fun DistrictNavHost(
                     // ended" behind a Sign in button that had already done its job.
                     OnSessionChanged(sessionEpoch, calls::retry)
 
+                    // ⚠️ Read again when the log starts AGAIN (back from a call, or the app back in
+                    // front), so a call that came or ended meanwhile is there.
+                    val listState = rememberLazyListState()
+                    val activity = LocalActivity.current
+                    LifecycleStartEffect(viewModel) @DontMemoize {
+                        if (viewModel.onStarted(listState.firstVisibleItemIndex)) calls.refresh()
+                        onStopOrDispose { viewModel.onStopped(activity?.isChangingConfigurations == true) }
+                    }
+
                     CallLogScreen(
                         calls = calls,
+                        listState = listState,
                         onOpenCall = { callId ->
                             navController.navigate(Routes.callDetail(workspaceId, callId, role))
                         },
@@ -1003,6 +1017,7 @@ fun DistrictNavHost(
                     // — and after a session change the cached history could belong to another
                     // account, which is why load() drops it rather than keeping it.
                     OnSessionChanged(sessionEpoch, viewModel::load)
+                    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) @DontMemoize { viewModel.recheck() }
 
                     WorkflowsScreen(
                         state = state,
@@ -1315,6 +1330,11 @@ fun DistrictNavHost(
                     // have seen land, and a replayed removal would be worse. Same rule
                     // HqViewModel.retryOrNoop states for a confirm.
                     OnSessionChanged(sessionEpoch, viewModel::load)
+
+                    // ⚠️ The overview holds the name the title and the switcher show.
+                    LaunchedEffect(state.storedName) @DontMemoize {
+                        state.storedName?.let { overviewViewModel.workspaceRenamed(workspaceId, it) }
+                    }
 
                     MembersScreen(
                         state = state,
@@ -2053,26 +2073,32 @@ private fun NavGraphBuilder.roomsLobbyDestination(
         // is unconditionally safe. The typed room name is deliberately NOT reset with
         // it — that is the user's input, not server state.
         OnSessionChanged(sessionEpoch) { viewModel.load(refreshing = true) }
+        // ⛔ NOT `LifecycleEventEffect(ON_STOP)`: a screen pushed on top disposes this composition
+        // before its entry stops, so only the dispose half of this effect hears of it.
+        LifecycleStartEffect(viewModel) @DontMemoize {
+            viewModel.shownAgain()
+            onStopOrDispose { viewModel.away() }
+        }
+        // ⛔ ONLY FROM THE SCREEN IN FRONT. While another one slides in, this one is still composed and
+        // still takes presses and answers. `launchSingleTop`: two quick presses are one room, not two of
+        // them holding the microphone.
+        val openRoom = @DontMemoize { roomName: String ->
+            if (entry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                navController.navigate(Routes.activeRoom(workspaceId, role, roomName)) { launchSingleTop = true }
+            }
+        }
 
         RoomsLobbyScreen(
             state = state,
             onRoomNameChange = viewModel::onRoomNameChange,
-            onJoin = {
+            onJoin = @DontMemoize {
                 // ⛔ THE NAME IS MINTED BY THE ViewModel THROUGH MeetRoomName, AND THE
                 // NULL CASE IS A REFUSAL RATHER THAN A FALLBACK. An empty suffix would
                 // produce `meet_<ws>_`, which the server rejects as a malformed room —
                 // a 400 that reads as a server fault for what is really an empty field.
-                viewModel.roomNameToJoin()?.let { roomName ->
-                    navController.navigate(
-                        Routes.activeRoom(workspaceId, role, roomName),
-                    )
-                }
+                viewModel.roomNameToJoin()?.let(openRoom)
             },
-            onRejoin = { roomName ->
-                viewModel.rejoinName(roomName)?.let {
-                    navController.navigate(Routes.activeRoom(workspaceId, role, it))
-                }
-            },
+            onRejoin = @DontMemoize { meetingId -> viewModel.rejoin(meetingId, openRoom) },
             onOpenMeeting = viewModel::openMeeting,
             onCloseMeeting = viewModel::closeMeeting,
             onRetry = viewModel::load,
@@ -2159,6 +2185,7 @@ private fun NavGraphBuilder.activeRoomDestination(
                 onToggleCamera = viewModel::toggleCamera,
                 onFlipCamera = viewModel::flipCamera,
                 onToggleSpeaker = viewModel::toggleSpeaker,
+                onRejoin = viewModel::rejoin,
             ),
             // ⛔ POPS ONLY AFTER THE DISCONNECT RESOLVES. Popping first would clear the
             // ViewModel and route the teardown through onCleared, which exists for the

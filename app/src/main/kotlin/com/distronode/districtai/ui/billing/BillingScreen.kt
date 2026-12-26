@@ -121,10 +121,9 @@ private fun ContentState(
     onSignIn: () -> Unit,
     onOpenInvoice: (String) -> Unit,
 ) {
-    // ⚠️ Only [StripeSectionState.Ready] carries a payload. The allowance the usage meter is drawn
-    // against lives on it, so during an outage there is nothing to measure against and the meter
-    // is deliberately not drawn — see `includedMinutes`.
-    val detail = (state.stripe as? StripeSectionState.Ready)?.detail
+    // ⚠️ Only [StripeSectionState.Ready] carries an allowance. During an outage, and on an answer about
+    // another workspace, there is nothing to measure against and no bar is drawn: see `includedMinutes`.
+    val allowance = (state.stripe as? StripeSectionState.Ready)?.allowance
 
     Column(
         modifier = inset
@@ -146,36 +145,52 @@ private fun ContentState(
 
         ContentContainer { PlanCard(state.plan) }
         ContentContainer { OverageCard(state.plan) }
-        ContentContainer { UsageMeterCard(usage = state.plan.usage, included = includedMinutes(detail)) }
+        ContentContainer { UsageMeterCard(usage = state.plan.usage, included = allowance) }
 
-        when (val stripe = state.stripe) {
-            // ⛔ ITS OWN CARD, WITH ITS OWN COPY. Never an empty invoice list, which would read as
-            // "you have never been invoiced".
-            StripeSectionState.Unavailable -> ContentContainer { StripeUnavailableCard() }
-            is StripeSectionState.Ready -> {
-                ContentContainer { SubscriptionsCard(stripe.detail) }
-                ContentContainer { InvoicesCard(stripe.detail, onOpenInvoice) }
-            }
-            is StripeSectionState.Failed -> ContentContainer {
-                // ⚠️ A CARD, NOT A WHOLE-SCREEN STATE: the plan card above came from a different server
-                // and is still correct. And this is NOT how a Stripe outage arrives: that is a 200
-                // carrying `billingUnavailable`, drawn as StripeUnavailableCard. This one means the
-                // request itself failed (an unreachable origin, a dead session, an unparseable shape).
-                InlineFailure(
-                    title = stringResource(R.string.billing_stripe_failed),
-                    failure = stripe.failure,
-                    onRetry = onRetry,
-                    onSignIn = onSignIn,
-                    description = BILLING_STRIPE_FAILURE_DESCRIPTION,
-                    modifier = Modifier.padding(horizontal = DistrictTheme.spacing.gutter),
-                )
-            }
-        }
+        StripeSection(state.stripe, onRetry, onSignIn, onOpenInvoice)
 
         ContentContainer { ReadOnlyCaption(role) }
 
         // Bottom breathing room; the scroll container clips a modifier padding.
         Column(modifier = Modifier.height(DistrictTheme.spacing.header)) {}
+    }
+}
+
+/** The half that comes from the payment processor's answer, in each of its states. */
+@Composable
+private fun StripeSection(
+    stripe: StripeSectionState,
+    onRetry: () -> Unit,
+    onSignIn: () -> Unit,
+    onOpenInvoice: (String) -> Unit,
+) {
+    when (stripe) {
+        // ⛔ ITS OWN CARD, WITH ITS OWN COPY. Never an empty invoice list, which would read as
+        // "you have never been invoiced".
+        StripeSectionState.Unavailable -> ContentContainer { StripeUnavailableCard() }
+        is StripeSectionState.Ready -> {
+            // ⚠️ FIRST, because everything under it is about the workspace the answer names.
+            if (stripe.otherWorkspace) ContentContainer { OtherWorkspaceNote() }
+            ContentContainer { SubscriptionsCard(stripe.detail) }
+            // ⛔ Not another workspace's: "calls are declined" would be said of the wrong phone line.
+            if (!stripe.otherWorkspace) ContentContainer { SpendCapCard(stripe.detail) }
+            ContentContainer { InvoicesCard(stripe.detail, onOpenInvoice) }
+        }
+        StripeSectionState.NotAllowed -> Unit
+        is StripeSectionState.Failed -> ContentContainer {
+            // ⚠️ A CARD, NOT A WHOLE-SCREEN STATE: the plan card above came from a different server
+            // and is still correct. And this is NOT how a Stripe outage arrives: that is a 200
+            // carrying `billingUnavailable`, drawn as StripeUnavailableCard. This one means the
+            // request itself failed (an unreachable origin, a dead session, an unparseable shape).
+            InlineFailure(
+                title = stringResource(R.string.billing_stripe_failed),
+                failure = stripe.failure,
+                onRetry = onRetry,
+                onSignIn = onSignIn,
+                description = BILLING_STRIPE_FAILURE_DESCRIPTION,
+                modifier = Modifier.padding(horizontal = DistrictTheme.spacing.gutter),
+            )
+        }
     }
 }
 
@@ -240,6 +255,9 @@ const val BILLING_INVOICES_EMPTY_DESCRIPTION: String = "district-billing-invoice
 const val BILLING_INVOICES_TRUNCATED_DESCRIPTION: String = "district-billing-invoices-truncated"
 const val BILLING_UNAVAILABLE_DESCRIPTION: String = "district-billing-unavailable"
 const val BILLING_STRIPE_FAILURE_DESCRIPTION: String = "district-billing-stripe-failure"
+const val BILLING_SPEND_CAP_DESCRIPTION: String = "district-billing-spend-cap"
+const val BILLING_SPEND_CAP_BLOCKED_DESCRIPTION: String = "district-billing-spend-cap-blocked"
+const val BILLING_OTHER_WORKSPACE_DESCRIPTION: String = "district-billing-other-workspace"
 const val BILLING_READ_ONLY_DESCRIPTION: String = "district-billing-read-only"
 
 /** A stable per-invoice handle, derived once so a row and its test cannot drift apart. */
@@ -256,6 +274,10 @@ internal fun invoiceOpenDescription(invoiceId: String): String =
  */
 internal fun renewalDescription(subscriptionId: String): String =
     "district-billing-renewal-$subscriptionId"
+
+/** The badge of a subscription that is not simply active. */
+internal fun subscriptionStatusDescription(subscriptionId: String): String =
+    "district-billing-subscription-status-$subscriptionId"
 
 // ⚠️ INTERNAL RATHER THAN PRIVATE so `BillingScreenTest` can render it: a preview that stopped
 // composing would break Android Studio's renderer without failing anything else.

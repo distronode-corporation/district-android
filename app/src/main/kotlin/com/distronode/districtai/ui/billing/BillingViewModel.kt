@@ -106,8 +106,16 @@ class BillingViewModel(
                 if (stripe.value.billingUnavailable) {
                     StripeSectionState.Unavailable
                 } else {
-                    StripeSectionState.Ready(stripe.value)
+                    // ⚠️ BY ID: two workspaces can have the same name. No id means nobody said, and is
+                    // not another workspace.
+                    val answered = stripe.value.usageWorkspaceId
+                    StripeSectionState.Ready(
+                        detail = stripe.value,
+                        otherWorkspace = answered != null && answered != workspaceId,
+                    )
                 }
+            // ⚠️ A ROLE THAT MAY NOT READ THE BILLING ACCOUNT IS NOT A FAULT, and only a 403 says so.
+            is ApiResult.Forbidden -> StripeSectionState.NotAllowed
             is ApiResult.Failure -> StripeSectionState.Failed(stripe.toFailureText())
         }
 

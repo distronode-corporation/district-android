@@ -266,7 +266,8 @@ private fun LatestRunBadge(workflow: WorkflowListItem) {
  * One workflow's run history, fetched on expand.
  *
  * ⛔ A FAILED PAGE KEEPS THE PAGES BEFORE IT. The rows already on screen are a correct answer; a
- * "load more" that failed replaces the button with a message and leaves them alone.
+ * "load more" that failed adds a message above the button and leaves them alone. A failed FIRST page
+ * has no "load more", so it gets its own "Try again" where trying again can work.
  *
  * ⚠️ `hasMore` DECIDES WHETHER THE BUTTON EXISTS, and it is the SERVER's flag rather than
  * `runs.size < limit` — see [RunHistory]. Deriving it here would end the list early whenever a run
@@ -307,6 +308,16 @@ internal fun RunHistoryPanel(history: RunHistory?, onLoadMore: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = DistrictTheme.colors.mutedForeground,
                 modifier = Modifier.testTag(WORKFLOWS_RUNS_FAILURE_DESCRIPTION),
+            )
+        }
+
+        if (history.unread && history.failure?.retryable == true) {
+            DistrictButton(
+                text = stringResource(R.string.overview_retry),
+                onClick = onLoadMore,
+                variant = ButtonVariant.Secondary,
+                size = ButtonSize.Sm,
+                modifier = Modifier.testTag(WORKFLOWS_RUNS_RETRY_DESCRIPTION),
             )
         }
 
@@ -426,4 +437,5 @@ const val WORKFLOWS_CAMPAIGN_CHANGE_FAILURE_DESCRIPTION: String =
     "district-workflows-campaign-change-failure"
 const val WORKFLOWS_RUNS_DESCRIPTION: String = "district-workflows-runs"
 const val WORKFLOWS_RUNS_MORE_DESCRIPTION: String = "district-workflows-runs-more"
+const val WORKFLOWS_RUNS_RETRY_DESCRIPTION: String = "district-workflows-runs-retry"
 const val WORKFLOWS_RUNS_FAILURE_DESCRIPTION: String = "district-workflows-runs-failure"

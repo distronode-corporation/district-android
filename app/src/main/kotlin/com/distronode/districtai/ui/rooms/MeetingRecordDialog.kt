@@ -82,10 +82,7 @@ internal fun MeetingRecordDialog(detail: MeetingDetailState, onDismiss: () -> Un
 private fun MeetingRecordBody(detail: MeetingDetailState.Ready) {
     Eyebrow(stringResource(R.string.rooms_record_minutes))
     Text(
-        // ⚠️ An in-progress meeting genuinely has no minutes yet, and that gets its own sentence
-        // rather than an empty block — an empty block reads as a fault.
-        text = detail.meeting.summary?.takeIf { it.isNotBlank() }
-            ?: stringResource(R.string.rooms_no_minutes_yet),
+        text = detail.meeting.summary?.takeIf { it.isNotBlank() } ?: withoutMinutes(detail.meeting.status),
         style = MaterialTheme.typography.bodySmall,
         color = DistrictTheme.colors.foreground,
     )
@@ -108,3 +105,16 @@ const val ROOMS_RECORD_DESCRIPTION: String = "district-rooms-record"
 const val ROOMS_RECORD_CLOSE_DESCRIPTION: String = "district-rooms-record-close"
 const val ROOMS_RECORD_TRANSCRIPT_DESCRIPTION: String = "district-rooms-record-transcript"
 const val ROOMS_RECORD_FAILURE_DESCRIPTION: String = "district-rooms-record-failure"
+
+/**
+ * Why a meeting has no minutes, in its row and in its record: one that is over gets no more, and
+ * one still running gets them at its end. An empty block instead would read as a fault.
+ *
+ * ⛔ A STATUS THIS CLIENT DOES NOT KNOW CLAIMS NEITHER.
+ */
+@Composable
+internal fun withoutMinutes(status: String): String = when (status) {
+    STATUS_IN_PROGRESS -> stringResource(R.string.rooms_no_minutes_yet)
+    STATUS_COMPLETED -> stringResource(R.string.rooms_no_minutes)
+    else -> "—"
+}

@@ -12,6 +12,7 @@ import com.distronode.districtai.core.designsystem.Tone
 import com.distronode.districtai.core.model.CampaignStatus
 import com.distronode.districtai.core.model.WorkflowListItem
 import com.distronode.districtai.core.model.WorkflowRun
+import com.distronode.districtai.core.model.WorkflowRunsResponse
 import com.distronode.districtai.ui.FailureText
 import java.time.Instant
 import java.time.ZoneId
@@ -138,7 +139,35 @@ data class RunHistory(
     val hasMore: Boolean = false,
     val loading: Boolean = false,
     val failure: FailureText? = null,
-)
+    /** How many rows the server has sent, those already held included: where the next page starts. */
+    val received: Int = 0,
+) {
+    /**
+     * The first page failed, so nothing is known about this workflow's runs yet.
+     *
+     * ⛔ NOT AN EMPTY HISTORY, AND THE PANEL MUST OFFER A WAY OUT: with no page there is no
+     * [hasMore], and so no "Load more" either.
+     */
+    val unread: Boolean get() = !loading && failure != null && received == 0
+
+    /**
+     * This history with a page that arrived.
+     *
+     * ⛔ APPENDED, NEVER REPLACED, AND A ROW ALREADY HELD IS NOT ADDED AGAIN. A run written between
+     * two pages moves every row down by one, so the next page starts with one that is on screen.
+     */
+    internal fun plus(page: WorkflowRunsResponse): RunHistory {
+        val held = runs.mapTo(mutableSetOf()) { it.id }
+        return copy(
+            runs = runs + page.runs.filterNot { it.id in held },
+            total = page.total,
+            hasMore = page.hasMore,
+            loading = false,
+            failure = null,
+            received = received + page.runs.size,
+        )
+    }
+}
 
 /**
  * How many runs one page holds.

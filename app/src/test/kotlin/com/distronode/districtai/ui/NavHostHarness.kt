@@ -60,6 +60,7 @@ import com.distronode.districtai.ui.dialer.FakeTelecomBridge
 import com.distronode.districtai.ui.overview.OverviewUiState
 import com.distronode.districtai.ui.overview.OverviewViewModel
 import com.distronode.districtai.ui.rooms.FakeCallEngine
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import org.junit.rules.ExternalResource
 import org.robolectric.Shadows.shadowOf
@@ -458,6 +459,12 @@ internal class CountingDistrictApi : FakeDistrictApi() {
         private set
 
     override suspend fun workspaceList() = super.workspaceList().also { workspaceListReads += 1 }
+
+    /** While set, a read of the meetings is counted and waits for it before it answers. */
+    var meetingsGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun meetings(workspaceId: String) =
+        super.meetings(workspaceId).also { meetingsGate?.await() }
 
     /** Every mark-read the Inbox sent, so "opening a thread records the read" is assertable. */
     val markReads = mutableListOf<MarkReadRequest>()

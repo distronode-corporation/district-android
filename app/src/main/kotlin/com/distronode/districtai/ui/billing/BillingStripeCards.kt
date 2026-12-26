@@ -32,6 +32,9 @@ import com.distronode.districtai.core.designsystem.Eyebrow
 import com.distronode.districtai.core.designsystem.Tone
 import com.distronode.districtai.core.model.BillingInvoice
 import com.distronode.districtai.core.model.BillingSubscription
+import com.distronode.districtai.core.model.SUBSCRIPTION_STATUS_ACTIVE
+import com.distronode.districtai.core.model.SUBSCRIPTION_STATUS_PAST_DUE
+import com.distronode.districtai.core.model.SUBSCRIPTION_STATUS_UNPAID
 import com.distronode.districtai.core.model.StripeBilling
 import com.distronode.districtai.l10n.wireLabel
 import com.distronode.districtai.ui.analytics.formatUsageAmount
@@ -100,16 +103,27 @@ private fun SubscriptionRow(subscription: BillingSubscription) {
                 modifier = Modifier.weight(1f),
             )
             // ⛔ CENTS. An absent amount renders NOTHING rather than "0.00", which would quote a
-            // free plan to someone who is paying.
+            // free plan to someone who is paying. ⛔ AND NO PERIOD: the price can be a year's, and the
+            // answer does not say which.
             subscription.amount?.let {
                 Text(
                     text = frenchMoney(it, subscription.currency, language)
-                        ?.let { money -> stringResource(R.string.billing_money_monthly, money) }
-                        ?: stringResource(R.string.billing_amount_monthly, formatCents(it, language)),
+                        ?: stringResource(R.string.billing_amount, formatCents(it, language)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = DistrictTheme.colors.foreground,
                 )
             }
+        }
+        // ⚠️ ONLY WHEN IT IS NOT SIMPLY ACTIVE: the date below reads as good news on its own, also under a
+        // subscription whose payment did not go through.
+        subscription.status.takeIf { it.isNotBlank() && it != SUBSCRIPTION_STATUS_ACTIVE }?.let {
+            DistrictBadge(
+                text = wireLabel(WireCategory.BILLING_SUBSCRIPTION_STATUS, it),
+                tone = subscriptionTone(it),
+                modifier = Modifier
+                    .padding(top = DistrictTheme.spacing.hairline)
+                    .testTag(subscriptionStatusDescription(subscription.id)),
+            )
         }
         subscription.currentPeriodEnd?.let { end ->
             Text(
@@ -276,6 +290,12 @@ private fun InvoiceRow(invoice: BillingInvoice, onOpenInvoice: (String) -> Unit)
     }
 }
 
+/** ⚠️ As [invoiceTone]: a word this build does not know stays neutral. */
+private fun subscriptionTone(status: String): Tone = when (status) {
+    SUBSCRIPTION_STATUS_PAST_DUE, SUBSCRIPTION_STATUS_UNPAID -> Tone.Warning
+    else -> Tone.Neutral
+}
+
 /** ⚠️ Stripe's own words. Anything unrecognised stays neutral rather than being guessed at. */
 private fun invoiceTone(status: String): Tone = when (status) {
     INVOICE_STATUS_PAID -> Tone.Success
@@ -309,4 +329,67 @@ internal fun StripeUnavailableCard() {
             modifier = Modifier.padding(top = DistrictTheme.spacing.tight),
         )
     }
+}
+
+/** Whose bill this is, when it is not the bill of the workspace on screen. */
+@Composable
+internal fun OtherWorkspaceNote() {
+    Text(
+        text = stringResource(R.string.billing_other_workspace),
+        style = MaterialTheme.typography.bodyMedium,
+        color = DistrictTheme.colors.mutedForeground,
+        modifier = Modifier
+            .padding(horizontal = DistrictTheme.spacing.gutter)
+            .testTag(BILLING_OTHER_WORKSPACE_DESCRIPTION),
+    )
+}
+
+/**
+ * The monthly ceiling on overage spending, and whether it has already stopped calls.
+ *
+ * ⛔ THE SECOND WAY A WORKSPACE LOSES ITS PHONE LINE, and not the overage card's: see
+ * [StripeBilling.overageSpendCapExceeded]. No other screen of this app would say so.
+ *
+ * ⛔ AN UNREAD CAP IS NOT "NO CAP". The service answers `overagePolicy` from the same row and leaves it
+ * null when it could not read it, and one that does not know the cap leaves `overageSpendCapExceeded` out.
+ */
+@Composable
+internal fun SpendCapCard(detail: StripeBilling) {
+    val exceeded = detail.overageSpendCapExceeded == true
+    val known = detail.overagePolicy != null && detail.overageSpendCapExceeded != null
+    // ⛔ NULL AND 0 ARE DIFFERENT: 0 is a ceiling of nothing. ⚠️ Our own setting, in cents, with no
+    // currency on it.
+    val ceiling = detail.overageSpendCapCents?.let {
+        val amount = stringResource(R.string.billing_amount, formatCents(it.toLong(), appLanguage()))
+        stringResource(R.string.billing_spend_cap_set, amount)
+    } ?: if (known) stringResource(R.string.billing_spend_cap_none) else null
+    if (ceiling == null && !exceeded) return
+    DistrictCard(
+        modifier = Modifier
+            .padding(horizontal = DistrictTheme.spacing.gutter)
+            .testTag(BILLING_SPEND_CAP_DESCRIPTION),
+    ) {
+        Eyebrow(stringResource(R.string.billing_spend_cap_title))
+        if (ceiling != null) SpendCapLine(ceiling)
+        if (exceeded) {
+            DistrictBadge(
+                text = stringResource(R.string.billing_spend_cap_blocked),
+                tone = Tone.Danger,
+                modifier = Modifier
+                    .padding(top = DistrictTheme.spacing.tight)
+                    .testTag(BILLING_SPEND_CAP_BLOCKED_DESCRIPTION),
+            )
+            SpendCapLine(stringResource(R.string.billing_spend_cap_remedy))
+        }
+    }
+}
+
+@Composable
+private fun SpendCapLine(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = DistrictTheme.colors.mutedForeground,
+        modifier = Modifier.padding(top = DistrictTheme.spacing.tight),
+    )
 }

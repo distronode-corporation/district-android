@@ -83,6 +83,24 @@ class NavHostLiveCallsTest {
     }
 
     @Test
+    fun `coming back to the call log reads it again`() {
+        harness.api.callsResult = ApiResult.Success(listOf(FakeSuperviseApi.AI_CALL))
+        harness.render()
+        harness.navigate(Routes.callLog("ws-1", WorkspaceRole.CLIENT))
+        harness.awaitMain { harness.api.callsReads > 0 }
+        composeRule.waitForIdle()
+        assertEquals("opening it reads it once", 1, harness.api.callsReads)
+
+        harness.navigate(Routes.callDetail("ws-1", ai, WorkspaceRole.CLIENT))
+        val before = harness.api.callsReads
+        harness.back()
+        harness.awaitMain { harness.api.callsReads > before }
+
+        assertEquals(Routes.CALL_LOG, harness.route())
+        assertEquals("once per return", before + 1, harness.api.callsReads)
+    }
+
+    @Test
     fun `a confirmed takeover asks for the microphone once and takes the call over`() {
         open(WorkspaceRole.AGENCY)
 

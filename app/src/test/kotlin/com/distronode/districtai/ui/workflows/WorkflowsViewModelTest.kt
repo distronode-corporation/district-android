@@ -394,7 +394,7 @@ class WorkflowsViewModelTest {
 
     @Test
     fun `dismissing the toggle failure clears it without a re-read`() = runTest {
-        val api = api().apply { workflowToggleResult = ApiResult.HttpFailure(500, "Server error") }
+        val api = api().apply { workflowToggleResult = ApiResult.Forbidden("Insufficient permissions") }
         val vm = viewModel(api)
         advanceUntilIdle()
         vm.setActive("wf-active", active = false)
@@ -531,9 +531,15 @@ class WorkflowsViewModelTest {
         assertFalse(state.campaignPending)
         assertTrue(state.campaignFailure != null)
 
-        // ⚠️ AND ASKING AGAIN CLEARS IT. There is no dedicated dismiss: the failure sits on the
-        // card whose own button is the way out of it, so every route forward already clears it.
+        // ⚠️ CONFIRMING AGAIN CLEARS IT, asking alone does not: the question sends nothing, so what
+        // the card says about the last try is still true while it is open and after a "Cancel".
         vm.requestCampaignChange(enable = false)
+        assertTrue(vm.state.value.campaignFailure != null)
+        api.campaignPauseResult = ApiResult.Success(
+            CampaignStatusResponse(success = true, campaign = CampaignStatus(infiniteSdrEnabled = false)),
+        )
+        vm.confirmCampaignChange()
+        advanceUntilIdle()
         assertNull(vm.state.value.campaignFailure)
     }
 
@@ -643,7 +649,7 @@ class WorkflowsViewModelTest {
 
     @Test
     fun `a refused toggle that lands during a reload leaves the fresh list as the server sent it`() = runTest {
-        val api = api().apply { workflowToggleResult = ApiResult.HttpFailure(500, "Server error") }
+        val api = api().apply { workflowToggleResult = ApiResult.HttpFailure(409, "Refused") }
         val vm = viewModel(api)
         advanceUntilIdle()
 

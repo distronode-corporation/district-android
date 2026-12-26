@@ -94,6 +94,16 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 - A call that comes in while you are on a call you placed no longer cuts the system's side of that
   call, and can no longer be answered into a second room with the same microphone. It goes to the
   service's own fallback, as a second incoming call already did (#229).
+- The call log is read again when you pull it down and when you come back to it, so a call that
+  came or ended meanwhile is there. The calls already shown stay while it is read, and stay if it
+  cannot be read; the screen then says so and offers Try again.
+- A caller that sent no number reads as "No caller ID" on the overview, in the call log and on the
+  call's screen, not as the service's own description of such a call or the carrier's word for a
+  withheld number, such as "anonymous", and the dialler no longer offers to call it back.
+- A call's transcript that could not be loaded can be tried again on the call's screen. It showed
+  only the reason.
+- "Show transcript" is there only for a call that has a transcript, or one still in progress. For a
+  missed call it could only answer that there is none.
 - A placed call the other side has hung up, or that failed to connect, gives the audio back at
   once instead of when its screen is closed. An answered call whose room closes on its own is over
   at once too, so it no longer keeps later calls from ringing.
@@ -116,6 +126,16 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   presses could ask for the same thing, which left the call muted (#247).
 - Taking over a call by voice no longer says you are on the call when your microphone could not be
   turned on. A message says so, and you are put back to listening if the call is still going (#248).
+- Meetings: "Rejoin" on a listed meeting reads the list first and joins only while that meeting is
+  still running, so it no longer starts a second one under the name of a meeting that has ended.
+  The list is also read again when you come back to it. Two quick presses open one room.
+- A meeting that ends without your leaving it (you were removed, it was closed, or you joined on
+  another device) says you were disconnected, instead of that you left. The microphone, camera and
+  speaker buttons turn off, and "Nobody else here yet" is said only while you are in the room.
+- A meeting you were disconnected from, or could not join, offers "Rejoin" on its own screen. Until
+  now the only way back was to leave it and find it again in the list.
+- The record of a finished meeting without minutes says that none were saved, as its row does. It
+  said that they are written when the meeting ends.
 - A finished call, meeting, supervised call or District HQ voice session gives back the memory and
   audio threads it used. Until now each one kept them until the app was closed (#230).
 - Attaching a very large photo, or picking one as a logo or for the booking page, says it is too
@@ -154,6 +174,25 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   again from the screen (#232).
 - Signing out is final even while the app is refreshing your sign-in: a refresh that finishes
   afterwards no longer signs you back in or saves anything for an account that has gone.
+- Settings, Members: a new workspace name shows on the overview, in the workspace menu and in the
+  widget at once. It showed only after the overview was read again.
+- Workflows: when the answer to pausing or resuming the campaign, or to a workflow's switch, is
+  lost, the app reads what it changed again instead of leaving the old value there as if nothing
+  had happened. The failure stays until a later read, because the service may still be at work;
+  coming back to the app reads once more. Nothing is sent again by itself.
+- Workflows: a read asked for before a change no longer undoes it. A run history whose first page
+  could not be read can be tried again, and a run written while the history is being read is no
+  longer listed twice.
+- Billing: a subscription's price names no period. A plan paid by the year read as "/ month".
+- Billing: a viewer sees the plan without a red failure under it. The subscriptions and invoices
+  are not a viewer's to read, and that is left out rather than shown as something that failed.
+- Billing: when the service answers with the subscriptions and invoices of another workspace on
+  the account, the screen says so, and this workspace's minutes are no longer measured against
+  that plan.
+- Billing: a monthly spending cap on overage is shown, and that calls are declined once it is
+  reached. The app read both and said nothing.
+- Billing: a subscription whose payment did not go through says so. It showed only the date it
+  renews on.
 
 ### Security
 

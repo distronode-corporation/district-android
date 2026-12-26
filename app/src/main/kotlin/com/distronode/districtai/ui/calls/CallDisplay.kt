@@ -5,6 +5,7 @@
 package com.distronode.districtai.ui.calls
 
 import com.distronode.districtai.core.model.CallSummary
+import com.distronode.districtai.core.model.hasNoCallerNumber
 
 /**
  * The display rules for one call, derived ONCE.
@@ -86,7 +87,11 @@ internal data class CallDisplay(
 /** Map a wire row to its display rules. The only place these comparisons should appear in `app`. */
 internal fun CallSummary.toDisplay(): CallDisplay = CallDisplay(
     id = id,
-    displayName = number.takeUnless { it.isBlank() || it == UNKNOWN_CALLER },
+    // ⚠️ `number == from` is "no contact was found": a contact that has one of the server's
+    // words for a missing number as its name arrives with its own number in `from` and still shows.
+    displayName = number.takeUnless {
+        it.isBlank() || it == UNKNOWN_CALLER || (it == from && hasNoCallerNumber)
+    },
     outbound = direction == DIRECTION_OUTBOUND,
     status = status,
     live = status == STATUS_IN_PROGRESS || status == STATUS_RINGING,

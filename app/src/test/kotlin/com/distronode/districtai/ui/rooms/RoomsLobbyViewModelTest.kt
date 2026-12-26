@@ -9,6 +9,7 @@ import com.distronode.districtai.core.model.MeetingDetail
 import com.distronode.districtai.core.model.MeetingSummary
 import com.distronode.districtai.core.network.ApiResult
 import com.distronode.districtai.core.network.MeetingsApi
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -173,16 +174,139 @@ class RoomsLobbyViewModelTest {
         assertNull(vm.roomNameToJoin())
     }
 
+    // ── Rejoining ────────────────────────────────────────────────────────────
+
+    /** An API whose reads of the list are answered by the test, in any order. */
+    private class HeldLists(api: FakeDistrictApi) : MeetingsApi by api {
+        val asked = mutableListOf<CompletableDeferred<ApiResult<List<MeetingSummary>>>>()
+
+        override suspend fun meetings(workspaceId: String): ApiResult<List<MeetingSummary>> =
+            CompletableDeferred<ApiResult<List<MeetingSummary>>>().also(asked::add).await()
+    }
+
+    private fun held(): Pair<RoomsLobbyViewModel, HeldLists> {
+        val lists = HeldLists(api())
+        return RoomsLobbyViewModel(MeetingsRepository(lists), workspaceId = "ws-abc") to lists
+    }
+
     @Test
-    fun `a rejoin uses the stored room name and refuses a foreign one`() = runTest {
-        val vm = viewModel(api())
+    fun `a rejoin reads the list first and joins a meeting that is still running by its stored name`() = runTest {
+        val api = api()
+        val vm = viewModel(api)
+        advanceUntilIdle()
+        val joined = mutableListOf<String>()
+
+        // ⚠️ Two quick presses are one read and one join.
+        vm.rejoin("m-live") { joined += it }
+        vm.rejoin("m-live") { joined += it }
+        assertEquals("m-live", vm.state.value.rejoining)
+        assertTrue("nothing is joined before the answer", joined.isEmpty())
         advanceUntilIdle()
 
-        assertEquals("meet_ws-abc_standup", vm.rejoinName("meet_ws-abc_standup"))
+        assertEquals(listOf("meet_ws-abc_standup"), joined)
+        assertEquals(2, api.meetingsRequests.size)
+        assertNull(vm.state.value.rejoining)
+    }
+
+    @Test
+    fun `a rejoin joins nothing when the meeting has ended, is gone, or cannot be read`() = runTest {
+        // ⛔ THE SERVER LETS ANYONE INTO THE ROOM OF AN ENDED MEETING, which starts a second one.
+        val answers = listOf<ApiResult<List<MeetingSummary>>>(
+            ApiResult.Success(listOf(liveMeeting.copy(status = "completed"))),
+            ApiResult.Success(listOf(doneMeeting)),
+            ApiResult.NetworkFailure(IOException("offline")),
+        )
+        for (answer in answers) {
+            val api = api()
+            val vm = viewModel(api)
+            advanceUntilIdle()
+            api.meetingsResult = answer
+            val joined = mutableListOf<String>()
+
+            vm.rejoin("m-live") { joined += it }
+            advanceUntilIdle()
+
+            assertTrue("$answer", joined.isEmpty())
+            assertNull(vm.state.value.rejoining)
+            assertEquals(answer is ApiResult.Failure, vm.state.value.meetings is MeetingsListState.Failed)
+        }
+    }
+
+    @Test
+    fun `a rejoin never joins a room of another kind`() = runTest {
         // ⚠️ A `video_` row can reach the client through the Meeting table (the Companion is
         // dispatched into those too); the repository filters the list, and this is the second
         // guard on the path that actually navigates.
-        assertNull(vm.rejoinName("video_ws-abc_avatar"))
+        val api = api(listOf(liveMeeting.copy(roomName = "video_ws-abc_avatar")))
+        val vm = viewModel(api)
+        advanceUntilIdle()
+        val joined = mutableListOf<String>()
+
+        vm.rejoin("m-live") { joined += it }
+        advanceUntilIdle()
+
+        assertTrue(joined.isEmpty())
+    }
+
+    @Test
+    fun `leaving the screen, or opening a record, while a rejoin is asking joins nothing later`() = runTest {
+        val moves = listOf<(RoomsLobbyViewModel) -> Unit>({ it.away() }, { it.openMeeting("m-done") })
+        for (move in moves) {
+            val (vm, lists) = held()
+            advanceUntilIdle()
+            lists.asked[0].complete(ApiResult.Success(listOf(liveMeeting)))
+            advanceUntilIdle()
+            val joined = mutableListOf<String>()
+            vm.rejoin("m-live") { joined += it }
+            advanceUntilIdle()
+
+            move(vm)
+            assertNull(vm.state.value.rejoining)
+            lists.asked[1].complete(ApiResult.Success(listOf(liveMeeting)))
+            advanceUntilIdle()
+
+            assertTrue(joined.isEmpty())
+            assertTrue("the rows stay", vm.state.value.meetings is MeetingsListState.Ready)
+        }
+    }
+
+    @Test
+    fun `coming back reads the list again and keeps the rows, and the first showing reads once`() = runTest {
+        val (vm, lists) = held()
+        vm.shownAgain()
+        advanceUntilIdle()
+        assertEquals(1, lists.asked.size)
+        lists.asked[0].complete(ApiResult.Success(listOf(liveMeeting)))
+        advanceUntilIdle()
+
+        vm.away()
+        vm.shownAgain()
+        advanceUntilIdle()
+        assertEquals(2, lists.asked.size)
+        assertTrue(vm.state.value.meetings is MeetingsListState.Ready)
+        lists.asked[1].complete(ApiResult.Success(listOf(liveMeeting.copy(status = "completed"))))
+        advanceUntilIdle()
+
+        val shown = vm.state.value.meetings as MeetingsListState.Ready
+        assertEquals("completed", shown.meetings.single().status)
+        vm.shownAgain()
+        advanceUntilIdle()
+        assertEquals("once per return", 2, lists.asked.size)
+    }
+
+    @Test
+    fun `an older read of the list does not replace a newer one`() = runTest {
+        val (vm, lists) = held()
+        advanceUntilIdle()
+        vm.load(refreshing = true)
+        advanceUntilIdle()
+
+        lists.asked[1].complete(ApiResult.Success(listOf(doneMeeting)))
+        advanceUntilIdle()
+        lists.asked[0].complete(ApiResult.Success(listOf(liveMeeting)))
+        advanceUntilIdle()
+
+        assertEquals(listOf("m-done"), (vm.state.value.meetings as MeetingsListState.Ready).meetings.map { it.id })
     }
 
     // ── The meeting record ───────────────────────────────────────────────────

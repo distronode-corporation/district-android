@@ -107,7 +107,9 @@ class CallDetailViewModel(
     fun loadTranscript() {
         val content = _state.value as? CallDetailUiState.Content ?: return
         // Already loading or loaded: re-fetching on every recomposition would hammer the endpoint.
-        if (content.transcript != TranscriptState.Idle) return
+        // ⚠️ A FAILED one is asked for again: its Try again is the only way back to the transcript.
+        val wanted = content.transcript == TranscriptState.Idle || content.transcript is TranscriptState.Failed
+        if (!wanted) return
 
         _state.value = content.copy(transcript = TranscriptState.Loading)
         viewModelScope.launch {

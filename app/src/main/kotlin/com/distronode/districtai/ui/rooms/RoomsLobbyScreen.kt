@@ -82,7 +82,8 @@ fun RoomsLobbyScreen(
                 Eyebrow(stringResource(R.string.rooms_history_label))
                 when (val list = state.meetings) {
                     MeetingsListState.Loading -> LoadingRows()
-                    is MeetingsListState.Ready -> MeetingList(list.meetings, onRejoin, onOpenMeeting)
+                    is MeetingsListState.Ready ->
+                        MeetingList(list.meetings, state.rejoining == null, onRejoin, onOpenMeeting)
                     is MeetingsListState.Failed -> InlineFailure(
                         title = stringResource(R.string.rooms_history_failed),
                         failure = list.failure,
@@ -112,6 +113,7 @@ private fun LoadingRows() {
 @Composable
 private fun MeetingList(
     meetings: List<MeetingSummary>,
+    canRejoin: Boolean,
     onRejoin: (String) -> Unit,
     onOpenMeeting: (String) -> Unit,
 ) {
@@ -124,13 +126,14 @@ private fun MeetingList(
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(DistrictTheme.spacing.row)) {
-        meetings.forEach { meeting -> MeetingCard(meeting, onRejoin, onOpenMeeting) }
+        meetings.forEach { meeting -> MeetingCard(meeting, canRejoin, onRejoin, onOpenMeeting) }
     }
 }
 
 @Composable
 private fun MeetingCard(
     meeting: MeetingSummary,
+    canRejoin: Boolean,
     onRejoin: (String) -> Unit,
     onOpenMeeting: (String) -> Unit,
 ) {
@@ -159,9 +162,7 @@ private fun MeetingCard(
             // than an empty line — an in-progress meeting has no summary and that is normal, not
             // a fault. See MeetingSummary.summaryPreview.
             text = meeting.summaryPreview?.let { stringResource(R.string.rooms_preview, previewShown(it)) }
-                ?: stringResource(
-                    if (live) R.string.rooms_no_minutes_yet else R.string.rooms_no_minutes,
-                ),
+                ?: withoutMinutes(meeting.status),
             style = MaterialTheme.typography.bodySmall,
             color = DistrictTheme.colors.mutedForeground,
             modifier = Modifier.padding(top = DistrictTheme.spacing.tight),
@@ -191,9 +192,10 @@ private fun MeetingCard(
             if (live) {
                 DistrictButton(
                     text = stringResource(R.string.rooms_rejoin),
-                    onClick = { onRejoin(meeting.roomName) },
+                    onClick = { onRejoin(meeting.id) },
                     variant = ButtonVariant.Secondary,
                     size = ButtonSize.Sm,
+                    enabled = canRejoin,
                     modifier = Modifier.testTag(meetingRejoinDescription(meeting.id)),
                 )
             }
@@ -205,6 +207,7 @@ private const val SKELETON_ROWS = 3
 
 /** ⚠️ The server's own string for a running meeting; the column carries no enum. */
 internal const val STATUS_IN_PROGRESS: String = "in-progress"
+internal const val STATUS_COMPLETED: String = "completed"
 
 /**
  * Per-row handles, derived in one place so a row and its test cannot drift apart.
@@ -242,7 +245,7 @@ internal fun RoomsLobbyScreenPreview() {
                             id = "m2",
                             roomName = "meet_ws_weekly-review",
                             title = "Weekly review",
-                            status = "completed",
+                            status = STATUS_COMPLETED,
                             durationSec = 2520,
                             summaryPreview = "The team reviewed Thursday's inbound volume…",
                             participantCount = 2,

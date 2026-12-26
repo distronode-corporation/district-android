@@ -201,10 +201,21 @@ data class NumberProvisioningUiState(
      * whose answer was lost disarms its own number and no other, and stays disarmed when it is reopened.
      */
     val numberWrites: Map<String, NumberWriteState> = emptyMap(),
+    /** What a write whose answer was lost holds back, with the [stamp] of that loss. */
+    val heldSince: Map<NumberWriteTarget, Int> = emptyMap(),
+    /**
+     * Counts the lost answers. ⛔ A READ TAKES IT WHEN IT IS ASKED FOR and lets go of nothing that is
+     * newer: two reads can be on their way, and the older one may land last.
+     */
+    val stamp: Int = 0,
+    /** What each family's write was last about. */
+    val latest: Map<NumberWriteFamily, NumberWriteTarget> = emptyMap(),
     val carrierWrite: NumberWriteState = NumberWriteState.Idle,
     val registrationWrite: NumberWriteState = NumberWriteState.Idle,
     val lookupWrite: NumberWriteState = NumberWriteState.Idle,
     val lookupResult: LookupSummary? = null,
+    /** What [lookupResult] is about: an invalid one does not name its number. */
+    val lookedUp: NumberWriteTarget? = null,
     val lookupNumber: String = "",
     val registrationDraft: RegistrationDraft = RegistrationDraft(),
     val sipDraft: SipTrunkDraft = SipTrunkDraft(),
@@ -223,6 +234,8 @@ data class NumberProvisioningUiState(
 
     /** Whether a release got no clear answer, so the owned list offers to be read again. */
     val releaseUnclear: Boolean get() = numberWrites.values.any { it.refusedRepeat }
+
+    val held: Set<NumberWriteTarget> get() = heldSince.keys
 
     fun numberWrite(phoneNumber: String): NumberWriteState = numberWrites[phoneNumber] ?: NumberWriteState.Idle
 }

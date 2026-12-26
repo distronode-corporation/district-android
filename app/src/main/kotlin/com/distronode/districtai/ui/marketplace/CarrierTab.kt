@@ -46,7 +46,7 @@ fun CarrierTab(state: NumberProvisioningUiState, canProvision: Boolean, handlers
         ) {
             NumberWriteNotice(state.carrierWrite)
             CarrierAccountsCard(state.carrier, handlers.onRetryCarrier)
-            VerifyCard(state.verify, canProvision, state.carrierWrite, handlers)
+            VerifyCard(state, canProvision, handlers)
             SipCard(state, canProvision, handlers)
             if (!canProvision) Muted(stringResource(R.string.numbers_viewer_cannot_provision))
             LookupCard(state, canProvision, handlers)
@@ -126,22 +126,17 @@ private fun CarrierRow(name: String, entry: ProviderStatusEntry) {
 
 /** ⛔ Enabling creates a sender the carrier bills for; the caption says so before the tap. */
 @Composable
-private fun VerifyCard(
-    state: SectionState<VerifyService>,
-    canProvision: Boolean,
-    write: NumberWriteState,
-    handlers: ProvisioningHandlers,
-) {
-    when (state) {
+private fun VerifyCard(state: NumberProvisioningUiState, canProvision: Boolean, handlers: ProvisioningHandlers) {
+    when (val verify = state.verify) {
         SectionState.Loading -> SkeletonBlock(height = DistrictTheme.spacing.header)
         is SectionState.Failed -> InlineFailure(
             title = stringResource(R.string.numbers_verify_eyebrow),
-            failure = state.failure,
+            failure = verify.failure,
             onRetry = handlers.onRetryVerify,
             description = VERIFY_FAILURE_TAG,
         )
         is SectionState.Ready -> SectionCard(stringResource(R.string.numbers_verify_eyebrow)) {
-            val enabled = state.value.enabled
+            val enabled = verify.value.enabled
             Text(
                 text = stringResource(if (enabled) R.string.numbers_verify_on else R.string.numbers_verify_off),
                 style = MaterialTheme.typography.bodyMedium,
@@ -158,9 +153,10 @@ private fun VerifyCard(
                     ),
                     onClick = { handlers.onSetVerify(!enabled) },
                     variant = if (enabled) ButtonVariant.Secondary else ButtonVariant.Primary,
-                    enabled = write.isArmed,
+                    enabled = state.isArmed(NumberWriteTarget.Verify),
                     modifier = Modifier.testTag(VERIFY_TOGGLE_TAG),
                 )
+                NumberHeldNotice(state, NumberWriteTarget.Verify, handlers.onRetryVerify)
             }
         }
     }
@@ -180,7 +176,7 @@ private fun SipCard(state: NumberProvisioningUiState, canProvision: Boolean, han
         is SectionState.Ready -> SectionCard(stringResource(R.string.numbers_sip_eyebrow)) {
             if (sip.value.isEmpty()) Muted(stringResource(R.string.numbers_sip_empty_body))
             sip.value.forEach { SipTrunkRow(it) }
-            if (canProvision) SipForm(state.sipDraft, state.carrierWrite, handlers)
+            if (canProvision) SipForm(state, handlers)
         }
     }
 }
@@ -207,8 +203,9 @@ private fun SipTrunkRow(trunk: SipTrunk) {
 }
 
 @Composable
-private fun SipForm(draft: SipTrunkDraft, write: NumberWriteState, handlers: ProvisioningHandlers) {
-    val editable = write != NumberWriteState.Running
+private fun SipForm(state: NumberProvisioningUiState, handlers: ProvisioningHandlers) {
+    val draft = state.sipDraft
+    val editable = state.carrierWrite != NumberWriteState.Running
     Muted(stringResource(R.string.numbers_sip_one_way))
     NumberField(draft.name, { handlers.onSipDraft(draft.copy(name = it)) }, R.string.numbers_sip_name_label, editable)
     NumberField(
@@ -228,15 +225,17 @@ private fun SipForm(draft: SipTrunkDraft, write: NumberWriteState, handlers: Pro
     DistrictButton(
         text = stringResource(R.string.numbers_sip_create_action),
         onClick = handlers.onCreateSip,
-        enabled = draft.isSubmittable && write.isArmed,
+        enabled = draft.isSubmittable && state.isArmed(NumberWriteTarget.SipTrunk),
         modifier = Modifier.testTag(SIP_CREATE_TAG),
     )
+    NumberHeldNotice(state, NumberWriteTarget.SipTrunk, handlers.onRetrySip)
 }
 
 /** ⛔ Billed per lookup, an invalid number included: confirmed first, one tap one lookup. */
 @Composable
 private fun LookupCard(state: NumberProvisioningUiState, canProvision: Boolean, handlers: ProvisioningHandlers) {
     if (!canProvision) return
+    val target = NumberWriteTarget.lookup(state.lookupNumber)
     SectionCard(stringResource(R.string.numbers_lookup_eyebrow)) {
         NumberField(
             value = state.lookupNumber,
@@ -249,11 +248,13 @@ private fun LookupCard(state: NumberProvisioningUiState, canProvision: Boolean, 
             text = stringResource(R.string.numbers_lookup_action),
             onClick = { handlers.onRequestConfirmation(NumberConfirmation.Lookup) },
             variant = ButtonVariant.Secondary,
-            enabled = state.lookupNumber.isNotBlank() && state.lookupWrite.isArmed,
+            enabled = state.lookupNumber.isNotBlank() && state.isArmed(target),
             modifier = Modifier.testTag(LOOKUP_TAG),
         )
-        NumberWriteNotice(state.lookupWrite)
-        state.lookupResult?.let { result ->
+        NumberWriteNotice(state.writeAbout(target))
+        NumberHeldNotice(state, target)
+        // "Invalid" names no number, so it stands only under the one it is about.
+        state.lookupResult?.takeIf { it.valid || state.lookedUp == target }?.let { result ->
             Text(
                 text = if (result.valid) {
                     result.lines.joinToString(

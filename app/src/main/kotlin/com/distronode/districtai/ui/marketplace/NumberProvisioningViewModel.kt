@@ -21,6 +21,7 @@ import com.distronode.districtai.core.network.ApiResult
 import com.distronode.districtai.ui.FailureText
 import com.distronode.districtai.ui.UiText
 import com.distronode.districtai.ui.toFailureText
+import com.distronode.districtai.ui.workflows.ReadOrder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,9 +33,9 @@ import kotlinx.coroutines.launch
  * `NumberProvisioningModel`).
  *
  * ⛔ EVERY WRITE IS GATED THREE WAYS: the role ([canProvision]; the routes exclude `viewer`), the
- * write family's state (one at a time, `isArmed`), and for the billed, filed or irreversible ones a
- * confirmation the screen shows first ([requestConfirmation]). A failed write that may have gone
- * through is not offered again (`NumberWriteResubmit`).
+ * write itself (one of a family at a time, and none about what a lost answer holds back: see
+ * [NumberWriteTarget]), and for the billed, filed or irreversible ones a confirmation the screen
+ * shows first ([requestConfirmation]).
  *
  * ⛔ BUYING A NUMBER IS NOT HERE AND MUST NOT BE: it stays on the web.
  *
@@ -53,6 +54,12 @@ class NumberProvisioningViewModel(
 
     private val _state = MutableStateFlow(NumberProvisioningUiState())
     val state: StateFlow<NumberProvisioningUiState> = _state.asStateFlow()
+
+    // ⛔ ONLY THE NEWEST READ OF A SECTION LANDS: an older answer that comes last would offer again
+    // what the newer one settled.
+    private val verifyReads = ReadOrder()
+    private val sipReads = ReadOrder()
+    private val filingReads = ReadOrder()
 
     // ── Reads ───────────────────────────────────────────────────────────────────────────────────
 
@@ -82,24 +89,24 @@ class NumberProvisioningViewModel(
 
     fun loadVerify() {
         _state.update { it.copy(verify = SectionState.Loading) }
+        val asked = _state.value.stamp
+        val order = verifyReads.begin()
         viewModelScope.launch {
             val next = when (val result = repository.verifyService(workspaceId)) {
                 is ApiResult.Success -> SectionState.Ready(VerifyService(result.value.enabled))
                 is ApiResult.Failure -> SectionState.Failed(result.toFailureText())
             }
-            _state.update { it.copy(verify = next) }
+            if (!verifyReads.accept(order)) return@launch
+            _state.update {
+                val read = it.copy(verify = next)
+                if (next is SectionState.Ready) read.lettingGo(setOf(NumberWriteTarget.Verify), asked) else read
+            }
         }
     }
 
     fun loadSip() {
         _state.update { it.copy(sip = SectionState.Loading) }
-        viewModelScope.launch {
-            val next = when (val result = repository.sipTrunks(workspaceId)) {
-                is ApiResult.Success -> SectionState.Ready(result.value.trunks)
-                is ApiResult.Failure -> SectionState.Failed(result.toFailureText())
-            }
-            _state.update { it.copy(sip = next) }
-        }
+        viewModelScope.launch { readSip() }
     }
 
     /**
@@ -119,6 +126,8 @@ class NumberProvisioningViewModel(
     }
 
     private suspend fun readRegistrations() {
+        val asked = _state.value.stamp
+        val order = filingReads.begin()
         val next = when (val result = repository.registrations(workspaceId)) {
             is ApiResult.Success -> SectionState.Ready(
                 Registrations(
@@ -129,7 +138,11 @@ class NumberProvisioningViewModel(
             )
             is ApiResult.Failure -> SectionState.Failed(result.toFailureText())
         }
-        _state.update { it.copy(registrations = next) }
+        if (!filingReads.accept(order)) return
+        _state.update {
+            val read = it.copy(registrations = next)
+            if (next is SectionState.Ready) read.filingsRead(asked, next.value) else read
+        }
     }
 
     /** What the draft's country asks for. */
@@ -186,7 +199,7 @@ class NumberProvisioningViewModel(
     fun closeNumber() = _state.update { it.copy(selected = null) }
 
     /** Reapply routing. [NumberWriteRepeat.IDEMPOTENT], so it needs no confirmation. */
-    fun configure(phoneNumber: String) = write(NumberWriteFamily.Number(phoneNumber), NumberWriteRepeat.IDEMPOTENT) {
+    fun configure(phoneNumber: String) = write(NumberWriteTarget.Number(phoneNumber), NumberWriteRepeat.IDEMPOTENT) {
         when (val result = repository.configure(workspaceId, phoneNumber)) {
             is ApiResult.Success -> ApiResult.Success(
                 NumberWriteState.Done(UiText.Resource(R.string.numbers_configure_done))
@@ -197,9 +210,10 @@ class NumberProvisioningViewModel(
 
     // ── Confirmations ───────────────────────────────────────────────────────────────────────────
 
-    /** Ask the screen to confirm [next]. Refused for a role that may not, or while its write is not armed. */
+    /** Ask the screen to confirm [next]. Refused for a role that may not, or while it is not armed ([isArmed]). */
     fun requestConfirmation(next: NumberConfirmation) {
-        if (!canProvision || !family(next).state(_state.value).isArmed) return
+        val state = _state.value
+        if (!canProvision || !state.isArmed(state.target(next))) return
         _state.update { it.copy(confirmation = next) }
     }
 
@@ -217,7 +231,7 @@ class NumberProvisioningViewModel(
     }
 
     /** ⛔ Irreversible, [NumberWriteRepeat.ONCE]. A release that worked may carry warnings. */
-    private fun release(phoneNumber: String) = write(NumberWriteFamily.Number(phoneNumber), NumberWriteRepeat.ONCE) {
+    private fun release(phoneNumber: String) = write(NumberWriteTarget.Number(phoneNumber), NumberWriteRepeat.ONCE) {
         when (val result = repository.release(workspaceId, phoneNumber)) {
             is ApiResult.Success -> {
                 val warnings = result.value.warnings.orEmpty()
@@ -236,10 +250,11 @@ class NumberProvisioningViewModel(
     private fun lookup() {
         val number = _state.value.lookupNumber.trim()
         if (number.isEmpty()) return dismissConfirmation()
-        write(NumberWriteFamily.Lookup, NumberWriteRepeat.ONCE) {
+        val target = NumberWriteTarget.lookup(number)
+        write(target, NumberWriteRepeat.ONCE) {
             when (val result = repository.lookup(workspaceId, number)) {
                 is ApiResult.Success -> {
-                    _state.update { it.copy(lookupResult = LookupSummary.of(result.value.info)) }
+                    _state.update { it.copy(lookupResult = LookupSummary.of(result.value.info), lookedUp = target) }
                     ApiResult.Success(NumberWriteState.Idle)
                 }
                 is ApiResult.Failure -> result
@@ -255,7 +270,7 @@ class NumberProvisioningViewModel(
     private fun submitA2P() {
         val draft = _state.value.a2pDraft
         if (!draft.isSubmittable) return dismissConfirmation()
-        write(NumberWriteFamily.Carrier, NumberWriteRepeat.ONCE) {
+        write(NumberWriteTarget.A2P, NumberWriteRepeat.ONCE) {
             when (val result = repository.submitA2P(workspaceId, draft.request)) {
                 is ApiResult.Success -> {
                     // Only the form that was filed: an edit made while it ran is kept.
@@ -273,7 +288,7 @@ class NumberProvisioningViewModel(
     private fun submitTollFree() {
         val draft = _state.value.tollFreeDraft
         if (!draft.isSubmittable) return dismissConfirmation()
-        write(NumberWriteFamily.Carrier, NumberWriteRepeat.ONCE) {
+        write(NumberWriteTarget.tollFree(draft.phoneNumber), NumberWriteRepeat.ONCE) {
             when (val result = repository.submitTollFree(workspaceId, draft.request)) {
                 is ApiResult.Success -> {
                     _state.update {
@@ -294,7 +309,7 @@ class NumberProvisioningViewModel(
     fun createSipTrunk() {
         val draft = _state.value.sipDraft
         if (!draft.isSubmittable) return
-        write(NumberWriteFamily.Carrier, NumberWriteRepeat.ONCE) {
+        write(NumberWriteTarget.SipTrunk, NumberWriteRepeat.ONCE) {
             when (
                 val result = repository.createSipTrunk(
                     workspaceId,
@@ -314,17 +329,25 @@ class NumberProvisioningViewModel(
     }
 
     private suspend fun readSip() {
+        val asked = _state.value.stamp
+        val order = sipReads.begin()
         val next = when (val result = repository.sipTrunks(workspaceId)) {
             is ApiResult.Success -> SectionState.Ready(result.value.trunks)
             is ApiResult.Failure -> SectionState.Failed(result.toFailureText())
         }
-        _state.update { it.copy(sip = next) }
+        if (!sipReads.accept(order)) return
+        _state.update {
+            val read = it.copy(sip = next)
+            if (next is SectionState.Ready) read.lettingGo(setOf(NumberWriteTarget.SipTrunk), asked) else read
+        }
     }
 
     /** ⛔ Enabling mints a billable sender, [NumberWriteRepeat.ONCE]. The reply is adopted. */
-    fun setVerify(enabled: Boolean) = write(NumberWriteFamily.Carrier, NumberWriteRepeat.ONCE) {
+    fun setVerify(enabled: Boolean) = write(NumberWriteTarget.Verify, NumberWriteRepeat.ONCE) {
         when (val result = repository.setVerifyEnabled(workspaceId, enabled)) {
             is ApiResult.Success -> {
+                // A read still on its way is from before this.
+                verifyReads.dropReads()
                 _state.update { it.copy(verify = SectionState.Ready(VerifyService(result.value.enabled))) }
                 ApiResult.Success(NumberWriteState.Idle)
             }
@@ -338,7 +361,7 @@ class NumberProvisioningViewModel(
     fun createRegistration() {
         val draft = _state.value.registrationDraft
         if (draft.trimmedCountry.isEmpty()) return
-        write(NumberWriteFamily.Registration, NumberWriteRepeat.IDEMPOTENT) {
+        write(NumberWriteTarget.NewRegistration, NumberWriteRepeat.IDEMPOTENT) {
             when (
                 val result = repository.createRegistration(
                     workspaceId,
@@ -359,7 +382,7 @@ class NumberProvisioningViewModel(
 
     /** Remove a draft's document. [NumberWriteRepeat.IDEMPOTENT]. */
     fun removeDocument(bundleId: String, documentId: String) = write(
-        NumberWriteFamily.Registration,
+        NumberWriteTarget.Registration(bundleId),
         NumberWriteRepeat.IDEMPOTENT,
     ) {
         when (val result = repository.removeDocument(workspaceId, bundleId, documentId)) {
@@ -375,7 +398,10 @@ class NumberProvisioningViewModel(
      * ⛔ Files a regulated application, [NumberWriteRepeat.ONCE]. The list is read again either way:
      * a refusal changes the filing's status and reasons too.
      */
-    private fun submitRegistration(bundleId: String) = write(NumberWriteFamily.Registration, NumberWriteRepeat.ONCE) {
+    private fun submitRegistration(bundleId: String) = write(
+        NumberWriteTarget.Registration(bundleId),
+        NumberWriteRepeat.ONCE,
+    ) {
         val result = repository.submitRegistration(workspaceId, bundleId, endUserAttributes = emptyMap())
         readRegistrations()
         when (result) {
@@ -389,27 +415,27 @@ class NumberProvisioningViewModel(
     // ── The write runner ────────────────────────────────────────────────────────────────────────
 
     /**
-     * Run one write of [family]: refused for a role that may not or while the family is not armed,
-     * then Running, then what [work] answers (a state, or a failure to word and gate).
+     * Run one write about [target]: refused for a role that may not or while it is not armed
+     * ([isArmed]), then Running, then what [work] answers (a state, or a failure to word and gate).
      *
      * ⛔ A CONFIRMATION CLOSES AS THE WRITE STARTS: its outcome shows where the control was.
      */
     private fun write(
-        family: NumberWriteFamily,
+        target: NumberWriteTarget,
         repeat: NumberWriteRepeat,
         work: suspend () -> ApiResult<NumberWriteState>
     ) {
-        if (!canProvision || !family.state(_state.value).isArmed) return
-        _state.update { family.with(it.copy(confirmation = null), NumberWriteState.Running) }
+        if (!canProvision || !_state.value.isArmed(target)) return
+        _state.update { it.copy(confirmation = null).with(target, NumberWriteState.Running) }
         viewModelScope.launch {
             val next = when (val outcome = work()) {
                 is ApiResult.Success -> outcome.value
                 is ApiResult.Failure -> NumberWriteState.Failed(
-                    failure = failureFor(outcome, family),
+                    failure = failureFor(outcome, target.family),
                     resubmitAllowed = NumberWriteResubmit.allowed(outcome, repeat),
                 )
             }
-            _state.update { family.with(it, next) }
+            _state.update { it.with(target, next) }
         }
     }
 
@@ -433,13 +459,6 @@ class NumberProvisioningViewModel(
         )
     }
 
-    private fun family(confirmation: NumberConfirmation): NumberWriteFamily = when (confirmation) {
-        is NumberConfirmation.Release -> NumberWriteFamily.Number(confirmation.phoneNumber)
-        is NumberConfirmation.SubmitRegistration -> NumberWriteFamily.Registration
-        NumberConfirmation.A2P, NumberConfirmation.TollFree -> NumberWriteFamily.Carrier
-        NumberConfirmation.Lookup -> NumberWriteFamily.Lookup
-    }
-
     companion object {
         private const val UNPROCESSABLE = 422
 
@@ -450,27 +469,5 @@ class NumberProvisioningViewModel(
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer { NumberProvisioningViewModel(repository, workspaceId, role) }
         }
-    }
-}
-
-/** The families of number writes: one of each may run at a time, and one for each owned number. */
-internal sealed interface NumberWriteFamily {
-    data class Number(val phoneNumber: String) : NumberWriteFamily
-    data object Carrier : NumberWriteFamily
-    data object Registration : NumberWriteFamily
-    data object Lookup : NumberWriteFamily
-
-    fun state(state: NumberProvisioningUiState): NumberWriteState = when (this) {
-        is Number -> state.numberWrite(phoneNumber)
-        Carrier -> state.carrierWrite
-        Registration -> state.registrationWrite
-        Lookup -> state.lookupWrite
-    }
-
-    fun with(state: NumberProvisioningUiState, write: NumberWriteState): NumberProvisioningUiState = when (this) {
-        is Number -> state.copy(numberWrites = state.numberWrites + (phoneNumber to write))
-        Carrier -> state.copy(carrierWrite = write)
-        Registration -> state.copy(registrationWrite = write)
-        Lookup -> state.copy(lookupWrite = write)
     }
 }

@@ -1,0 +1,7 @@
+• Un appel que vous passez se termine aussi pour l'autre téléphone, même si votre connexion coupe.
+• Sans accès au microphone, l'appel continue et l'application indique comment l'autoriser.
+• Réunions : rejoignez-les depuis leur propre écran.
+• Le journal d'appels affiche les nouveaux appels à votre retour.
+• Desk : une réponse renvoyée n'arrive plus en double.
+• Numéros et facturation affichent l'état actuel, même après une réponse perdue.
+• Une très grande photo ne ferme plus l'application.

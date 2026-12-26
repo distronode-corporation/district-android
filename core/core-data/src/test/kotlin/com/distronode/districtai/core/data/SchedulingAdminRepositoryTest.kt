@@ -93,7 +93,9 @@ class SchedulingAdminRepositoryTest {
     @Test
     fun `an unknown op is reported with the op that caused it and reads as unknown`() = runTest {
         assertEquals(SchedulingAdminError.Unknown, errorFor(ApiResult.HttpFailure(400, "unknown_op")))
-        assertEquals(SchedulingAdminError.Unknown, errorFor(ApiResult.HttpFailure(400, "x", "unknown_op")))
+        // ⛔ As the route sends it: a general `code` beside it.
+        val asSent = ApiResult.HttpFailure(400, "unknown_op", "invalid_request")
+        assertEquals(SchedulingAdminError.Unknown, errorFor(asSent))
         assertEquals(SchedulingAdminError.Unknown, errorFor(ApiResult.HttpFailure(418, "unknown_op")))
         assertEquals(listOf(SchedulingAdminOp.ME_GET, SchedulingAdminOp.ME_GET), unknownOps)
     }

@@ -4,11 +4,6 @@
 
 package com.distronode.districtai.core.model
 
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,18 +11,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The values the app derives from a row rather than reading off it: a label, a flag, a handle.
+ * The values the app derives from a row rather than reading off it: a label, a flag.
  *
  * Each is a small rule a screen relies on without restating, so each is held here against every
  * input shape it has to survive, including the ones no committed fixture happens to carry.
  */
 class DerivedLabelsTest {
 
-    private fun contact(name: String = "Ada", socialHandles: JsonObject? = null) = Contact(
+    private fun contact(name: String = "Ada") = Contact(
         id = "c1",
         workspaceId = "ws-1",
         name = name,
-        socialHandles = socialHandles,
         createdAt = "2026-09-20T12:00:00.000Z",
     )
 
@@ -37,25 +31,6 @@ class DerivedLabelsTest {
         assertNull("a blank name is no name", contact(name = "  ").displayName)
         // ⚠️ The voice agent writes the literal "Unknown" for an unidentified caller.
         assertNull("the agent's placeholder is no name", contact(name = "Unknown").displayName)
-    }
-
-    @Test
-    fun `the LinkedIn handle is read only from a non-blank string under its key`() {
-        fun handle(value: JsonElement) =
-            contact(socialHandles = JsonObject(mapOf("linkedin" to value))).linkedinHandle
-
-        assertEquals("ada-lovelace", handle(JsonPrimitive("ada-lovelace")))
-        assertNull("no column at all", contact().linkedinHandle)
-        assertNull(
-            "a column without the key",
-            contact(socialHandles = JsonObject(mapOf("x" to JsonPrimitive("ada")))).linkedinHandle,
-        )
-        // ⚠️ The column is untyped JSON, so every non-string shape must read as absent, not throw.
-        assertNull("a nested object", handle(JsonObject(emptyMap())))
-        assertNull("an array", handle(JsonArray(listOf(JsonPrimitive("ada")))))
-        assertNull("an explicit null", handle(JsonNull))
-        assertNull("a number", handle(JsonPrimitive(42)))
-        assertNull("a blank string", handle(JsonPrimitive(" ")))
     }
 
     @Test

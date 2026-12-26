@@ -7,7 +7,6 @@ package com.distronode.districtai.core.model
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * One CRM contact, as both `GET /api/district/contacts` and
@@ -123,30 +122,9 @@ data class Contact(
     /** Whether enrichment can be offered: nothing stored and nothing running. */
     val dgiOfferable: Boolean get() = dgiStatus == null || dgiStatus == DGI_FAILED
 
-    /**
-     * The LinkedIn handle out of [socialHandles], or null.
-     *
-     * ⛔ IT EXISTS FOR THE UPDATE ROUND TRIP, NOT FOR DISPLAY. `contacts/update` takes a bare
-     * `linkedin` string and REPLACES the whole `socialHandles` column with `{linkedin}`, so a rename
-     * that did not send this back would delete the handle as a side effect of changing a name.
-     * `ContactsRepository.update` reads it here for exactly that reason.
-     *
-     * ⚠️ DEFENSIVE ON PURPOSE. The column is `Json?` with no server-side shape (see [socialHandles]),
-     * so a row can hold a non-string under this key, and `jsonPrimitive` would throw on one. Anything
-     * that is not a non-blank string reads as absent, which the route writes back as `""` anyway.
-     */
-    val linkedinHandle: String?
-        get() = (socialHandles?.get(LINKEDIN_KEY) as? JsonPrimitive)
-            ?.takeIf { it.isString }
-            ?.content
-            ?.takeIf { it.isNotBlank() }
-
     private companion object {
         const val UNKNOWN_NAME = "Unknown"
         const val DGI_FAILED = "failed"
-
-        /** ⚠️ The server's key, verbatim. `contacts/update` writes `socialHandles: {linkedin}`. */
-        const val LINKEDIN_KEY = "linkedin"
 
         /**
          * ⚠️ A SET RATHER THAN A CHAIN OF `==`, so the vocabulary is stated once and the poll

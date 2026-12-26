@@ -357,6 +357,38 @@ class DistrictApiClientTest {
     }
 
     @Test
+    fun `the sentence is shown and never the code that stands beside it`() = runTest {
+        val fallback = ApiErrorEnvelope.FALLBACK_MESSAGE
+        val limited = "Too many requests. Please try again shortly."
+        listOf(
+            // The native sign-in and device routes: the sentence is in `message`.
+            """{"error":"rate_limited","code":"rate_limited","message":"$limited"}""" to limited,
+            // The same, from a route that sends no code.
+            """{"error":"rate_limited","message":"$limited"}""" to limited,
+            // An `error` that only repeats the code is no sentence, with or without a blank one.
+            """{"error":"rate_limited","code":"rate_limited"}""" to fallback,
+            """{"error":"rate_limited","code":"rate_limited","message":" "}""" to fallback,
+            // ⛔ A `message` that is not text must not cost the body its `error` and `code`.
+            """{"error":"Slow down.","code":"rate_limited","message":{"id":"m1"}}""" to "Slow down.",
+            """{"error":"Slow down.","code":"rate_limited","message":42}""" to "Slow down.",
+            """{"error":"Slow down.","code":"rate_limited","message":null}""" to "Slow down.",
+        ).forEach { (body, expected) ->
+            server.enqueue(MockResponse(code = 429, body = body))
+            assertEquals(body, expected, (get()() as ApiResult.RateLimited).message)
+        }
+
+        // The header's code counts as the code too.
+        server.enqueue(
+            MockResponse(
+                code = 409,
+                headers = Headers.headersOf(ApiErrorEnvelope.CODE_HEADER, "conflict"),
+                body = """{"error":"conflict"}""",
+            ),
+        )
+        assertEquals(ApiResult.HttpFailure(409, fallback, "conflict"), get()())
+    }
+
+    @Test
     fun `a blank code in the body falls through to the header, and to nothing without one`() = runTest {
         // ⚠️ A BLANK BODY CODE IS NO CODE: it must neither hide the header's code nor reach a caller
         // as an empty string that matches nothing.

@@ -16,6 +16,7 @@ import com.distronode.districtai.core.data.NumberWriteResubmit
 import com.distronode.districtai.core.model.ListedNumber
 import com.distronode.districtai.core.model.WorkspaceRole
 import com.distronode.districtai.core.model.allowsMutation
+import com.distronode.districtai.core.network.ApiErrorEnvelope
 import com.distronode.districtai.core.network.ApiResult
 import com.distronode.districtai.ui.FailureText
 import com.distronode.districtai.ui.UiText
@@ -423,10 +424,10 @@ class NumberProvisioningViewModel(
         }
         val stated = failure.message.trim()
         return FailureText(
-            message = if (stated.isEmpty()) {
-                UiText.Resource(R.string.numbers_submit_refused_reread)
-            } else {
+            message = if (ApiErrorEnvelope.isServiceSentence(stated)) {
                 UiText.Resource(R.string.numbers_submit_refused_because, stated)
+            } else {
+                UiText.Resource(R.string.numbers_submit_refused_reread)
             },
             retryable = false,
         )

@@ -10,13 +10,12 @@ import com.distronode.districtai.core.model.Contact
 import com.distronode.districtai.core.model.ContactDetailResponse
 import com.distronode.districtai.core.model.WorkspaceRole
 import com.distronode.districtai.core.network.ApiResult
+import com.distronode.districtai.core.network.UpdateContactRequest
 import com.distronode.districtai.ui.resourceIdOrNull
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -180,17 +179,13 @@ class ContactDetailViewModelTest {
     }
 
     @Test
-    fun `a rename sends the whole loaded contact back with only the name changed`() = runTest(dispatcher) {
-        // ⛔ `contacts/update` IS A WHOLESALE REPLACE. A name-only body cleared both addresses and
-        // answered 400 "A contact needs a phone number or an email address", so a rename from this
-        // screen could never succeed. Every column the route writes must ride along unchanged.
+    fun `a rename sends the name and nothing else of the contact`() = runTest(dispatcher) {
+        // ⛔ `contacts/update` leaves a column whose key is absent as it is. The others would go back as
+        // old as the last read, over anything written since.
         val loaded = contact("Ada").copy(
             email = "ada@contract.test",
-            socialHandles = JsonObject(mapOf("linkedin" to JsonPrimitive("in/ada"))),
             latestContextSummary = "Asked about Thursday.",
             budget = "5000",
-            timeline = "Q4",
-            website = "https://ada.test",
         )
         val api = api(loaded)
         val vm = viewModel(api)
@@ -199,17 +194,10 @@ class ContactDetailViewModelTest {
         vm.rename("Ada Lovelace")
         advanceUntilIdle()
 
-        val sent = api.contactUpdates.single()
-        assertEquals("ws-1", sent.workspaceId)
-        assertEquals("c1", sent.contactId)
-        assertEquals("Ada Lovelace", sent.name)
-        assertEquals("+14165550142", sent.phoneNumber)
-        assertEquals("ada@contract.test", sent.email)
-        assertEquals("in/ada", sent.linkedin)
-        assertEquals("Asked about Thursday.", sent.contextSummary)
-        assertEquals("5000", sent.budget)
-        assertEquals("Q4", sent.timeline)
-        assertEquals("https://ada.test", sent.website)
+        assertEquals(
+            listOf(UpdateContactRequest(workspaceId = "ws-1", contactId = "c1", name = "Ada Lovelace")),
+            api.contactUpdates,
+        )
     }
 
     @Test

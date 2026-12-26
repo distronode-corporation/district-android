@@ -257,10 +257,10 @@ class SchedulingAdminRequestTest {
     }
 
     @Test
-    fun `a 400 unknown_op carries the code the repository reports on`() = runTest {
+    fun `a 400 unknown_op carries the name the repository reports on`() = runTest {
         // ⛔ A PROGRAMMER ERROR AND NOTHING A USER CAN ACT ON: this enum and `ADMIN_OPS` have
         // diverged. It is invisible to the compiler because the op crosses the wire as a string.
-        server.enqueue(MockResponse(code = 400, body = """{"error":"unknown_op"}"""))
+        server.enqueue(MockResponse(code = 400, body = """{"error":"unknown_op","code":"invalid_request"}"""))
 
         val result = adminApi().performSchedulingOp(
             workspaceId = "ws-1",
@@ -272,6 +272,7 @@ class SchedulingAdminRequestTest {
         val failure = result as ApiResult.HttpFailure
         assertEquals(400, failure.status)
         assertEquals("unknown_op", failure.message)
+        assertEquals("invalid_request", failure.code)
     }
 
     @Test

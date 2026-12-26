@@ -136,12 +136,10 @@ class SchedulingHandOffRequestTest {
     }
 
     @Test
-    fun `the 429 body puts a MACHINE TOKEN in error, which is why nothing may show it`() = runTest {
-        // ⛔ THE TRAP THIS TEST EXISTS TO RECORD. Every other rate limit in this API writes a
-        // sentence into `error`; this route writes `rate_limited` there and puts the sentence in
-        // `message`, which `ApiErrorEnvelope` does not model. So the shared mapping — which renders
-        // `RateLimited.message` verbatim — would print snake_case on a customer's phone. The
-        // screen therefore words this one itself; see `SchedulingViewModel.handOffNotice`.
+    fun `the 429 body puts a MACHINE TOKEN in error, and the sentence is read from message`() = runTest {
+        // ⛔ Every district rate limit writes a sentence into `error`; this route writes
+        // `rate_limited` there and puts the sentence in `message`. The screen words this one itself
+        // all the same, because its budget is the account's; see `SchedulingViewModel`.
         server.enqueue(
             MockResponse(
                 code = 429,
@@ -151,7 +149,7 @@ class SchedulingHandOffRequestTest {
 
         val result = schedulingApi().schedulingHandOff(SchedulingHandOffRequest("ws-1", NONCE))
 
-        assertEquals("rate_limited", (result as ApiResult.RateLimited).message)
+        assertEquals("Too many hand-offs. Try again.", (result as ApiResult.RateLimited).message)
     }
 
     @Test

@@ -5,7 +5,10 @@
 package com.distronode.districtai.ui.account
 
 import com.distronode.districtai.R
+import com.distronode.districtai.core.network.ApiErrorEnvelope
 import com.distronode.districtai.core.network.ApiResult
+import com.distronode.districtai.l10n.API_ERROR_SENTENCES
+import com.distronode.districtai.l10n.API_ERROR_SENTENCES_WITHOUT_LIST
 import com.distronode.districtai.ui.UiText
 
 /** The service's machine-readable `code` on any failure that can carry one. */
@@ -42,11 +45,14 @@ internal val ApiResult.Failure.isServerError: Boolean
 
 /**
  * The service's sentence for [failure], in the reader's language: the catalog's for its code, else
- * the service's own words, else [fallback].
+ * the service's own words, else [fallback]. A refusal without words of its own still says what its code
+ * means, in both languages.
  */
 internal fun serviceSentence(failure: ApiResult.Failure, fallback: Int): UiText {
-    val message = failure.serverMessage?.takeIf { it.isNotBlank() } ?: return UiText.Resource(fallback)
-    return UiText.Server(message, failure.code, fallback = fallback)
+    val message = failure.serverMessage?.takeIf(ApiErrorEnvelope::isServiceSentence)
+    if (message != null) return UiText.Server(message, failure.code, fallback = fallback)
+    val known = failure.code?.let { API_ERROR_SENTENCES_WITHOUT_LIST[it] ?: API_ERROR_SENTENCES[it] }
+    return UiText.Resource(known ?: fallback)
 }
 
 /**

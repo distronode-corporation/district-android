@@ -217,10 +217,7 @@ class ContactDetailViewModel(
     /**
      * Rename the contact.
      *
-     * ⛔ THE WHOLE LOADED CONTACT IS SENT BACK, WITH ONLY THE NAME CHANGED. `contacts/update` is a
-     * wholesale replace: a key it does not receive is a column it clears, and a name-only body cleared
-     * both addresses and got a 400 for it. The repository rebuilds the row from the contact on screen
-     * (the last server read), which is why this passes the contact rather than its id.
+     * ⚠️ Only the name is sent; see [ContactsRepository.rename].
      *
      * ⚠️ Refuses locally when the role does not permit it, so the app never fires a request it knows
      * will 403. That is an affordance, NOT a security control — the server still enforces.
@@ -234,7 +231,7 @@ class ContactDetailViewModel(
 
         _state.value = content.copy(saving = true, mutationFailure = null)
         viewModelScope.launch {
-            when (val result = repository.update(workspaceId, content.contact, name = trimmed)) {
+            when (val result = repository.rename(workspaceId, content.contact.id, trimmed)) {
                 is ApiResult.Success ->
                     // Re-read rather than patching the local copy: the server may normalise the value,
                     // and a stale local edit that disagrees with the list is worse than a round trip.

@@ -526,12 +526,12 @@ class DistrictApiClient(
         }
 
         val envelope = parseError(body)
-        val message = envelope.error?.takeIf { it.isNotBlank() } ?: ApiErrorEnvelope.FALLBACK_MESSAGE
         // ⚠️ THE BODY'S CODE WINS, THEN THE HEADER'S. A route that puts a code in its body is the
         // specific answer; a header may have been stamped by a shared guard wrapping it. The header
         // exists because a byte-pinned error body cannot gain a key (see ApiErrorEnvelope.CODE_HEADER).
         val code = envelope.code?.takeIf { it.isNotBlank() }
             ?: response.header(ApiErrorEnvelope.CODE_HEADER)?.takeIf { it.isNotBlank() }
+        val message = envelope.sentence(code) ?: ApiErrorEnvelope.FALLBACK_MESSAGE
 
         return when {
             response.code == HTTP_UNAUTHORIZED && !challenged -> ApiResult.Unauthorized(reason = null)

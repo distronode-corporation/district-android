@@ -131,56 +131,17 @@ class ContactsRepository(private val api: DistrictApi) {
         }
 
     /**
-     * Update a contact. **Every column the route writes is sent, every time.**
+     * Rename a contact. The name is all that is sent.
      *
-     * ⛔ `contacts/update` IS A WHOLESALE REPLACE, SO SENDING ONLY THE CHANGED KEYS BREAKS A RENAME.
-     * A null field does NOT mean "leave it alone": the handler writes `name || "Unknown"`,
-     * `phoneNumber` and `email` as the normalised value or NULL, and
-     * `socialHandles`/`latestContextSummary`/`budget`/`timeline`/`website` through `|| ""` (or
-     * `|| "Manual edit update."`) unconditionally. So a rename sending `{workspaceId, contactId,
-     * name}` would clear both addresses, and because the route refuses a contact with neither it
-     * answers **400 "A contact needs a phone number or an email address"**, about fields the
-     * operator never touched. The iOS client's `ContactsRepository.rename` follows the same rule.
-     *
-     * ⛔ THE FIX IS THE SIGNATURE, NOT THE CALL SITE. [current] is the contact as last read, and every
-     * edited parameter defaults to its value, so the full row is rebuilt HERE and a caller cannot
-     * forget a column. A caller clears a field only by passing null for it explicitly.
-     *
-     * ⚠️ NULLS ARE STILL OMITTED ON THE WIRE (`explicitNulls = false`), which is harmless here for the
-     * reason above: an absent key and a null are the same thing to this route. A column the row holds
-     * as null goes back as absent, which is the value it would get anyway.
-     *
-     * ⚠️ TWO COLUMNS STAY LOSSY AND THAT IS THE SERVER'S SHAPE, NOT A CHOICE HERE: `socialHandles` is
-     * REPLACED with `{linkedin}` alone, so any other platform key is dropped whatever this sends, and
-     * an empty `latestContextSummary` becomes the literal "Manual edit update."
-     *
-     * @param current the contact as last read from the server. ⛔ Not a cache: everything not
-     *   overridden below is written back from it, so re-read it before editing.
+     * ⛔ THE OTHER COLUMNS ARE LEFT OUT ON PURPOSE. `contacts/update` writes only the keys the body
+     * carries, so the contact's number, address and notes stay as they are. Sending them back would
+     * write values as old as the last read over newer ones, such as the summary of a call that has
+     * just ended.
      */
-    suspend fun update(
-        workspaceId: String,
-        current: Contact,
-        name: String = current.name,
-        phoneNumber: String? = current.phoneNumber,
-        email: String? = current.email,
-    ): ApiResult<Unit> = api.updateContact(
-        UpdateContactRequest(
-            // ⛔ Required by this route specifically — omitting it once made the server drop its tenant
-            // filter, so it now validates the field explicitly.
-            workspaceId = workspaceId,
-            contactId = current.id,
-            name = name,
-            phoneNumber = phoneNumber,
-            email = email,
-            // ⚠️ THE FIVE COLUMNS NOBODY IS EDITING, CARRIED BACK VERBATIM. They are here because the
-            // route overwrites them whether or not they are sent, so omitting one is a deletion, not
-            // a no-op. A future editor for any of them overrides it the same way [name] does.
-            linkedin = current.linkedinHandle,
-            contextSummary = current.latestContextSummary,
-            budget = current.budget,
-            timeline = current.timeline,
-            website = current.website,
-        ),
+    suspend fun rename(workspaceId: String, contactId: String, name: String): ApiResult<Unit> = api.updateContact(
+        // ⛔ `workspaceId` is required by this route specifically — omitting it once made the server drop
+        // its tenant filter, so it now validates the field explicitly.
+        UpdateContactRequest(workspaceId = workspaceId, contactId = contactId, name = name),
     ).mapToUnit()
 
     /**

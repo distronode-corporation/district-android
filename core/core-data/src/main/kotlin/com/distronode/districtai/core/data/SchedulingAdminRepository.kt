@@ -125,8 +125,12 @@ class SchedulingAdminRepository(
             else -> SchedulingAdminError.Unknown
         }
 
+        /**
+         * ⛔ THE BODY IS `{"error":"unknown_op","code":"invalid_request"}`: the name of the refusal is in
+         * `error` (so in the message), and its `code` is a general one.
+         */
         private fun ApiResult.Failure.isUnknownOp(): Boolean =
-            this is ApiResult.HttpFailure && status == HTTP_BAD_REQUEST && (code ?: message) == CODE_UNKNOWN_OP
+            this is ApiResult.HttpFailure && status == HTTP_BAD_REQUEST && message == CODE_UNKNOWN_OP
     }
 }
 

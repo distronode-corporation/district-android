@@ -31,8 +31,8 @@ internal class WorkflowExchange(
     val campaignOrder = ReadOrder()
     val listOrder = ReadOrder()
 
-    /** The workflow whose lost answer [listOrder] keeps open. */
-    private var lostToggle: String? = null
+    /** The workflows whose lost answers [listOrder] keeps open. */
+    private val lostToggles = mutableSetOf<String>()
 
     private val toggling = mutableMapOf<String, Toggle>()
 
@@ -64,6 +64,7 @@ internal class WorkflowExchange(
         val result = repository.workflows(workspaceId)
         if (!listOrder.accept(read)) return
         val settled = result is ApiResult.Success && listOrder.settledBy(read)
+        if (settled) lostToggles.clear()
         state.update {
             it.copy(
                 workflows = when (result) {
@@ -125,8 +126,11 @@ internal class WorkflowExchange(
         val before = list.workflows.firstOrNull { it.id == workflowId }?.active ?: return false
         if (workflowId in toggling) return false
         toggling[workflowId] = Toggle(wanted = active, before = before)
+        // Nothing is open any more once the failure was dismissed.
+        if (!listOrder.isOpen) lostToggles.clear()
+        lostToggles -= workflowId
         // What another workflow's lost answer left open stays open.
-        val stays = listOrder.isOpen && lostToggle != workflowId
+        val stays = lostToggles.isNotEmpty()
         if (!stays) listOrder.settle()
         state.update {
             it.copy(
@@ -158,7 +162,7 @@ internal class WorkflowExchange(
         }
         if (failure?.leavesTheChangeOpen == true) {
             listOrder.answerLost()
-            lostToggle = workflowId
+            lostToggles += workflowId
             readList()
         }
     }

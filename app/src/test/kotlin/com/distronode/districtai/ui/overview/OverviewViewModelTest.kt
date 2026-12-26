@@ -487,6 +487,47 @@ class OverviewViewModelTest {
     }
 
     @Test
+    fun `a rename while the overview is being read is not undone by it`() = runTest(dispatcher) {
+        val api = FakeDistrictApi().apply {
+            workspaceListResult = ApiResult.Success(
+                WorkspaceListResponse(success = true, workspaces = listOf(entry("ws-a", "Alpha"))),
+            )
+        }
+        var gate = CompletableDeferred<Unit>()
+        val gated = object : DistrictApi by api {
+            override suspend fun overview(workspaceId: String?): ApiResult<OverviewResponse> {
+                gate.await()
+                return ApiResult.Success(OverviewResponse(success = true, workspaceId = workspaceId, role = "client"))
+            }
+        }
+        val widget = PublisherHarness()
+        val vm = OverviewViewModel(
+            workspaceRepository = WorkspaceRepository(gated, FakeStore()),
+            overviewRepository = OverviewRepository(gated),
+            widget = widget.publisher,
+        )
+        for (refreshing in listOf(false, true)) {
+            if (refreshing) {
+                gate = CompletableDeferred()
+                vm.load(refreshing = true)
+            }
+            advanceUntilIdle()
+            val name = "Alpha North $refreshing"
+            vm.workspaceRenamed("ws-a", name)
+            gate.complete(Unit)
+            advanceUntilIdle()
+            val state = vm.state.value as OverviewUiState.Content
+            assertEquals(name, state.active.name)
+            assertEquals(listOf(name), state.workspaces.map { it.name })
+            assertEquals(name, widget.store.snapshot?.workspaceName)
+        }
+
+        vm.load(refreshing = true)
+        advanceUntilIdle()
+        assertEquals("the next read is the truth", "Alpha", (vm.state.value as OverviewUiState.Content).active.name)
+    }
+
+    @Test
     fun `a first load shows Loading`() = runTest(dispatcher) {
         val vm = viewModel(FakeDistrictApi())
 

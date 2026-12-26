@@ -65,6 +65,9 @@ class OverviewViewModel(
      */
     private var loadJob: Job? = null
 
+    /** Names saved while [loadJob] runs, by workspace: what it brings can be from before them. */
+    private val renamed = mutableMapOf<String, String>()
+
     init {
         load()
     }
@@ -75,6 +78,7 @@ class OverviewViewModel(
      */
     fun load(refreshing: Boolean = false) {
         loadJob?.cancel()
+        renamed.clear()
         val existing = _state.value
         _state.value = if (refreshing && existing is OverviewUiState.Content) {
             existing.copy(refreshing = true)
@@ -107,14 +111,16 @@ class OverviewViewModel(
      * screen for a change that was saved. [name] is the service's own echo.
      */
     fun workspaceRenamed(workspaceId: String, name: String) {
+        renamed[workspaceId] = name
         val current = _state.value as? OverviewUiState.Content ?: return
-        fun WorkspaceEntry.renamed() = if (id == workspaceId) copy(name = name) else this
         _state.value = current.copy(
-            workspaces = current.workspaces.map { it.renamed() },
-            active = current.active.renamed(),
+            workspaces = current.workspaces.map { it.withSavedName() },
+            active = current.active.withSavedName(),
         )
         if (current.active.id == workspaceId) widget?.workspaceRead()?.show(workspaceId, name)
     }
+
+    private fun WorkspaceEntry.withSavedName() = renamed[id]?.let { copy(name = it) } ?: this
 
     private suspend fun loadOverview(workspaces: WorkspaceState, widgetRead: HomeWidgetPublisher.WorkspaceRead?) {
         // The three "nothing to show" states, kept apart. See OverviewUiState.
@@ -135,7 +141,7 @@ class OverviewViewModel(
 
         // ⚠️ THE NAME FROM THE LIST, BEFORE THE OVERVIEW IS ASKED: a switch whose overview then fails
         // must not leave the previous workspace's name and counts on the home screen.
-        widgetRead?.show(active.id, active.name)
+        widgetRead?.show(active.id, active.withSavedName().name)
 
         // ⚠️ A refresh of the SAME workspace keeps the card it already knew about, so a
         // pull-to-refresh does not blink it out while the setup read is in flight.
@@ -145,14 +151,16 @@ class OverviewViewModel(
         _state.value = when (val overview = overviewRepository.load(active.id)) {
             is ApiResult.Success -> OverviewUiState.Content(
                 overview = overview.value,
-                workspaces = workspaces.workspaces,
-                active = active,
+                workspaces = workspaces.workspaces.map { it.withSavedName() },
+                active = active.withSavedName(),
                 degradedRegions = workspaces.degradedRegions,
                 showFinishSetup = keepSetupCard,
             )
             is ApiResult.Failure -> overview.toUiState()
         }
 
+        // Renamed since the name was shown above.
+        renamed[active.id]?.let { widgetRead?.show(active.id, it) }
         if (_state.value is OverviewUiState.Content) refreshSetupCard(active.id)
     }
 

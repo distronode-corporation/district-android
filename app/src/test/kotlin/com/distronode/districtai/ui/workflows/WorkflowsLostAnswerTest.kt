@@ -293,6 +293,27 @@ class WorkflowsLostAnswerTest {
     }
 
     @Test
+    fun `of two lost answers, trying one again leaves the other open`() = runTest {
+        val one = list(true).value
+        val both = ApiResult.Success(
+            one.copy(workflows = one.workflows + one.workflows.map { it.copy(id = "wf-2") }),
+        )
+        val api = Api(list = Route(both), toggle = Route(lost, lost, accepted))
+        val vm = opened(api)
+        switch(vm, active = false)
+        vm.setActive("wf-2", false)
+        advanceUntilIdle()
+        vm.setActive("wf-2", false)
+        advanceUntilIdle()
+        assertNotNull("the first one is still not known", vm.state.value.toggleFailure)
+        assertEquals(3, api.list.sent)
+
+        recheck(vm)
+        assertNull(vm.state.value.toggleFailure)
+        assertEquals("coming back reads the list again", 4, api.list.sent)
+    }
+
+    @Test
     fun `coming back while the list is still being checked reads nothing more`() = runTest {
         val api = Api(toggle = Route(lost))
         val vm = opened(api)

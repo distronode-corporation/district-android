@@ -94,6 +94,18 @@ class DeskRetryKeyTest {
     }
 
     @Test
+    fun `a colleague's same words from after a refusal are not the retry that was lost`() {
+        val key = keys.keyFor("Thanks!")
+        keys.failed(key, refused, box = "Thanks!")
+        val colleague = message("m1", seconds = 10)
+        at(20)
+        assertEquals("still a retry", key, keys.keyFor("Thanks!", listOf(colleague)))
+        assertTrue(keys.failed(key, lost, box = "Thanks!"))
+        assertFalse(keys.settle(listOf(colleague), "Thanks!").inBox)
+        assertTrue(keys.settle(listOf(colleague, message("m2", seconds = 21)), "Thanks!").inBox)
+    }
+
+    @Test
     fun `a new reply with the words of an old one stays in the box`() {
         keys.failed(keys.keyFor("Thanks!"), lost, box = "")
         at(601)

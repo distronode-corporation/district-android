@@ -36,7 +36,7 @@ import java.util.UUID
 internal class DeskRetryKey<T : Any>(private val now: () -> Instant = Instant::now) {
 
     /**
-     * @param seen the ids of the messages the thread had at the first try.
+     * @param seen the ids of the messages the thread had at the first try that may have posted it.
      * @param sending whether the latest try is on its way.
      * @param maybePosted whether the answer to a try was lost.
      * @param left when these words left the box after a failure, or null while they stand there.
@@ -72,8 +72,13 @@ internal class DeskRetryKey<T : Any>(private val now: () -> Instant = Instant::n
      */
     fun keyFor(content: T, thread: List<DeskMessage> = emptyList()): String {
         val at = now()
-        val sent = pending[content]?.takeIf { it.isKept(at) }?.copy(sending = true, left = null)
-            ?: Sent(UUID.randomUUID().toString(), first = at, seen = thread.mapTo(mutableSetOf()) { it.id })
+        val held = pending[content]?.takeIf { it.isKept(at) }
+        val sent = if (held != null && (held.sending || held.maybePosted)) {
+            held.copy(sending = true, left = null)
+        } else {
+            // ⚠️ After a refusal too: nothing was posted yet, so what the thread shows now is not this reply.
+            Sent(held?.key ?: UUID.randomUUID().toString(), first = at, seen = thread.mapTo(mutableSetOf()) { it.id })
+        }
         pending[content] = sent
         latest = content
         return sent.key

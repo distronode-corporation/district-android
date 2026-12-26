@@ -143,6 +143,10 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   new-ticket dialog was closed. That dialog now stays open until its ticket is answered.
 - A Desk reply that was sent but cannot be shown, because the conversation could not be read
   again, now says so, with a Reload that reads the conversation and sends nothing.
+- A Desk reply whose answer was lost is looked for in the thread. If it is there, it was sent, and it
+  is no longer left in the box to be sent twice. The same words written again more than ten minutes
+  after they left the box are a new reply; the service took them for the old one, and they were never
+  posted.
 - Stopping a persona preview while it is still joining waits for the media library's own join to
   end before what it uses is freed.
 - After an A2P 10DLC or toll-free verification filing goes through, its form clears, as the

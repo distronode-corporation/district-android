@@ -126,8 +126,6 @@ internal class WorkflowExchange(
         val before = list.workflows.firstOrNull { it.id == workflowId }?.active ?: return false
         if (workflowId in toggling) return false
         toggling[workflowId] = Toggle(wanted = active, before = before)
-        // Nothing is open any more once the failure was dismissed.
-        if (!listOrder.isOpen) lostToggles.clear()
         lostToggles -= workflowId
         // What another workflow's lost answer left open stays open.
         val stays = lostToggles.isNotEmpty()
@@ -140,6 +138,12 @@ internal class WorkflowExchange(
             )
         }
         return true
+    }
+
+    /** The failure was dismissed: every answer lost so far is no longer looked up. */
+    fun dismissLostToggles() {
+        listOrder.settle()
+        lostToggles.clear()
     }
 
     /** Sends the change [startToggle] shows, and shows what its answer leaves. */

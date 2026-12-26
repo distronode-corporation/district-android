@@ -338,6 +338,29 @@ class WorkflowsLostAnswerTest {
     }
 
     @Test
+    fun `a failure dismissed while another switch is on its way does not come back with it`() = runTest {
+        val one = list(true).value
+        val both = ApiResult.Success(
+            one.copy(workflows = one.workflows + one.workflows.map { it.copy(id = "wf-2") }),
+        )
+        val api = Api(list = Route(both), toggle = Route(lost, lost, accepted))
+        val vm = opened(api)
+        switch(vm, active = false)
+        val write = api.toggle.hold()
+        vm.setActive("wf-2", false)
+        advanceUntilIdle()
+        vm.dismissToggleFailure()
+        release(write)
+        assertNotNull("the second answer was lost too", vm.state.value.toggleFailure)
+
+        vm.setActive("wf-2", false)
+        advanceUntilIdle()
+        assertNull("the first one was dismissed", vm.state.value.toggleFailure)
+        recheck(vm)
+        assertEquals("nothing is open any more", 3, api.list.sent)
+    }
+
+    @Test
     fun `a refusal falls back to the last value the service accepted`() = runTest {
         // ⛔ OFF WAS ACCEPTED AND ON WAS REFUSED, so it is off, although the list was read when it
         // was on.

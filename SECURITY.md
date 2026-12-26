@@ -28,8 +28,8 @@ being backported.
 
 | Version | Supported |
 | --- | --- |
-| 3.4.0 | Yes |
-| 3.3.1, and any older release still on Google Play (until 3.4.0 is published) | Yes |
+| 3.5.0 | Yes |
+| 3.4.0, and any older release still on Google Play (until 3.5.0 is published) | Yes |
 | Anything older | No |
 
 ## Security model

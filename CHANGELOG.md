@@ -8,74 +8,33 @@ the app's `versionName`; the `versionCode` Google Play sees is derived from the 
 
 ## [Unreleased]
 
-The `[3.4.0]` section below is the text Google Play shows (`scripts/release-notes.sh`), so the
-3.4.0 detail stays here and moves under it once 3.4.0 is on sale, as a `### Detail` part, which
-`release-notes.sh` does not read.
-
-### Added
-
-- Two-step verification settings, as in the iOS app. Account, Security, Two-step verification
-  says whether it is on, since when and how many recovery codes are left, and turns it on and
-  off after you confirm it is you again (a fresh sign-in with Google, Microsoft or Apple, or your
-  password and authenticator code). Turning it on shows a QR code and a key to copy, asks for
-  the authenticator's code, and shows the recovery codes once; new codes come from turning it
-  off and on again. The key and the codes are kept off screenshots and the app switcher, and a
-  copy of them is cleared from the clipboard after two minutes.
-- District HQ by voice, as on iPhone: Talk to HQ above the console, a notice that says where the
-  voice is processed before the microphone is asked for or opened, an open microphone with Mute or
-  Hold to talk (held with a finger, or with Space or Enter), the transcript, HQ's proposals with
-  Confirm and Cancel, and the member's own voice settings. A session that never went live is
-  discarded and one that did is ended, so only the minutes used are counted; a phone call, a
-  District call ringing, another app taking the audio, leaving HQ or the app going to the
-  background ends it.
-- Account deletion in the app, as in the iOS app. Account, Delete account says what is deleted
-  (your profile, your settings and the workspaces you own, whose subscriptions are cancelled at
-  once) and what is kept (workspaces you belong to but do not own). You confirm it is you again,
-  type your account's email address, and tap Delete my account; nothing is deleted before that
-  last tap. If the account could not be deleted the screen says so and why, and if the app
-  cannot tell, it says that too. Afterwards the sign-in screen says the account was deleted,
-  and whether support data held by a provider is still being erased. The row no longer opens
-  the deletion page in the browser.
-- The setup wizard in the app, as in the iOS app. "Finish setting up" on the overview opens the
-  six setup steps here, not in the browser, at the first one still to do: your business (with a
-  draft read from its website), your number, your receptionist, what callers should know, how
-  calls are answered, and a test call with a forwarding check. Steps only the web can finish open
-  in a Custom Tab, and the wizard reads its state on return. Only the workspace's owner can do
-  setup. English and French.
-- Contracts: the setup wizard's fixtures (the facts PATCH, the website lookup and its refusal,
-  the test call, the forwarding check and its start, and the integrations read) are decoded and
-  leave `NOT_ON_ANDROID`.
-- A home-screen widget, At a glance, as in the iOS app: the selected workspace's name, its unread
-  messages and its calls in the last 7 days. It makes no request of its own; the app updates it
-  from the reads it already makes, and tapping it opens the app.
-- Works offline, read-only, as in the iOS app: when the service cannot be reached, the workspace
-  list, the Overview, the Inbox, the call log and the contacts show the copy they last loaded,
-  under a banner that says when it was saved, if it is at most seven days old; an older copy is
-  not shown, and the screen says it cannot reach the service. An answer from the service is never
-  covered over, and nothing is written offline. The saved copies belong to one account: another
-  account never sees them, every sign-in starts from none, and a newer copy is told from an older
-  one by its order, not the clock.
-- Contracts: the server's two HQ voice session endings (`district-hq-voice-end.json`, the
-  member's Stop, and `district-hq-voice-discard.json`, a session that never started), decoded by
-  HQ by voice (above) with the other HQ voice fixtures, which leave `NOT_ON_ANDROID`.
-
-### Changed
-
-- Components: LiveKit 2.30.0 to 2.31.0, Sentry 8.63.0 to 8.66.0 (its Gradle plugin 6.26.0 to
-  6.28.0), Firebase Messaging 26.0.1 to 26.0.2, kotlinx-serialization 1.12.0 to 1.13.0 and the
-  Compose BOM 2026.09.00 to 2026.11.01; the build compiles against Android 37.1, and the Gradle
-  wrapper is 9.9.0 to 9.9.3.
-- HQ voice bar: Hold to talk, Mute and End voice share one button treatment and one height, and
-  grow together when a French label or a large font wraps.
-- Contracts: the app's copies of the server's contracts are current. The error catalog has the
-  server's new and reworded codes in English and French (the contact email codes, the two bridge
-  refusals, `registration_on_own_account`, `tfv_filed_by_distronode`,
-  `member_phone_business_number`, `assurance_config_stale` and `sending_domain_is_hosted_mail`),
-  and the persona options and Voice Studio fixtures are updated.
-- French: the strings changed since the 3.3.1 sign-off and the 30 remaining draft strings are
-  reviewed, and `i18n/fr-CA/signoff.json` signs them off for this release.
+## [3.5.0] - 2026-12-26
 
 ### Fixed
+
+- A call you place always ends for the other phone too, even when your connection drops.
+- With the microphone refused, a call goes on and says how to allow it.
+- Meetings: rejoin from the meeting's own screen.
+- The call log shows new calls when you come back to it.
+- Desk: a reply sent again no longer arrives twice.
+- Phone numbers and billing show the current state, also after a lost answer.
+- A very large photo no longer closes the app.
+
+### Detail
+
+Google Play showed the notes above; this is what they cover.
+
+#### Changed
+
+- Components: LiveKit 2.31.0 to 2.32.0, Sentry 8.66.0 to 8.68.0 (its Gradle plugin 6.28.0 to
+  6.29.0), Firebase Messaging 26.0.2 to 26.0.3, the Compose BOM 2026.11.01 to 2026.12.00, and the
+  Gradle wrapper 9.9.3 to 9.9.4 (#223, #224).
+- Contracts: the error catalog has the six codes for hosted mail, in English and French, and the
+  persona options have the Claudia voice (#216, #228).
+- No file of the app leaves the device by backup or by a transfer to another phone, on Android 12
+  and higher too (#227).
+
+#### Fixed
 
 - A contact's dossier no longer lists the contact's tags and an internal id among the research
   results. A contact with only tags or caller data says there is no dossier, and has nothing to
@@ -172,8 +131,6 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 - After an A2P 10DLC or toll-free verification filing goes through, its form clears, as the
   SIP trunk and registration forms already do, so the same once-only filing cannot be sent
   again from the screen (#232).
-- Signing out is final even while the app is refreshing your sign-in: a refresh that finishes
-  afterwards no longer signs you back in or saves anything for an account that has gone.
 - Settings, Members: a new workspace name shows on the overview, in the workspace menu and in the
   widget at once. It showed only after the overview was read again.
 - Workflows: when the answer to pausing or resuming the campaign, or to a workflow's switch, is
@@ -199,12 +156,6 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
   gives the action back; where no list shows the result, and for a filing that still reads as a
   draft, it stays held while the screen is open.
 
-### Security
-
-- An incoming call is answered only from its own ringing notification: the notification's
-  Answer action carries a single-use token for that call, and any other request to answer only
-  brings the ringing screen forward.
-
 ## [3.4.0] - 2026-12-11
 
 ### Added
@@ -226,6 +177,84 @@ The `[3.4.0]` section below is the text Google Play shows (`scripts/release-note
 ### Security
 
 - Answering a call from its notification is now more secure.
+
+### Detail
+
+Google Play showed the notes above; this is what they cover.
+
+#### Added
+
+- Two-step verification settings, as in the iOS app. Account, Security, Two-step verification
+  says whether it is on, since when and how many recovery codes are left, and turns it on and
+  off after you confirm it is you again (a fresh sign-in with Google, Microsoft or Apple, or your
+  password and authenticator code). Turning it on shows a QR code and a key to copy, asks for
+  the authenticator's code, and shows the recovery codes once; new codes come from turning it
+  off and on again. The key and the codes are kept off screenshots and the app switcher, and a
+  copy of them is cleared from the clipboard after two minutes.
+- District HQ by voice, as on iPhone: Talk to HQ above the console, a notice that says where the
+  voice is processed before the microphone is asked for or opened, an open microphone with Mute or
+  Hold to talk (held with a finger, or with Space or Enter), the transcript, HQ's proposals with
+  Confirm and Cancel, and the member's own voice settings. A session that never went live is
+  discarded and one that did is ended, so only the minutes used are counted; a phone call, a
+  District call ringing, another app taking the audio, leaving HQ or the app going to the
+  background ends it.
+- Account deletion in the app, as in the iOS app. Account, Delete account says what is deleted
+  (your profile, your settings and the workspaces you own, whose subscriptions are cancelled at
+  once) and what is kept (workspaces you belong to but do not own). You confirm it is you again,
+  type your account's email address, and tap Delete my account; nothing is deleted before that
+  last tap. If the account could not be deleted the screen says so and why, and if the app
+  cannot tell, it says that too. Afterwards the sign-in screen says the account was deleted,
+  and whether support data held by a provider is still being erased. The row no longer opens
+  the deletion page in the browser.
+- The setup wizard in the app, as in the iOS app. "Finish setting up" on the overview opens the
+  six setup steps here, not in the browser, at the first one still to do: your business (with a
+  draft read from its website), your number, your receptionist, what callers should know, how
+  calls are answered, and a test call with a forwarding check. Steps only the web can finish open
+  in a Custom Tab, and the wizard reads its state on return. Only the workspace's owner can do
+  setup. English and French.
+- Contracts: the setup wizard's fixtures (the facts PATCH, the website lookup and its refusal,
+  the test call, the forwarding check and its start, and the integrations read) are decoded and
+  leave `NOT_ON_ANDROID`.
+- A home-screen widget, At a glance, as in the iOS app: the selected workspace's name, its unread
+  messages and its calls in the last 7 days. It makes no request of its own; the app updates it
+  from the reads it already makes, and tapping it opens the app.
+- Works offline, read-only, as in the iOS app: when the service cannot be reached, the workspace
+  list, the Overview, the Inbox, the call log and the contacts show the copy they last loaded,
+  under a banner that says when it was saved, if it is at most seven days old; an older copy is
+  not shown, and the screen says it cannot reach the service. An answer from the service is never
+  covered over, and nothing is written offline. The saved copies belong to one account: another
+  account never sees them, every sign-in starts from none, and a newer copy is told from an older
+  one by its order, not the clock.
+- Contracts: the server's two HQ voice session endings (`district-hq-voice-end.json`, the
+  member's Stop, and `district-hq-voice-discard.json`, a session that never started), decoded by
+  HQ by voice (above) with the other HQ voice fixtures, which leave `NOT_ON_ANDROID`.
+
+#### Changed
+
+- Components: LiveKit 2.30.0 to 2.31.0, Sentry 8.63.0 to 8.66.0 (its Gradle plugin 6.26.0 to
+  6.28.0), Firebase Messaging 26.0.1 to 26.0.2, kotlinx-serialization 1.12.0 to 1.13.0 and the
+  Compose BOM 2026.09.00 to 2026.11.01; the build compiles against Android 37.1, and the Gradle
+  wrapper is 9.9.0 to 9.9.3.
+- HQ voice bar: Hold to talk, Mute and End voice share one button treatment and one height, and
+  grow together when a French label or a large font wraps.
+- Contracts: the app's copies of the server's contracts are current. The error catalog has the
+  server's new and reworded codes in English and French (the contact email codes, the two bridge
+  refusals, `registration_on_own_account`, `tfv_filed_by_distronode`,
+  `member_phone_business_number` and `assurance_config_stale`), and the persona options and
+  Voice Studio fixtures are updated.
+- French: the strings changed since the 3.3.1 sign-off and the 30 remaining draft strings are
+  reviewed, and `i18n/fr-CA/signoff.json` signs them off for this release.
+
+#### Fixed
+
+- Signing out is final even while the app is refreshing your sign-in: a refresh that finishes
+  afterwards no longer signs you back in or saves anything for an account that has gone.
+
+#### Security
+
+- An incoming call is answered only from its own ringing notification: the notification's
+  Answer action carries a single-use token for that call, and any other request to answer only
+  brings the ringing screen forward.
 
 ## [3.3.1] - 2026-11-15
 
@@ -438,7 +467,8 @@ It covers sign-in through the service's own login page (PKCE), calls and transcr
 shared inbox, contacts and their intelligence dossiers, multi-party rooms, the self-managed
 softphone for outbound and inbound calls, push notifications, and workspace settings.
 
-[Unreleased]: https://github.com/distronode-corporation/district-android/compare/v3.4.0...HEAD
+[Unreleased]: https://github.com/distronode-corporation/district-android/compare/v3.5.0...HEAD
+[3.5.0]: https://github.com/distronode-corporation/district-android/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/distronode-corporation/district-android/compare/v3.3.1...v3.4.0
 [3.3.1]: https://github.com/distronode-corporation/district-android/compare/v3.3.0...v3.3.1
 [3.3.0]: https://github.com/distronode-corporation/district-android/compare/v3.1.0...v3.3.0

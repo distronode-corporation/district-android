@@ -111,14 +111,14 @@ targetSdk = "36"
 minSdk = "26"
 
 # ── AndroidX / Compose ───────────────────────────────────────────────────────
-androidxCore = "1.19.1"
+androidxCore = "1.20.0"
 androidxActivity = "1.13.0"
 # ⛔ A FLOOR, NOT A DEPENDENCY. Nothing in this app declares fragment; it arrives through
 # firebase-messaging, whose play-services-basement and play-services-base 18.9.0 declare
 # fragment 1.1.0, and that old version is what Google Play's SDK Index flagged as outdated.
 # The only reader of this number is the `constraints { }` block in app/build.gradle.kts,
 # which says why a constraint was chosen over a dependency.
-androidxFragment = "1.9.1"
+androidxFragment = "1.9.2"
 # ⛔ THERE IS DELIBERATELY NO androidx.security:security-crypto ENTRY. It was evaluated and
 # rejected: EncryptedSharedPreferences and its schemes are deprecated as CLASSES (not merely
 # the nested enums), compiler-confirmed, and the package summary names javax.crypto with
@@ -257,7 +257,7 @@ firebaseMessaging = "26.0.3"
 # directly, so it cannot simply be excluded — a `NoClassDefFoundError` inside the crash
 # reporter is a worse outcome than the coordinate. With no native code here it parses
 # nothing.
-sentry = "8.68.0"
+sentry = "8.69.0"
 
 # ⛔ THE GRADLE PLUGIN EXISTS FOR THE PROGUARD MAPPING AND FOR NOTHING ELSE HERE. R8
 # renames every class in the release build, so a crash report without the mapping is a

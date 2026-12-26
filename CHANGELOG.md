@@ -12,7 +12,7 @@ the app's `versionName`; the `versionCode` Google Play sees is derived from the 
 
 ### Fixed
 
-- A call you place always ends for the other phone too, even when your connection drops.
+- A call you place now ends for the other phone too, even when your connection drops.
 - With the microphone refused, a call goes on and says how to allow it.
 - Meetings: rejoin from the meeting's own screen.
 - The call log shows new calls when you come back to it.

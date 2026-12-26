@@ -186,7 +186,7 @@ class WorkflowsViewModel(
 
     /** ⚠️ Transient by nature, so the screen can dismiss it without a re-read. */
     fun dismissToggleFailure() {
-        exchange.listOrder.settle()
+        exchange.dismissLostToggles()
         _state.value = _state.value.copy(toggleFailure = null)
     }
 

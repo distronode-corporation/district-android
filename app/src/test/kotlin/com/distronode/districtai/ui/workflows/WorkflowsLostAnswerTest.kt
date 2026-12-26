@@ -293,6 +293,27 @@ class WorkflowsLostAnswerTest {
     }
 
     @Test
+    fun `of two lost answers, trying one again leaves the other open`() = runTest {
+        val one = list(true).value
+        val both = ApiResult.Success(
+            one.copy(workflows = one.workflows + one.workflows.map { it.copy(id = "wf-2") }),
+        )
+        val api = Api(list = Route(both), toggle = Route(lost, lost, accepted))
+        val vm = opened(api)
+        switch(vm, active = false)
+        vm.setActive("wf-2", false)
+        advanceUntilIdle()
+        vm.setActive("wf-2", false)
+        advanceUntilIdle()
+        assertNotNull("the first one is still not known", vm.state.value.toggleFailure)
+        assertEquals(3, api.list.sent)
+
+        recheck(vm)
+        assertNull(vm.state.value.toggleFailure)
+        assertEquals("coming back reads the list again", 4, api.list.sent)
+    }
+
+    @Test
     fun `coming back while the list is still being checked reads nothing more`() = runTest {
         val api = Api(toggle = Route(lost))
         val vm = opened(api)
@@ -314,6 +335,29 @@ class WorkflowsLostAnswerTest {
         recheck(vm)
 
         assertEquals(2, api.list.sent)
+    }
+
+    @Test
+    fun `a failure dismissed while another switch is on its way does not come back with it`() = runTest {
+        val one = list(true).value
+        val both = ApiResult.Success(
+            one.copy(workflows = one.workflows + one.workflows.map { it.copy(id = "wf-2") }),
+        )
+        val api = Api(list = Route(both), toggle = Route(lost, lost, accepted))
+        val vm = opened(api)
+        switch(vm, active = false)
+        val write = api.toggle.hold()
+        vm.setActive("wf-2", false)
+        advanceUntilIdle()
+        vm.dismissToggleFailure()
+        release(write)
+        assertNotNull("the second answer was lost too", vm.state.value.toggleFailure)
+
+        vm.setActive("wf-2", false)
+        advanceUntilIdle()
+        assertNull("the first one was dismissed", vm.state.value.toggleFailure)
+        recheck(vm)
+        assertEquals("nothing is open any more", 3, api.list.sent)
     }
 
     @Test

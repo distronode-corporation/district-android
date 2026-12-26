@@ -48,6 +48,13 @@ open class NumberScreenHarness {
         state: NumberProvisioningUiState,
         tab: MarketplaceTab,
         canProvision: Boolean = true,
+    ) = render({ state }, tab, canProvision)
+
+    /** [state] is read as the screen is drawn, so a change of it is too. */
+    protected fun render(
+        state: () -> NumberProvisioningUiState,
+        tab: MarketplaceTab,
+        canProvision: Boolean = true,
     ) {
         composeRule.setContent {
             DistrictTheme {
@@ -64,7 +71,7 @@ open class NumberScreenHarness {
                     onOpenWeb = {},
                     onBack = {},
                     provisioning = ProvisioningUi(
-                        state = state,
+                        state = state(),
                         canProvision = canProvision,
                         handlers = handlers,
                         onOpenNumber = { asked += "open:${it.phoneNumber}" },

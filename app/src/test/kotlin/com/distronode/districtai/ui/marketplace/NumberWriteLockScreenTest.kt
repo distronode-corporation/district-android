@@ -4,6 +4,10 @@
 
 package com.distronode.districtai.ui.marketplace
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -68,6 +72,25 @@ class NumberWriteLockScreenTest : NumberScreenHarness() {
         assertEquals(2, asked.size)
         assertEquals("retryRegistrations", asked.first())
         assertEquals("BU2", (asked.last() as NumberConfirmation.SubmitRegistration).bundleId)
+    }
+
+    @Test
+    fun `an invalid number's result stands only under that number`() {
+        val invalid = NumberProvisioningUiState(
+            lookupNumber = "+14165550142",
+            lookupResult = LookupSummary(valid = false, lines = emptyList()),
+            lookedUp = NumberWriteTarget.lookup("+14165550143"),
+        )
+        var shown by mutableStateOf(invalid)
+        render({ shown }, MarketplaceTab.CARRIER)
+        composeRule.onNodeWithTag(LOOKUP_RESULT_TAG).assertDoesNotExist()
+
+        shown = invalid.copy(lookupNumber = "+1 416 555 0143")
+        composeRule.onNodeWithTag(LOOKUP_RESULT_TAG).performScrollTo().assertIsDisplayed()
+
+        // A valid one names its number itself.
+        shown = invalid.copy(lookupResult = LookupSummary(valid = true, lines = listOf("+14165550143")))
+        composeRule.onNodeWithTag(LOOKUP_RESULT_TAG).performScrollTo().assertIsDisplayed()
     }
 
     @Test

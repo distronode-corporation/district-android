@@ -121,15 +121,16 @@ internal fun NumberProvisioningUiState.lettingGo(
     copy(heldSince = heldSince.filterNot { (target, since) -> target in targets && since <= asked })
 
 /**
- * The filings were read again, by a read asked for at [asked]. ⛔ A `draft` proves nothing.
+ * The filings were read again, by a read asked for at [asked]. ⛔ A `draft` proves nothing, nor does
+ * a filing the list leaves out.
  *
  * ⚠️ A FILING THAT IS NO LONGER A DRAFT WAS FILED, so the failure sentence about it goes: the row
  * says where it stands now.
  */
 internal fun NumberProvisioningUiState.filingsRead(asked: Int, filings: Registrations): NumberProvisioningUiState {
-    val drafts = filings.registrations.filter { it.status == REGISTRATION_DRAFT }
+    val settled = filings.registrations.filter { it.status != REGISTRATION_DRAFT }
         .map { NumberWriteTarget.Registration(it.id) }
-    val read = lettingGo(held.filterIsInstance<NumberWriteTarget.Registration>().toSet() - drafts.toSet(), asked)
+    val read = lettingGo(settled.toSet(), asked)
     val filed = latest[NumberWriteFamily.Registration] in held - read.held
     return if (filed) read.copy(registrationWrite = NumberWriteState.Idle) else read
 }

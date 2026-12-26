@@ -21,6 +21,7 @@ import com.distronode.districtai.core.network.ApiResult
 import com.distronode.districtai.ui.FailureText
 import com.distronode.districtai.ui.UiText
 import com.distronode.districtai.ui.toFailureText
+import com.distronode.districtai.ui.workflows.ReadOrder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,6 +55,12 @@ class NumberProvisioningViewModel(
     private val _state = MutableStateFlow(NumberProvisioningUiState())
     val state: StateFlow<NumberProvisioningUiState> = _state.asStateFlow()
 
+    // ⛔ ONLY THE NEWEST READ OF A SECTION LANDS: an older answer that comes last would offer again
+    // what the newer one settled.
+    private val verifyReads = ReadOrder()
+    private val sipReads = ReadOrder()
+    private val filingReads = ReadOrder()
+
     // ── Reads ───────────────────────────────────────────────────────────────────────────────────
 
     /** The carrier tab's three reads. */
@@ -83,11 +90,13 @@ class NumberProvisioningViewModel(
     fun loadVerify() {
         _state.update { it.copy(verify = SectionState.Loading) }
         val asked = _state.value.stamp
+        val order = verifyReads.begin()
         viewModelScope.launch {
             val next = when (val result = repository.verifyService(workspaceId)) {
                 is ApiResult.Success -> SectionState.Ready(VerifyService(result.value.enabled))
                 is ApiResult.Failure -> SectionState.Failed(result.toFailureText())
             }
+            if (!verifyReads.accept(order)) return@launch
             _state.update {
                 val read = it.copy(verify = next)
                 if (next is SectionState.Ready) read.lettingGo(setOf(NumberWriteTarget.Verify), asked) else read
@@ -118,6 +127,7 @@ class NumberProvisioningViewModel(
 
     private suspend fun readRegistrations() {
         val asked = _state.value.stamp
+        val order = filingReads.begin()
         val next = when (val result = repository.registrations(workspaceId)) {
             is ApiResult.Success -> SectionState.Ready(
                 Registrations(
@@ -128,6 +138,7 @@ class NumberProvisioningViewModel(
             )
             is ApiResult.Failure -> SectionState.Failed(result.toFailureText())
         }
+        if (!filingReads.accept(order)) return
         _state.update {
             val read = it.copy(registrations = next)
             if (next is SectionState.Ready) read.filingsRead(asked, next.value) else read
@@ -239,10 +250,11 @@ class NumberProvisioningViewModel(
     private fun lookup() {
         val number = _state.value.lookupNumber.trim()
         if (number.isEmpty()) return dismissConfirmation()
-        write(NumberWriteTarget.lookup(number), NumberWriteRepeat.ONCE) {
+        val target = NumberWriteTarget.lookup(number)
+        write(target, NumberWriteRepeat.ONCE) {
             when (val result = repository.lookup(workspaceId, number)) {
                 is ApiResult.Success -> {
-                    _state.update { it.copy(lookupResult = LookupSummary.of(result.value.info)) }
+                    _state.update { it.copy(lookupResult = LookupSummary.of(result.value.info), lookedUp = target) }
                     ApiResult.Success(NumberWriteState.Idle)
                 }
                 is ApiResult.Failure -> result
@@ -318,10 +330,12 @@ class NumberProvisioningViewModel(
 
     private suspend fun readSip() {
         val asked = _state.value.stamp
+        val order = sipReads.begin()
         val next = when (val result = repository.sipTrunks(workspaceId)) {
             is ApiResult.Success -> SectionState.Ready(result.value.trunks)
             is ApiResult.Failure -> SectionState.Failed(result.toFailureText())
         }
+        if (!sipReads.accept(order)) return
         _state.update {
             val read = it.copy(sip = next)
             if (next is SectionState.Ready) read.lettingGo(setOf(NumberWriteTarget.SipTrunk), asked) else read
@@ -332,6 +346,8 @@ class NumberProvisioningViewModel(
     fun setVerify(enabled: Boolean) = write(NumberWriteTarget.Verify, NumberWriteRepeat.ONCE) {
         when (val result = repository.setVerifyEnabled(workspaceId, enabled)) {
             is ApiResult.Success -> {
+                // A read still on its way is from before this.
+                verifyReads.dropReads()
                 _state.update { it.copy(verify = SectionState.Ready(VerifyService(result.value.enabled))) }
                 ApiResult.Success(NumberWriteState.Idle)
             }

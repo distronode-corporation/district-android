@@ -214,6 +214,8 @@ data class NumberProvisioningUiState(
     val registrationWrite: NumberWriteState = NumberWriteState.Idle,
     val lookupWrite: NumberWriteState = NumberWriteState.Idle,
     val lookupResult: LookupSummary? = null,
+    /** What [lookupResult] is about: an invalid one does not name its number. */
+    val lookedUp: NumberWriteTarget? = null,
     val lookupNumber: String = "",
     val registrationDraft: RegistrationDraft = RegistrationDraft(),
     val sipDraft: SipTrunkDraft = SipTrunkDraft(),

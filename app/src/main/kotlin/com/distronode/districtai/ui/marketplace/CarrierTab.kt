@@ -253,7 +253,8 @@ private fun LookupCard(state: NumberProvisioningUiState, canProvision: Boolean, 
         )
         NumberWriteNotice(state.writeAbout(target))
         NumberHeldNotice(state, target)
-        state.lookupResult?.let { result ->
+        // "Invalid" names no number, so it stands only under the one it is about.
+        state.lookupResult?.takeIf { it.valid || state.lookedUp == target }?.let { result ->
             Text(
                 text = if (result.valid) {
                     result.lines.joinToString(

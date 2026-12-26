@@ -176,6 +176,7 @@ class NumberManagementScreenTest : NumberScreenHarness() {
         render(
             NumberProvisioningUiState(
                 lookupResult = LookupSummary(valid = false, lines = emptyList()),
+                lookedUp = NumberWriteTarget.lookup("+14165550142"),
                 lookupNumber = "+14165550142",
             ).with(
                 NumberWriteTarget.lookup("+14165550142"),

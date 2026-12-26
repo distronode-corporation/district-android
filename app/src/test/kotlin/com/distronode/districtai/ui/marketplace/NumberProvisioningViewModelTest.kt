@@ -307,6 +307,7 @@ class NumberProvisioningViewModelTest {
         advanceUntilIdle()
         assertEquals("lookupNumber:ws:+14165550142", carrier.calls.single())
         assertEquals(LookupSummary(valid = true, lines = listOf("+14165550142")), vm.now.lookupResult)
+        assertEquals(NumberWriteTarget.lookup(vm.now.lookupNumber), vm.now.lookedUp)
         assertEquals(NumberWriteState.Idle, vm.now.lookupWrite)
 
         carrier.lookupResult = ApiResult.HttpFailure(400, "Invalid number")
@@ -577,6 +578,11 @@ class NumberProvisioningViewModelTest {
         assertTrue(vm.now.registrationWrite is NumberWriteState.Failed)
         assertTrue(vm.now.isArmed(NumberWriteTarget.Registration("BU2")))
         assertTrue(vm.now.isArmed(NumberWriteTarget.NewRegistration))
+
+        numbers.registrationsResult = ApiResult.Success(NumberRegistrationsResponse(success = true))
+        vm.loadRegistrations()
+        advanceUntilIdle()
+        assertEquals("nor does a list without it", setOf(NumberWriteTarget.Registration("BU1")), vm.now.held)
 
         listed("pending-review")
         vm.loadRegistrations()

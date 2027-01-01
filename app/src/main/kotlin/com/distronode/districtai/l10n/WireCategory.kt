@@ -256,6 +256,7 @@ internal enum class WireCategory(
             "no-provider-credentials" to R.string.wire_workflow_action_reason_no_provider_credentials,
             "no-recipient" to R.string.wire_workflow_action_reason_no_recipient,
             "no-sending-number" to R.string.wire_workflow_action_reason_no_sending_number,
+            "opt-out-check-failed" to R.string.wire_workflow_action_reason_opt_out_check_failed,
             "postmark-missing" to R.string.wire_workflow_action_reason_postmark_missing,
             "push-lookup-failed" to R.string.wire_workflow_action_reason_push_lookup_failed,
             "push-not-delivered" to R.string.wire_workflow_action_reason_push_not_delivered,

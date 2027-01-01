@@ -8,6 +8,20 @@ the app's `versionName`; the `versionCode` Google Play sees is derived from the 
 
 ## [Unreleased]
 
+### Changed
+
+- Contracts: the error catalog has 27 more codes, in English and French: 19 for hosted mail (drafts,
+  files, recipients and sending), four for a carrier registration (already submitted, not confirmed
+  yet, filed but not updated here, and one the connected carrier account has no records of), two for
+  a message that is still being sent or may have been sent already, and one each for a phone that
+  cannot be called with a code and a Linear connection that was changed meanwhile. Until now they
+  read as the general message.
+- Three errors say what to do next: when no usable provider or phone number is there, when no account
+  or number can send the message, and when the code for a phone is wrong (the code can come by call
+  too, so the message no longer names a text).
+- A workflow step that was not sent because of the do-not-contact list says so in a full sentence (it
+  said "DNC"), and so does an email that was not sent because that list could not be checked.
+
 ## [3.5.0] - 2026-12-26
 
 ### Fixed

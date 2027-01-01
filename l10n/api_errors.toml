@@ -849,6 +849,15 @@ tier = "T2"
 state = "reviewed"
 note = "The sentence for the server's error code `last_agency_member`, verbatim from contracts/i18n/api-errors.json."
 
+[api_error.linear_connection_changed]
+en = "The Linear connection was changed meanwhile, so nothing was saved. Check it below and try again."
+fr = "La connexion Linear a été modifiée entre-temps, alors rien n'a été enregistré. Vérifiez-la ci-dessous et réessayez."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `linear_connection_changed`, verbatim from contracts/i18n/api-errors.json."
+
 [api_error.live_changed]
 en = "Someone changed these settings since they were drafted. Rebase the draft on the live settings, review it, then publish."
 fr = "Quelqu'un a modifié ces paramètres depuis la rédaction du brouillon. Mettez le brouillon à jour avec les paramètres en vigueur, relisez-le, puis publiez-le."
@@ -866,6 +875,105 @@ screen = "errors (server codes)"
 tier = "T2"
 state = "draft"
 note = "The sentence for the server's error code `mail_attachment_too_large`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.mail_bad_recipient]
+en = "Not sent. One of the addresses is not valid."
+fr = "Non envoyé. Une des adresses n'est pas valide."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `mail_bad_recipient`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.mail_cannot_send_as]
+en = "Not sent. You cannot send from this address at the moment."
+fr = "Non envoyé. Vous ne pouvez pas envoyer à partir de cette adresse pour le moment."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `mail_cannot_send_as`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.mail_conversation_changed]
+en = "This conversation has changed. Load it again, then try again."
+fr = "Cette conversation a changé. Rechargez-la, puis réessayez."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `mail_conversation_changed`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.mail_daily_limit]
+en = "Not sent. You have reached the limit of 200 recipients in 24 hours."
+fr = "Non envoyé. Vous avez atteint la limite de 200 destinataires en 24 heures."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `mail_daily_limit`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.mail_draft_again_later]
+en = "This email cannot be written again yet. Try again in a few minutes."
+fr = "Vous ne pouvez pas encore réécrire ce courriel. Réessayez dans quelques minutes."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `mail_draft_again_later`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.mail_draft_changed]
+en = "This draft was changed in another window. Load it again."
+fr = "Ce brouillon a été modifié dans une autre fenêtre. Rechargez-le."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `mail_draft_changed`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.mail_draft_file_size]
+en = "A file can be 10 MB at most. One email can have 10 files, 25 MB in total."
+fr = "Un fichier peut avoir au plus 10\u00A0Mo. Un courriel peut avoir 10 fichiers, 25\u00A0Mo au total."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `mail_draft_file_size`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.mail_draft_file_type]
+en = "This type of file cannot be sent. You can send pictures, PDF, Word, Excel and PowerPoint files."
+fr = "Ce type de fichier ne peut pas être envoyé. Vous pouvez envoyer des images et des fichiers PDF, Word, Excel et PowerPoint."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `mail_draft_file_type`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.mail_draft_files_full]
+en = "The files in your drafts take up 50 MB. Remove some before you add more."
+fr = "Les fichiers de vos brouillons occupent 50\u00A0Mo. Retirez-en avant d'en ajouter."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `mail_draft_files_full`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.mail_draft_gone]
+en = "This draft no longer exists. It was sent or deleted."
+fr = "Ce brouillon n'existe plus. Il a été envoyé ou supprimé."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `mail_draft_gone`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.mail_files_left_out]
+en = "Some files of the original email cannot be sent."
+fr = "Certains fichiers du courriel d'origine ne peuvent pas être envoyés."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `mail_files_left_out`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.mail_mailbox_not_ready]
 en = "This mailbox is still being set up. Try again in a few minutes."
@@ -885,6 +993,15 @@ tier = "T2"
 state = "draft"
 note = "The sentence for the server's error code `mail_no_mailbox`, verbatim from contracts/i18n/api-errors.json."
 
+[api_error.mail_no_recipient]
+en = "Not sent. Add an address in To."
+fr = "Non envoyé. Ajoutez une adresse dans le champ À."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `mail_no_recipient`, verbatim from contracts/i18n/api-errors.json."
+
 [api_error.mail_not_available]
 en = "Hosted email is not available in this workspace's region yet."
 fr = "Le courriel hébergé n'est pas encore offert dans la région de cet espace de travail."
@@ -902,6 +1019,69 @@ screen = "errors (server codes)"
 tier = "T2"
 state = "draft"
 note = "The sentence for the server's error code `mail_not_configured`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.mail_opted_out]
+en = "Not sent. One of the recipients does not want messages from this workspace."
+fr = "Non envoyé. Un des destinataires ne veut pas recevoir de messages de cet espace de travail."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `mail_opted_out`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.mail_send_busy]
+en = "Not sent. Too many emails are being sent right now. Try again in a minute."
+fr = "Non envoyé. Trop de courriels sont envoyés en ce moment. Réessayez dans une minute."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `mail_send_busy`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.mail_send_refused]
+en = "Not sent. The email was refused. Check the addresses and the files, then try again."
+fr = "Non envoyé. Le courriel a été refusé. Vérifiez les adresses et les fichiers, puis réessayez."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `mail_send_refused`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.mail_sender_changed]
+en = "Not sent. You can no longer send from this address. Choose another one in From."
+fr = "Non envoyé. Vous ne pouvez plus envoyer à partir de cette adresse. Choisissez-en une autre dans le champ De."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `mail_sender_changed`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.mail_too_many_drafts]
+en = "You have 50 drafts. Delete one before you write a new email."
+fr = "Vous avez 50 brouillons. Supprimez-en un avant d'écrire un nouveau courriel."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `mail_too_many_drafts`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.mail_too_many_files]
+en = "This email has too many files to open one here. Open it in your mail app instead."
+fr = "Ce courriel contient trop de fichiers pour en ouvrir un ici. Ouvrez-le plutôt dans votre application de courriel."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `mail_too_many_files`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.mail_too_many_recipients]
+en = "Not sent. An email can have 20 recipients at most, Cc and Bcc included."
+fr = "Non envoyé. Un courriel peut avoir 20 destinataires au plus, Cc et Cci compris."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `mail_too_many_recipients`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.mailbox_not_found]
 en = "No mailbox is connected to this workspace."
@@ -1020,6 +1200,15 @@ tier = "T2"
 state = "reviewed"
 note = "The sentence for the server's error code `member_phone_business_number`, verbatim from contracts/i18n/api-errors.json."
 
+[api_error.member_phone_cannot_call]
+en = "We cannot call this number with a code."
+fr = "Nous ne pouvons pas appeler ce numéro pour donner un code."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `member_phone_cannot_call`, verbatim from contracts/i18n/api-errors.json."
+
 [api_error.member_phone_cannot_text]
 en = "This business cannot send texts yet. Texts start once its number's text messaging is approved. Until then, alerts come by email and in the app."
 fr = "Cette entreprise ne peut pas encore envoyer de textos. L'envoi de textos commencera dès que la messagerie texte de son numéro sera approuvée. D'ici là, les alertes vous parviendront par courriel et dans l'application."
@@ -1039,12 +1228,12 @@ state = "reviewed"
 note = "The sentence for the server's error code `member_phone_code_expired`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.member_phone_code_wrong]
-en = "That code is not right. Check the text message and try again."
-fr = "Ce code n'est pas le bon. Vérifiez le texto, puis réessayez."
+en = "That code is not right. Try again."
+fr = "Ce code n'est pas le bon. Réessayez."
 ctx = "error"
 screen = "errors (server codes)"
 tier = "T2"
-state = "reviewed"
+state = "draft"
 note = "The sentence for the server's error code `member_phone_code_wrong`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.member_phone_invalid]
@@ -1101,6 +1290,24 @@ tier = "T2"
 state = "reviewed"
 note = "The sentence for the server's error code `message_not_found`, verbatim from contracts/i18n/api-errors.json."
 
+[api_error.message_send_in_progress]
+en = "This message is still being sent. Check the conversation in a moment."
+fr = "Ce message est toujours en cours d'envoi. Vérifiez la conversation dans un instant."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `message_send_in_progress`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.message_send_unconfirmed]
+en = "This message may already have been sent. Check the conversation before you send it again."
+fr = "Ce message a peut-être déjà été envoyé. Vérifiez la conversation avant de l'envoyer de nouveau."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `message_send_unconfirmed`, verbatim from contracts/i18n/api-errors.json."
+
 [api_error.message_too_long]
 en = "That message is too long."
 fr = "Ce message est trop long."
@@ -1129,12 +1336,12 @@ state = "reviewed"
 note = "The sentence for the server's error code `messaging_apps_managed`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.messaging_provider_not_configured]
-en = "No messaging provider is connected to this workspace."
-fr = "Aucun fournisseur de messagerie n'est connecté à cet espace de travail."
+en = "No usable account or sending number is available. Check your messaging settings."
+fr = "Aucun compte ou numéro d'envoi utilisable n'est disponible. Vérifiez vos paramètres de messagerie."
 ctx = "error"
 screen = "errors (server codes)"
 tier = "T2"
-state = "reviewed"
+state = "draft"
 note = "The sentence for the server's error code `messaging_provider_not_configured`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.messenger_window_closed]
@@ -1453,12 +1660,12 @@ state = "reviewed"
 note = "The sentence for the server's error code `provider_credentials_rejected`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.provider_not_configured]
-en = "No provider is connected to this workspace for that."
-fr = "Aucun fournisseur n'est connecté à cet espace de travail pour cela."
+en = "No usable provider or phone number is available for this action. Check your settings."
+fr = "Aucun fournisseur ou numéro de téléphone utilisable n'est disponible pour cette action. Vérifiez vos paramètres."
 ctx = "error"
 screen = "errors (server codes)"
 tier = "T2"
-state = "reviewed"
+state = "draft"
 note = "The sentence for the server's error code `provider_not_configured`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.provider_requires_sinch]
@@ -1560,6 +1767,15 @@ tier = "T2"
 state = "reviewed"
 note = "The sentence for the server's error code `region_unavailable`, verbatim from contracts/i18n/api-errors.json."
 
+[api_error.registration_not_recorded]
+en = "The carrier has this registration, but we could not update it here. If it is still a draft, submit it again in a few minutes: it will not be filed twice. If it is not listed any more, contact support."
+fr = "Le fournisseur a bien reçu cette inscription, mais nous n'avons pas pu la mettre à jour ici. Si elle est encore à l'état de brouillon, soumettez-la de nouveau dans quelques minutes\u00A0: elle ne sera pas déposée deux fois. Si elle n'est plus dans la liste, communiquez avec notre équipe de soutien."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `registration_not_recorded`, verbatim from contracts/i18n/api-errors.json."
+
 [api_error.registration_on_own_account]
 en = "This number must be bought on Distronode's carrier account, but this workspace's regulatory registration is filed on its own Twilio account. Contact support to file the registration on Distronode's account, then buy this number."
 fr = "Ce numéro doit être acheté sur le compte de transporteur de Distronode, mais l'inscription réglementaire de cet espace de travail est déposée sur son propre compte Twilio. Communiquez avec notre équipe de soutien pour déposer l'inscription sur le compte de Distronode, puis achetez ce numéro."
@@ -1568,6 +1784,33 @@ screen = "errors (server codes)"
 tier = "T2"
 state = "reviewed"
 note = "The sentence for the server's error code `registration_on_own_account`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.registration_other_account]
+en = "The carrier account connected now has none of the records of this registration, so we did not submit it. They may be in another account. Please contact support."
+fr = "Le compte de fournisseur actuellement connecté ne contient aucun élément de cette inscription, et nous ne l'avons donc pas soumise. Ces éléments se trouvent peut-être dans un autre compte. Communiquez avec notre équipe de soutien."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `registration_other_account`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.registration_submitted]
+en = "This registration had already been submitted for review. The details you just sent were not used."
+fr = "Cette inscription avait déjà été soumise pour examen. Les renseignements que vous venez d'envoyer n'ont pas été utilisés."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `registration_submitted`, verbatim from contracts/i18n/api-errors.json."
+
+[api_error.registration_unclear]
+en = "We do not know yet whether the carrier has this registration, because its answer did not reach us. Reload the page in a few minutes and check the status before you submit it again."
+fr = "Nous ne savons pas encore si le fournisseur a bien reçu cette inscription, car sa réponse ne nous est pas parvenue. Rechargez la page dans quelques minutes et vérifiez l'état avant de la soumettre de nouveau."
+ctx = "error"
+screen = "errors (server codes)"
+tier = "T2"
+state = "draft"
+note = "The sentence for the server's error code `registration_unclear`, verbatim from contracts/i18n/api-errors.json."
 
 [api_error.reply_failed]
 en = "Your reply could not be posted. Please try again."

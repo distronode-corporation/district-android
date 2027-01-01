@@ -209,7 +209,7 @@
     <string name="wire_workflow_action_reason_automated_sender">Not texted: the message came from an automated sender, such as a verification code</string>
     <string name="wire_workflow_action_reason_consent_check_failed">Not texted: the texting consent could not be checked</string>
     <string name="wire_workflow_action_reason_contact_not_found">Contact not found</string>
-    <string name="wire_workflow_action_reason_dnc">DNC</string>
+    <string name="wire_workflow_action_reason_dnc">Not sent: this person is on the do-not-contact list</string>
     <string name="wire_workflow_action_reason_dormant">Dormant</string>
     <string name="wire_workflow_action_reason_email_misconfigured">Email misconfigured</string>
     <string name="wire_workflow_action_reason_empty_body">Empty body</string>
@@ -230,6 +230,7 @@
     <string name="wire_workflow_action_reason_no_provider_credentials">No provider credentials</string>
     <string name="wire_workflow_action_reason_no_recipient">No recipient</string>
     <string name="wire_workflow_action_reason_no_sending_number">No sending number</string>
+    <string name="wire_workflow_action_reason_opt_out_check_failed">Not emailed: the do-not-contact list could not be checked</string>
     <string name="wire_workflow_action_reason_postmark_missing">Postmark missing</string>
     <string name="wire_workflow_action_reason_push_lookup_failed">The list of team devices could not be read</string>
     <string name="wire_workflow_action_reason_push_not_delivered">No device accepted the notification</string>

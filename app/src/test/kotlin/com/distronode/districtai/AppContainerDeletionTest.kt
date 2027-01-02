@@ -4,6 +4,8 @@
 
 package com.distronode.districtai
 
+import android.app.NotificationManager
+import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.distronode.districtai.auth.LoginStatus
@@ -20,6 +22,7 @@ import com.distronode.districtai.core.data.PreferencesWorkspaceSelectionStore
 import com.distronode.districtai.widget.PreferencesHomeWidgetStore
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.io.File
+import com.distronode.districtai.push.AndroidPushNotifier
 import com.distronode.districtai.ui.ROBOLECTRIC_SDK
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,6 +110,8 @@ class AppContainerDeletionTest {
             listOf("api", "district", "overview"),
             "https://example.test/api/district/overview".toHttpUrl(),
         )!!.answered("{}")
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        AndroidPushNotifier(context).showMessage("ws-1", "msg-1", senderName = "Avery Contract")
         val before = subject.sessionSignal.epoch.value
 
         subject.finishDeletedAccount(externalErasurePending = true)
@@ -124,8 +129,12 @@ class AppContainerDeletionTest {
         assertEquals(
             "the saved reads are gone",
             0,
-            File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "saved-reads")
-                .listFiles()!!.size,
+            File(context.cacheDir, "saved-reads").listFiles()!!.size,
+        )
+        assertEquals(
+            "the message alerts are gone",
+            0,
+            context.getSystemService(NotificationManager::class.java).activeNotifications.size,
         )
         assertTrue("nothing to revoke: the account and its sessions are gone", revoke.presented.isEmpty())
         assertNull("and nothing left in the outbox for later launches", store.pendingRevoke)

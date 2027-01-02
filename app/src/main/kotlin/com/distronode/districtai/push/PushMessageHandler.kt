@@ -83,12 +83,13 @@ internal class PushMessageHandler(
         // that is not on this device any more.
         if (!signedIn()) return null
         when (event) {
-            is PushEvent.Message -> notifier.showMessage(
-                workspaceId = event.workspaceId,
-                messageId = event.messageId,
-                senderName = senderName(event.workspaceId, event.messageId),
-                interrupt = event.interrupt,
-            )
+            is PushEvent.Message -> {
+                val name = senderName(event.workspaceId, event.messageId)
+                // ⛔ ASKED AGAIN AFTER THE NAME, which takes a request: a sign-out that finished meanwhile
+                // has taken the alerts away, and this one would come after it.
+                if (!signedIn()) return null
+                notifier.showMessage(event.workspaceId, event.messageId, name, event.interrupt)
+            }
             is PushEvent.IncomingCall -> onIncomingCall(event)
             is PushEvent.RingCancelled -> onRingCancelled(event)
         }

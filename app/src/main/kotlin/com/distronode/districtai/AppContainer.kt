@@ -964,6 +964,8 @@ class AppContainer(
         // ⛔ Every new sign-in starts with nothing saved, whoever it is; the first request's token
         // names the new owner. See SavedReads.
         savedReads.clear()
+        // ⛔ Nor with an alert about somebody else's message: a session the service ended has no sign-out.
+        pushNotifier.clearMessages()
     }
 
     /**
@@ -1048,6 +1050,7 @@ class AppContainer(
             workspaceRepository.clearSelection()
             homeWidget.clear()
             savedReads.clear()
+            pushNotifier.clearMessages()
             accountLanguage.onSignedOut()
             loginController.clearStatus()
             // Advances the epoch, so the hoisted overview re-reads, resolves to NEVER_SIGNED_IN,
@@ -1075,6 +1078,7 @@ class AppContainer(
             workspaceRepository.clearSelection()
             homeWidget.clear()
             savedReads.clear()
+            pushNotifier.clearMessages()
             accountLanguage.onSignedOut()
             loginController.onAccountDeleted(externalErasurePending)
             // ⛔ LAST, AND AFTER `forget()` HAS RETURNED, for the reason given in [signOut].

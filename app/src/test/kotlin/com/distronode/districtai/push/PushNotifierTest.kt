@@ -115,6 +115,35 @@ class PushNotifierTest {
     }
 
     @Test
+    fun `a phone that hides sensitive content shows a message alert without the name`() {
+        notifier.showMessage("ws-1", "msg-1", senderName = "Avery Contract", interrupt = true)
+
+        val notification = posted().single()
+        val hidden = notification.publicVersion
+        assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
+        assertEquals(
+            context.getString(R.string.push_message_title),
+            hidden.extras.getCharSequence(Notification.EXTRA_TITLE).toString(),
+        )
+        assertEquals(AndroidPushNotifier.CHANNEL_URGENT_MESSAGES, hidden.channelId)
+    }
+
+    @Test
+    fun `clearing the messages leaves the ring and the ongoing call`() {
+        notifier.showMessage("ws-1", "msg-1", senderName = "Avery Contract")
+        notifier.showMessage("ws-2", "msg-2")
+        notifier.showIncomingCall("ws-1", "CA1")
+        manager.notify(AndroidPushNotifier.NOTIFICATION_ID_ONGOING_CALL, ongoingCallNotification(context))
+
+        notifier.clearMessages()
+
+        assertEquals(
+            setOf(AndroidPushNotifier.NOTIFICATION_ID_INCOMING_CALL, AndroidPushNotifier.NOTIFICATION_ID_ONGOING_CALL),
+            manager.activeNotifications.map { it.id }.toSet(),
+        )
+    }
+
+    @Test
     fun `constructing the notifier twice does not break the channels`() {
         // ⛔ CHANNELS ARE CREATED ON EVERY CONSTRUCTION RATHER THAN ONCE AT FIRST LAUNCH.
         // `createNotificationChannel` is idempotent — it updates only fields the USER has not

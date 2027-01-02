@@ -29,6 +29,10 @@ internal class RecordingPushNotifier : PushNotifier {
             (if (interrupt) ":interrupt" else "")
     }
 
+    override fun clearMessages() {
+        drawn += "clear"
+    }
+
     override fun showIncomingCall(workspaceId: String, callId: String) {
         drawn += "call:$workspaceId:$callId"
     }
@@ -49,20 +53,23 @@ internal class RecordingPushNotifier : PushNotifier {
  */
 class PushMessageHandlerTest {
 
-    private class Harness(private val signedIn: Boolean = true, private val name: String? = null) {
+    private class Harness(var signedIn: Boolean = true, private val name: String? = null) {
         val notifier = RecordingPushNotifier()
         val calls: MutableList<PushEvent.IncomingCall> = mutableListOf()
         val cancellations: MutableList<PushEvent.RingCancelled> = mutableListOf()
 
         /** Every sender lookup asked for, as `workspaceId/messageId`. */
         val lookups: MutableList<String> = mutableListOf()
+        var duringLookup: () -> Unit = {}
         val handler = PushMessageHandler(
-            signedIn = { signedIn },
+            // ⚠️ `this@Harness`: the bare name is the constructor's parameter here, which never changes.
+            signedIn = { this@Harness.signedIn },
             notifier = notifier,
             onIncomingCall = { calls += it },
             onRingCancelled = { cancellations += it },
             senderName = { workspaceId, messageId ->
                 lookups += "$workspaceId/$messageId"
+                duringLookup()
                 name
             },
         )
@@ -99,6 +106,17 @@ class PushMessageHandlerTest {
         harness.handler.handle(messagePayload())
 
         assertEquals(listOf("message:ws-1:msg-1:name=Avery Contract"), harness.notifier.drawn)
+    }
+
+    @Test
+    fun `a message is not drawn when the sign-out finished while its sender was looked up`() = runTest {
+        val harness = Harness(name = "Avery Contract")
+        harness.duringLookup = { harness.signedIn = false }
+
+        assertNull(harness.handler.handle(messagePayload()))
+
+        assertEquals(listOf("ws-1/msg-1"), harness.lookups)
+        assertEquals(emptyList<String>(), harness.notifier.drawn)
     }
 
     @Test

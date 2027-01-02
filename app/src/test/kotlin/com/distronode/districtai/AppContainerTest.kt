@@ -15,11 +15,13 @@ import com.distronode.districtai.core.data.PreferencesWorkspaceSelectionStore
 import com.distronode.districtai.widget.PreferencesHomeWidgetStore
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.io.File
+import android.app.NotificationManager
 import android.content.Context
 import com.distronode.districtai.core.model.PushRegistrationResponse
 import com.distronode.districtai.core.network.ApiResult
 import com.distronode.districtai.core.network.PushApi
 import com.distronode.districtai.core.network.PushTokenRegisterRequest
+import com.distronode.districtai.push.AndroidPushNotifier
 import com.distronode.districtai.ui.ROBOLECTRIC_SDK
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -362,6 +364,35 @@ class AppContainerTest {
             subject.savedReads.asking(listOf("api", "district", "overview"), "https://example.test/x".toHttpUrl()),
         )
     }
+
+    @Test
+    fun `a completed sign-in takes the last account's message alerts away`() {
+        // ⛔ A session the service ended has no sign-out, so its alerts are still in the shade.
+        val subject = container(realScope())
+        AndroidPushNotifier(context).showMessage("ws-1", "msg-1", senderName = "Avery Contract")
+
+        subject.onSignedIn()
+
+        assertEquals(0, postedNotifications())
+    }
+
+    @Test
+    fun `sign-out takes the message alerts away`() {
+        // ⛔ One may name a customer, and the next person to hold this phone may be somebody else.
+        val subject = container(realScope())
+        AndroidPushNotifier(context).showMessage("ws-1", "msg-1", senderName = "Avery Contract")
+        assertEquals(1, postedNotifications())
+
+        subject.signOut()
+        awaitEpoch(subject, 1)
+
+        assertEquals(0, postedNotifications())
+    }
+
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+
+    private fun postedNotifications(): Int =
+        context.getSystemService(NotificationManager::class.java).activeNotifications.size
 
     @Test
     fun `the widget records no count while a saved copy is on screen`() {

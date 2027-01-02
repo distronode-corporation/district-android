@@ -23,6 +23,7 @@ import com.distronode.districtai.widget.PreferencesHomeWidgetStore
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.io.File
 import com.distronode.districtai.push.AndroidPushNotifier
+import com.distronode.districtai.push.AnswerTokens
 import com.distronode.districtai.ui.ROBOLECTRIC_SDK
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -111,7 +112,8 @@ class AppContainerDeletionTest {
             "https://example.test/api/district/overview".toHttpUrl(),
         )!!.answered("{}")
         val context = ApplicationProvider.getApplicationContext<Context>()
-        AndroidPushNotifier(context).showMessage("ws-1", "msg-1", senderName = "Avery Contract")
+        AndroidPushNotifier(context, answerTokens = AnswerTokens())
+            .showMessage("ws-1", "msg-1", senderName = "Avery Contract")
         val before = subject.sessionSignal.epoch.value
 
         subject.finishDeletedAccount(externalErasurePending = true)

@@ -22,6 +22,7 @@ import com.distronode.districtai.core.network.ApiResult
 import com.distronode.districtai.core.network.PushApi
 import com.distronode.districtai.core.network.PushTokenRegisterRequest
 import com.distronode.districtai.push.AndroidPushNotifier
+import com.distronode.districtai.push.AnswerTokens
 import com.distronode.districtai.ui.ROBOLECTRIC_SDK
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -369,7 +370,8 @@ class AppContainerTest {
     fun `a completed sign-in takes the last account's message alerts away`() {
         // ⛔ A session the service ended has no sign-out, so its alerts are still in the shade.
         val subject = container(realScope())
-        AndroidPushNotifier(context).showMessage("ws-1", "msg-1", senderName = "Avery Contract")
+        AndroidPushNotifier(context, answerTokens = AnswerTokens())
+            .showMessage("ws-1", "msg-1", senderName = "Avery Contract")
 
         subject.onSignedIn()
 
@@ -380,7 +382,8 @@ class AppContainerTest {
     fun `sign-out takes the message alerts away`() {
         // ⛔ One may name a customer, and the next person to hold this phone may be somebody else.
         val subject = container(realScope())
-        AndroidPushNotifier(context).showMessage("ws-1", "msg-1", senderName = "Avery Contract")
+        AndroidPushNotifier(context, answerTokens = AnswerTokens())
+            .showMessage("ws-1", "msg-1", senderName = "Avery Contract")
         assertEquals(1, postedNotifications())
 
         subject.signOut()

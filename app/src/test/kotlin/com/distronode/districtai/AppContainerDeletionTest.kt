@@ -18,6 +18,7 @@ import com.distronode.districtai.core.network.ApiResult
 import com.distronode.districtai.core.network.PushApi
 import com.distronode.districtai.core.network.PushTokenRegisterRequest
 import com.distronode.districtai.core.network.testing.FakeAccountApi
+import com.distronode.districtai.core.network.testing.FakeDistrictApi
 import com.distronode.districtai.core.data.PreferencesWorkspaceSelectionStore
 import com.distronode.districtai.widget.PreferencesHomeWidgetStore
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -93,11 +94,13 @@ class AppContainerDeletionTest {
         val store = Store()
         val revoke = Revoke()
         val push = Push()
+        val api = FakeDistrictApi().apply { sendResult = ApiResult.HttpFailure(status = 502, message = "") }
         val subject = AppContainer(
             ApplicationProvider.getApplicationContext(),
             appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
             seams = AppContainerSeams(
                 accountApi = FakeAccountApi(),
+                districtApi = api,
                 tokenStore = store,
                 revokeApi = revoke,
                 pushApi = push,
@@ -114,6 +117,8 @@ class AppContainerDeletionTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         AndroidPushNotifier(context, answerTokens = AnswerTokens())
             .showMessage("ws-1", "msg-1", senderName = "Avery Contract")
+        fun reply() = runBlocking { subject.inboxRepository.send("ws-1", "+14165550142", "Thanks!", "sms") }
+        reply()
         val before = subject.sessionSignal.epoch.value
 
         subject.finishDeletedAccount(externalErasurePending = true)
@@ -138,6 +143,8 @@ class AppContainerDeletionTest {
             0,
             context.getSystemService(NotificationManager::class.java).activeNotifications.size,
         )
+        reply()
+        assertEquals("the lost reply's key is gone", 2, api.sends.map { it.idempotencyKey }.toSet().size)
         assertTrue("nothing to revoke: the account and its sessions are gone", revoke.presented.isEmpty())
         assertNull("and nothing left in the outbox for later launches", store.pendingRevoke)
         assertTrue("no device row left to unregister", "unregister" !in push.calls)

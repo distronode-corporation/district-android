@@ -4,6 +4,7 @@
 
 package com.distronode.districtai.core.data
 
+import com.distronode.districtai.core.model.MessageDraft
 import com.distronode.districtai.core.model.SendMessageRequest
 import com.distronode.districtai.core.model.TimelineEvent
 import com.distronode.districtai.core.network.ApiResult
@@ -11,6 +12,9 @@ import com.distronode.districtai.core.network.RefreshNotSentException
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
+
+/** Whom a message goes to. ⛔ WITH ITS WORKSPACE: two of them can have the same customer. */
+data class Recipient(val workspaceId: String, val to: String)
 
 /**
  * The idempotency keys of the messages that are not known to have gone out.
@@ -27,9 +31,10 @@ import java.util.UUID
  * same words in the thread are a colleague's.
  *
  * ⚠️ HELD BY THE REPOSITORY, NOT BY A ViewModel: a thread left and opened again has its words back
- * from the draft, and sending them is still the same retry.
+ * from the draft, and sending them is still the same retry. ⛔ So it is one for every workspace, and
+ * is asked about a [Recipient], never about an address alone. It ends with the account: see [forget].
  */
-internal class MessageRetryKeys(private val now: () -> Instant = Instant::now) {
+class MessageRetryKeys internal constructor(private val now: () -> Instant = Instant::now) {
 
     /**
      * @param first when the first attempt went.
@@ -54,18 +59,18 @@ internal class MessageRetryKeys(private val now: () -> Instant = Instant::now) {
      */
     private val goneOut = mutableMapOf<SendMessageRequest, Instant>()
 
-    /** The thread read last: the address it replies to, and its events. */
-    private var shown: Pair<String, Set<String>> = "" to emptySet()
+    /** The thread read last: whom it replies to, and its events. */
+    private var shown: Pair<Recipient, Set<String>>? = null
 
     /** [message] with the key its earlier attempts had, or a new one. */
     @Synchronized
-    fun keyed(message: SendMessageRequest): SendMessageRequest {
+    internal fun keyed(message: SendMessageRequest): SendMessageRequest {
         val at = now()
         val sent = pending.remove(message)?.takeIf { it.isKept(at) }?.copy(failed = null)
             ?: Sent(
                 key = UUID.randomUUID().toString(),
                 first = at,
-                seen = shown.second.takeIf { shown.first == message.to }.orEmpty(),
+                seen = shown?.takeIf { it.first == message.recipient }?.second.orEmpty(),
             )
         if (pending.size == KEPT) pending -= pending.keys.first()
         pending[message] = sent
@@ -74,7 +79,7 @@ internal class MessageRetryKeys(private val now: () -> Instant = Instant::now) {
 
     /** What the send of [keyed] came to. */
     @Synchronized
-    fun answered(keyed: SendMessageRequest, result: ApiResult<*>) {
+    internal fun answered(keyed: SendMessageRequest, result: ApiResult<*>) {
         val message = keyed.copy(idempotencyKey = null)
         val sent = pending[message]?.takeIf { it.key == keyed.idempotencyKey } ?: return
         if (result !is ApiResult.Failure || result.code() == UNCONFIRMED) {
@@ -86,26 +91,27 @@ internal class MessageRetryKeys(private val now: () -> Instant = Instant::now) {
     }
 
     /**
-     * Whether a message to [to] that failed with [failure] may have gone out all the same, by this
-     * attempt or an earlier one. The thread is read again then.
+     * Whether a message to [recipient] that failed with [failure] may have gone out all the same, by
+     * this attempt or an earlier one. ⛔ The thread is read again then, before anything else is sent.
      */
     @Synchronized
-    fun mayHaveGone(to: String, failure: ApiResult.Failure): Boolean =
+    fun mayHaveGone(recipient: Recipient, failure: ApiResult.Failure): Boolean =
         failure.code() == UNCONFIRMED || failure.mayHaveGone() ||
-            pending.entries.lastOrNull { it.key.to == to }?.value?.maybeSent == true
+            pending.entries.lastOrNull { it.key.recipient == recipient }?.value?.maybeSent == true
 
     /**
-     * Looks in [events], the thread that reaches [to] read again, for the messages that failed: those
-     * in it went out, only their answer was lost, and their keys end. One still on its way is left to
-     * its own answer.
+     * Looks in [events], the thread that reaches [recipient] read again, for the messages that failed:
+     * those in it went out, only their answer was lost, and their keys end. One still on its way is left
+     * to its own answer.
      */
     @Synchronized
-    fun wentOut(to: String, events: List<TimelineEvent>): WentOut {
+    fun wentOut(recipient: Recipient, events: List<TimelineEvent>): WentOut {
         val at = now()
-        shown = to to events.mapTo(mutableSetOf()) { it.id }
-        val latest = pending.keys.lastOrNull { it.to == to }
+        shown = recipient to events.mapTo(mutableSetOf()) { it.id }
+        val latest = pending.keys.lastOrNull { it.recipient == recipient }
         val gone = pending.filter { (message, sent) ->
-            message.to == to && sent.failed != null && sent.maybeSent && events.any { it.isIt(message, sent) }
+            message.recipient == recipient && sent.failed != null && sent.maybeSent &&
+                events.any { it.isIt(message, sent) }
         }
         pending -= gone.keys
         val kept = gone.filterValues { it.isKept(at) }
@@ -115,25 +121,37 @@ internal class MessageRetryKeys(private val now: () -> Instant = Instant::now) {
     }
 
     /**
-     * Whether the draft of the thread that reaches [to], [body] with [mediaUrls], is a message that went
-     * out after all. ⛔ It was saved when the message had failed, and is not there to be sent again.
+     * Whether [draft], of the thread that reaches [recipient], is a message that went out after all. ⛔ It
+     * was saved when the message had failed: it is not put back, or it is sent twice.
      */
     @Synchronized
-    fun isGoneOut(to: String, body: String, mediaUrls: List<String>): Boolean {
+    fun isGoneOut(recipient: Recipient, draft: MessageDraft): Boolean {
         val at = now()
         return goneOut.any { (message, failed) ->
-            message.to == to && message.templateId == null &&
-                message.body.trim() == body.trim() && message.mediaUrls == mediaUrls && failed.isRetry(at)
+            message.recipient == recipient && message.templateId == null &&
+                message.body.trim() == draft.body.trim() && message.mediaUrls == draft.mediaUrls &&
+                failed.isRetry(at)
         }
     }
 
     /**
-     * Something is written to [to]: a draft saved from here on is a new message, also with the same
-     * words.
+     * Something is written to [recipient]: a draft saved from here on is a new message, also with the
+     * same words.
      */
     @Synchronized
-    fun writtenTo(to: String) {
-        goneOut.keys.removeAll { it.to == to }
+    fun writtenTo(recipient: Recipient) {
+        goneOut.keys.removeAll { it.recipient == recipient }
+    }
+
+    /**
+     * Forget them all. ⛔ AT EVERY SIGN-IN AND SIGN-OUT: with the old key, the next person's reply with
+     * the same words would count as the last one's.
+     */
+    @Synchronized
+    fun forget() {
+        pending.clear()
+        goneOut.clear()
+        shown = null
     }
 
     /** Whether the same content is still a retry [at] this time. */
@@ -152,24 +170,7 @@ internal class MessageRetryKeys(private val now: () -> Instant = Instant::now) {
     /** ⚠️ Not one still waiting, which may yet be refused, nor one that was not delivered. */
     private val TimelineEvent.hasLeft: Boolean get() = direction == "outbound" && status !in NOT_LEFT
 
-    /**
-     * ⛔ A REFUSAL, AND A REQUEST THAT WAS NEVER SENT, SENT NOTHING. Anything else lost the answer.
-     *
-     * ⚠️ EXCEPT [IN_PROGRESS]: an earlier attempt is still being sent.
-     */
-    private fun ApiResult.Failure.mayHaveGone(): Boolean = when (this) {
-        is ApiResult.HttpFailure -> status >= SERVER_ERROR || code == IN_PROGRESS
-        is ApiResult.NetworkFailure -> cause !is RefreshNotSentException
-        is ApiResult.RegionsDegraded, is ApiResult.DecodeFailure -> true
-        is ApiResult.Unauthorized, is ApiResult.Forbidden,
-        is ApiResult.NotFound, is ApiResult.RateLimited,
-        -> false
-    }
-
     private companion object {
-        const val SERVER_ERROR = 500
-        const val IN_PROGRESS = "message_send_in_progress"
-        const val UNCONFIRMED = "message_send_unconfirmed"
         val NOT_LEFT = setOf("queued", "failed", "undelivered")
 
         /** How many are kept: only the newest are likely to be sent again. */
@@ -181,10 +182,33 @@ internal class MessageRetryKeys(private val now: () -> Instant = Instant::now) {
     }
 }
 
+private const val SERVER_ERROR = 500
+private const val IN_PROGRESS = "message_send_in_progress"
+private const val UNCONFIRMED = "message_send_unconfirmed"
+
+private val SendMessageRequest.recipient: Recipient get() = Recipient(workspaceId, to)
+
+/**
+ * ⛔ THE SAME FILES, NOT AS MANY: another picture with the same words is another message. The thread has
+ * the addresses a message was sent with, as they were sent and in that order.
+ */
 private fun TimelineEvent.says(message: SendMessageRequest): Boolean =
-    body.trim() == message.body.trim() &&
-        mediaUrls.size == message.mediaUrls.size &&
+    body.trim() == message.body.trim() && mediaUrls == message.mediaUrls &&
         (message.subject == null || subject == message.subject)
+
+/**
+ * ⛔ A REFUSAL, AND A REQUEST THAT WAS NEVER SENT, SENT NOTHING. Anything else lost the answer.
+ *
+ * ⚠️ EXCEPT [IN_PROGRESS]: an earlier attempt is still being sent.
+ */
+private fun ApiResult.Failure.mayHaveGone(): Boolean = when (this) {
+    is ApiResult.HttpFailure -> status >= SERVER_ERROR || code == IN_PROGRESS
+    is ApiResult.NetworkFailure -> cause !is RefreshNotSentException
+    is ApiResult.RegionsDegraded, is ApiResult.DecodeFailure -> true
+    is ApiResult.Unauthorized, is ApiResult.Forbidden,
+    is ApiResult.NotFound, is ApiResult.RateLimited,
+    -> false
+}
 
 private fun ApiResult.Failure.code(): String? = (this as? ApiResult.HttpFailure)?.code
 

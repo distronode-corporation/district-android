@@ -5,6 +5,7 @@
 package com.distronode.districtai
 
 import com.distronode.districtai.core.network.testing.FakeAccountApi
+import com.distronode.districtai.core.network.testing.FakeDistrictApi
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.distronode.districtai.core.auth.PersistedSession
@@ -19,6 +20,7 @@ import android.app.NotificationManager
 import android.content.Context
 import com.distronode.districtai.core.model.PushRegistrationResponse
 import com.distronode.districtai.core.network.ApiResult
+import com.distronode.districtai.core.network.DistrictApi
 import com.distronode.districtai.core.network.PushApi
 import com.distronode.districtai.core.network.PushTokenRegisterRequest
 import com.distronode.districtai.push.AndroidPushNotifier
@@ -68,7 +70,10 @@ class AppContainerTest {
     @get:Rule
     val mainDispatcher = MainDispatcherRule(dispatcher)
 
-    private fun container(scope: CoroutineScope = CoroutineScope(SupervisorJob() + dispatcher)) =
+    private fun container(
+        scope: CoroutineScope = CoroutineScope(SupervisorJob() + dispatcher),
+        districtApi: DistrictApi? = null,
+    ) =
         AppContainer(
             ApplicationProvider.getApplicationContext(),
             appScope = scope,
@@ -78,6 +83,7 @@ class AppContainerTest {
             // registrar's five-second bound, which is the same order of magnitude as this class's
             // own await timeout.
             seams = AppContainerSeams(
+                districtApi = districtApi,
                 pushApi = RecordingPushApi(),
                 pushTokenSource = { null },
                 accountApi = FakeAccountApi(),
@@ -390,6 +396,25 @@ class AppContainerTest {
         awaitEpoch(subject, 1)
 
         assertEquals(0, postedNotifications())
+    }
+
+    @Test
+    fun `a sign-in and a sign-out forget the replies whose answer was lost`() {
+        // ⛔ With the old key, the next person's reply with the same words would count as the last one's.
+        val api = FakeDistrictApi().apply { sendResult = ApiResult.HttpFailure(status = 502, message = "") }
+        val subject = container(realScope(), api)
+        fun reply() = runBlocking { subject.inboxRepository.send("ws-1", "+14165550142", "Thanks!", "sms") }
+
+        repeat(2) { reply() }
+        subject.onSignedIn()
+        reply()
+        subject.signOut()
+        awaitEpoch(subject, 1)
+        reply()
+
+        val keys = api.sends.map { it.idempotencyKey }
+        assertEquals("a retry keeps its key", keys[0], keys[1])
+        assertEquals("the first one's, and one for each start", 3, keys.toSet().size)
     }
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()

@@ -6,6 +6,7 @@ package com.distronode.districtai.ui.inbox
 
 import com.distronode.districtai.core.data.ComposerRepository
 import com.distronode.districtai.core.data.InboxRepository
+import com.distronode.districtai.core.data.Recipient
 import com.distronode.districtai.core.data.WentOut
 import com.distronode.districtai.core.data.WhatsAppRepository
 import com.distronode.districtai.core.model.CHANNEL_INSTAGRAM
@@ -306,7 +307,7 @@ class ReplyChannels(
                         sheet = latest.sheet.copy(sending = false, failure = result.toFailureText()),
                     )
                     // ⛔ It may have gone out though its answer was lost: the thread says.
-                    if (services.inbox.mayHaveGone(to, result)) onTemplateSent()
+                    if (services.inbox.retries.mayHaveGone(Recipient(workspaceId, to), result)) onTemplateSent()
                 }
             }
         }
@@ -319,7 +320,7 @@ class ReplyChannels(
     fun wentOut(events: List<TimelineEvent>): WentOut {
         val current = _state.value
         val to = current.selected?.to ?: return WentOut(emptySet(), latest = false)
-        val out = services.inbox.wentOut(to, events)
+        val out = services.inbox.retries.wentOut(Recipient(workspaceId, to), events)
         if (out.messages.any { current.sheet.isOf(it) }) _state.value = current.copy(sheet = TemplateSheetState())
         return out
     }

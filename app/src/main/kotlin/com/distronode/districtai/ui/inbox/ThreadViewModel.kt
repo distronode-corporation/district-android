@@ -13,6 +13,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import com.distronode.districtai.R
 import com.distronode.districtai.core.data.ComposerRepository
 import com.distronode.districtai.core.data.InboxRepository
+import com.distronode.districtai.core.data.Recipient
 import com.distronode.districtai.core.model.ReplyTarget
 import com.distronode.districtai.core.model.SendMessageRequest
 import com.distronode.districtai.core.model.TimelineEvent
@@ -318,7 +319,7 @@ class ThreadViewModel(
      * otherwise never save at all.
      */
     fun onComposerChange(text: String) {
-        channels.state.value.selected?.let { repository.writtenTo(it.to) }
+        channels.state.value.selected?.let { repository.retries.writtenTo(Recipient(target.workspaceId, it.to)) }
         savedState[KEY_COMPOSER] = text
         autosaveJob?.cancel()
         autosaveJob = viewModelScope.launch {
@@ -412,7 +413,7 @@ class ThreadViewModel(
                         )
                     }
                     // ⛔ It may have gone out though its answer was lost: the thread says.
-                    if (repository.mayHaveGone(recipient.to, result)) load()
+                    if (repository.retries.mayHaveGone(Recipient(target.workspaceId, recipient.to), result)) load()
                 }
             }
         }
@@ -539,7 +540,8 @@ class ThreadViewModel(
             val draft = (result as? ApiResult.Success)?.value ?: return@launch
             if (composerText.value.isNotBlank()) return@launch
             // ⛔ The words of a reply that went out after all are not there to be sent again.
-            if (channels.state.value.selected?.let { repository.isGoneOut(it.to, draft) } == true) {
+            val recipient = channels.state.value.selected?.let { Recipient(target.workspaceId, it.to) }
+            if (recipient != null && repository.retries.isGoneOut(recipient, draft)) {
                 composer.deleteDraft(target.workspaceId, target.threadKey)
                 return@launch
             }

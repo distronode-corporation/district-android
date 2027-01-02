@@ -4,6 +4,7 @@
 
 package com.distronode.districtai.core.data
 
+import com.distronode.districtai.core.model.MessageDraft
 import com.distronode.districtai.core.model.SendMessageRequest
 import com.distronode.districtai.core.model.TimelineEvent
 import com.distronode.districtai.core.network.ApiResult
@@ -29,6 +30,10 @@ class MessageRetryKeysTest {
     private val hello = SendMessageRequest(workspaceId = "ws-1", to = TO, body = "Hello", channel = "sms")
     private val lost = ApiResult.NetworkFailure(IOException("x"))
     private val nothing = WentOut(emptySet(), latest = false)
+    private val draft = MessageDraft(body = "Hello")
+
+    private val customer = Recipient("ws-1", TO)
+    private val another = Recipient("ws-1", "+14165550143")
 
     private fun at(seconds: Long) {
         time = start.plusSeconds(seconds)
@@ -83,7 +88,7 @@ class MessageRetryKeysTest {
             val keys = MessageRetryKeys { time }
             val sent = keys.keyed(hello)
             keys.answered(sent, failure)
-            assertEquals("$failure", mayHaveGone, keys.mayHaveGone(TO, failure))
+            assertEquals("$failure", mayHaveGone, keys.mayHaveGone(customer, failure))
             assertEquals("$failure", isKept, keys.keyed(hello) == sent)
         }
         val sent = keys.keyed(hello)
@@ -95,16 +100,16 @@ class MessageRetryKeysTest {
     fun `a refusal after a lost answer leaves the first one unsure`() {
         fail()
         fail(failure = ApiResult.Forbidden("no"))
-        assertTrue(keys.mayHaveGone(TO, ApiResult.Forbidden("no")))
-        assertFalse("another person's", keys.mayHaveGone(OTHER, ApiResult.Forbidden("no")))
-        assertEquals(WentOut(setOf(hello), latest = true), keys.wentOut(TO, listOf(event())))
+        assertTrue(keys.mayHaveGone(customer, ApiResult.Forbidden("no")))
+        assertFalse("another person's", keys.mayHaveGone(another, ApiResult.Forbidden("no")))
+        assertEquals(WentOut(setOf(hello), latest = true), keys.wentOut(customer, listOf(event())))
     }
 
     @Test
     fun `only the message itself, new in the thread and gone out, ends its key`() {
-        keys.wentOut(TO, listOf(event("m-1", seconds = 0)))
+        keys.wentOut(customer, listOf(event("m-1", seconds = 0)))
         val sent = keys.keyed(hello)
-        assertEquals("on its way", nothing, keys.wentOut(TO, listOf(event())))
+        assertEquals("on its way", nothing, keys.wentOut(customer, listOf(event())))
         // The thread read meanwhile is not what it held when the message went.
         keys.answered(sent, lost)
         val others = listOf(
@@ -119,12 +124,12 @@ class MessageRetryKeysTest {
             event().copy(status = "failed"),
             event().copy(status = "undelivered"),
         )
-        for (other in others) assertEquals("$other", nothing, keys.wentOut(TO, listOf(other)))
-        assertEquals("another thread", nothing, keys.wentOut(OTHER, listOf(event())))
+        for (other in others) assertEquals("$other", nothing, keys.wentOut(customer, listOf(other)))
+        assertEquals("another thread", nothing, keys.wentOut(another, listOf(event())))
         assertEquals(sent, keys.keyed(hello))
         keys.answered(sent, lost)
 
-        assertEquals(WentOut(setOf(hello), latest = true), keys.wentOut(TO, listOf(event())))
+        assertEquals(WentOut(setOf(hello), latest = true), keys.wentOut(customer, listOf(event())))
         assertNotEquals(sent, keys.keyed(hello))
     }
 
@@ -133,21 +138,61 @@ class MessageRetryKeysTest {
         val mail = hello.copy(channel = "email", subject = "Friday")
         fail(mail)
         val event = event().copy(type = "email", subject = "Monday")
-        assertEquals(nothing, keys.wentOut(TO, listOf(event)))
-        assertEquals(WentOut(setOf(mail), latest = true), keys.wentOut(TO, listOf(event.copy(subject = "Friday"))))
+        assertEquals(nothing, keys.wentOut(customer, listOf(event)))
+        val sent = event.copy(subject = "Friday")
+        assertEquals(WentOut(setOf(mail), latest = true), keys.wentOut(customer, listOf(sent)))
+    }
+
+    @Test
+    fun `a picture is told by its address, not by how many there are`() {
+        val picture = hello.copy(mediaUrls = listOf("https://example.com/a.png"))
+        fail(picture)
+        val other = event().copy(mediaUrls = listOf("https://example.com/b.png"))
+        assertEquals(nothing, keys.wentOut(customer, listOf(other)))
+        val sent = event().copy(mediaUrls = picture.mediaUrls)
+        assertEquals(WentOut(setOf(picture), latest = true), keys.wentOut(customer, listOf(sent)))
+    }
+
+    @Test
+    fun `the same customer in another workspace is somebody else`() {
+        val elsewhere = Recipient("ws-2", TO)
+        keys.wentOut(elsewhere, listOf(event()))
+        fail()
+        assertFalse(keys.mayHaveGone(elsewhere, ApiResult.Forbidden("no")))
+        assertEquals(nothing, keys.wentOut(elsewhere, listOf(event())))
+
+        assertEquals(WentOut(setOf(hello), latest = true), keys.wentOut(customer, listOf(event())))
+        assertFalse(keys.isGoneOut(elsewhere, draft))
+        keys.writtenTo(elsewhere)
+        assertTrue(keys.isGoneOut(customer, draft))
+    }
+
+    @Test
+    fun `nothing is left once they are forgotten`() {
+        fail()
+        keys.wentOut(customer, listOf(event()))
+        val bye = hello.copy(body = "Bye")
+        val key = fail(bye)
+        assertTrue(keys.isGoneOut(customer, draft))
+
+        keys.forget()
+
+        assertFalse(keys.isGoneOut(customer, draft))
+        assertFalse(keys.mayHaveGone(customer, ApiResult.Forbidden("no")))
+        assertNotEquals(key, keys.keyed(bye).idempotencyKey)
     }
 
     @Test
     fun `a message refused outright is not looked for`() {
         fail(failure = ApiResult.Forbidden("no"))
-        assertEquals(nothing, keys.wentOut(TO, listOf(event())))
+        assertEquals(nothing, keys.wentOut(customer, listOf(event())))
     }
 
     @Test
     fun `one found after ten minutes is over, but words written since are another message`() {
         val key = fail()
         at(601)
-        assertEquals(WentOut(emptySet(), latest = true), keys.wentOut(TO, listOf(event())))
+        assertEquals(WentOut(emptySet(), latest = true), keys.wentOut(customer, listOf(event())))
         assertNotEquals(key, keys.keyed(hello).idempotencyKey)
     }
 
@@ -155,40 +200,40 @@ class MessageRetryKeysTest {
     fun `the draft of a message found gone out is known for ten minutes, until something is written`() {
         val media = listOf("https://example.com/a.png")
         fail()
-        keys.wentOut(TO, listOf(event()))
+        keys.wentOut(customer, listOf(event()))
 
-        assertTrue(keys.isGoneOut(TO, "${hello.body} ", emptyList()))
-        assertFalse(keys.isGoneOut(OTHER, hello.body, emptyList()))
-        assertFalse(keys.isGoneOut(TO, "Bye", emptyList()))
-        assertFalse(keys.isGoneOut(TO, hello.body, media))
-        keys.writtenTo(OTHER)
+        assertTrue(keys.isGoneOut(customer, draft.copy(body = "Hello ")))
+        assertFalse(keys.isGoneOut(another, draft))
+        assertFalse(keys.isGoneOut(customer, draft.copy(body = "Bye")))
+        assertFalse(keys.isGoneOut(customer, draft.copy(mediaUrls = media)))
+        keys.writtenTo(another)
         at(600)
-        assertTrue(keys.isGoneOut(TO, hello.body, emptyList()))
+        assertTrue(keys.isGoneOut(customer, draft))
         at(601)
-        assertFalse(keys.isGoneOut(TO, hello.body, emptyList()))
-        keys.wentOut(TO, emptyList())
+        assertFalse(keys.isGoneOut(customer, draft))
+        keys.wentOut(customer, emptyList())
         at(0)
-        assertFalse("and is forgotten then", keys.isGoneOut(TO, hello.body, emptyList()))
+        assertFalse("and is forgotten then", keys.isGoneOut(customer, draft))
 
         fail()
-        keys.wentOut(TO, listOf(event()))
-        keys.writtenTo(TO)
-        assertFalse(keys.isGoneOut(TO, hello.body, emptyList()))
+        keys.wentOut(customer, listOf(event()))
+        keys.writtenTo(customer)
+        assertFalse(keys.isGoneOut(customer, draft))
     }
 
     @Test
     fun `a template found gone out is nobody's draft`() {
         val template = hello.copy(templateId = "t-1", templateVariables = listOf("Ada"))
         fail(template)
-        keys.wentOut(TO, listOf(event()))
-        assertFalse(keys.isGoneOut(TO, hello.body, emptyList()))
+        keys.wentOut(customer, listOf(event()))
+        assertFalse(keys.isGoneOut(customer, draft))
     }
 
     @Test
     fun `an earlier message found does not clear the failure of the latest one`() {
         fail()
         fail(hello.copy(body = "Bye"))
-        assertEquals(WentOut(setOf(hello), latest = false), keys.wentOut(TO, listOf(event())))
+        assertEquals(WentOut(setOf(hello), latest = false), keys.wentOut(customer, listOf(event())))
     }
 
     @Test
@@ -200,6 +245,5 @@ class MessageRetryKeysTest {
 
     private companion object {
         const val TO = "+14165550142"
-        const val OTHER = "+14165550143"
     }
 }

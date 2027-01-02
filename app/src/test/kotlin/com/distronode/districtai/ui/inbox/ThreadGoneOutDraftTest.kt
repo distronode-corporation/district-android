@@ -52,10 +52,10 @@ class ThreadGoneOutDraftTest {
     private val services =
         ThreadServices(InboxRepository(api), ComposerRepository(api), WhatsAppRepository(FakeWhatsAppApi()))
 
-    private fun open() = ThreadViewModel(
+    private fun open(workspaceId: String = "ws-1") = ThreadViewModel(
         services = services,
         target = ThreadTarget(
-            workspaceId = "ws-1",
+            workspaceId = workspaceId,
             contactId = "c1",
             address = TO,
             threadKey = "contact:c1",
@@ -123,6 +123,21 @@ class ThreadGoneOutDraftTest {
         vm.onComposerChange(WORDS)
         advanceUntilIdle()
         assertEquals(WORDS, open().also { advanceUntilIdle() }.composerText.value)
+        assertTrue(api.draftDeletes.isEmpty())
+    }
+
+    /** ⛔ Two workspaces can have the same customer, and only one of the two replies went out. */
+    @Test
+    fun `the same words to the same customer in another workspace are kept`() = runTest(dispatcher) {
+        loseReply()
+        open()
+        advanceUntilIdle()
+        api.draftDeletes.clear()
+
+        val vm = open("ws-2")
+        advanceUntilIdle()
+
+        assertEquals(WORDS, vm.composerText.value)
         assertTrue(api.draftDeletes.isEmpty())
     }
 

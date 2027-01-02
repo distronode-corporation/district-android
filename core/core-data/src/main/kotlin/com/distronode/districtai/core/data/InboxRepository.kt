@@ -7,7 +7,6 @@ package com.distronode.districtai.core.data
 import com.distronode.districtai.core.model.CHANNEL_WHATSAPP
 import com.distronode.districtai.core.model.ConversationSummary
 import com.distronode.districtai.core.model.MarkReadRequest
-import com.distronode.districtai.core.model.MessageDraft
 import com.distronode.districtai.core.model.SendMessageRequest
 import com.distronode.districtai.core.model.TimelineEvent
 import com.distronode.districtai.core.model.WhatsAppTemplate
@@ -37,7 +36,8 @@ import com.distronode.districtai.core.network.DistrictApi
  */
 class InboxRepository(private val api: DistrictApi) {
 
-    private val retries = MessageRetryKeys()
+    /** The replies whose answer was lost: what the thread, read again, says of them. */
+    val retries: MessageRetryKeys = MessageRetryKeys()
 
     /**
      * The Inbox list, plus whether it is complete.
@@ -204,21 +204,6 @@ class InboxRepository(private val api: DistrictApi) {
         retries.answered(request, answer)
         return answer
     }
-
-    /**
-     * Whether a message to [to] that failed with [failure] may have gone out all the same. ⛔ The thread
-     * is read again then, before anything else is sent.
-     */
-    fun mayHaveGone(to: String, failure: ApiResult.Failure): Boolean = retries.mayHaveGone(to, failure)
-
-    /** The messages to [to] that failed and that its thread, read again, shows gone out in [events]. */
-    fun wentOut(to: String, events: List<TimelineEvent>): WentOut = retries.wentOut(to, events)
-
-    /** Whether a draft to [to] is a message found gone out: ⛔ it is not put back, or it is sent twice. */
-    fun isGoneOut(to: String, draft: MessageDraft): Boolean = retries.isGoneOut(to, draft.body, draft.mediaUrls)
-
-    /** Something is written to [to], so a draft from here on is a new message. */
-    fun writtenTo(to: String) = retries.writtenTo(to)
 
     /**
      * Mark a thread read.

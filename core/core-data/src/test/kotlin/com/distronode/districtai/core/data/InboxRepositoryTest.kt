@@ -346,8 +346,7 @@ class InboxRepositoryTest {
         assertEquals(36, first?.length)
         assertEquals(first, second)
         assertNotEquals(first, other)
-        assertTrue(repository.mayHaveGone("+1416", ApiResult.Forbidden("no")))
-        assertEquals(WentOut(emptySet(), latest = false), repository.wentOut("+1416", emptyList()))
+        assertTrue(repository.retries.mayHaveGone(Recipient("ws-1", "+1416"), ApiResult.Forbidden("no")))
     }
 
     // ── Mark read ────────────────────────────────────────────────────────────

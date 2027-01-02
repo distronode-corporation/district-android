@@ -1,15 +1,15 @@
 {
-  "signed_off_by": "Sean Dean, 2026-12-26: the 21 French strings new or changed since the last sign-off (15 in l10n/android.toml, 6 in l10n/api_errors.toml).",
-  "release": "v3.5.0",
-  "commit": "a02d294cb3aed6c30226856aa874431055619223",
+  "signed_off_by": "Sean Dean, 2027-01-01: the 34 French strings new or changed since the last sign-off (2 in l10n/android.toml, 30 in l10n/api_errors.toml, 2 in l10n/wire_labels.toml).",
+  "release": "v3.5.1",
+  "commit": "cb89679c3d1daca46dbe86a9700f1b53c3524e2a",
   "catalogs": [
     {
       "path": "l10n/android.toml",
-      "sha256": "1f9c74fc883015500ea424ae233d09057be7b09957898bf09a40fb15822897cf"
+      "sha256": "27927167146fbee7813a58763c271b8ee1dc5cf82199ae42494b0f1d73037f02"
     },
     {
       "path": "l10n/api_errors.toml",
-      "sha256": "920026ca8a3828a6a7ec48a1922243b2e777dde55a21e5ae6a77c658a4790842"
+      "sha256": "b00983f57ee0ed988da8d475168fd5ce31aac96faa5a9339bf023be0161003fe"
     },
     {
       "path": "l10n/numbers.toml",
@@ -21,7 +21,7 @@
     },
     {
       "path": "l10n/wire_labels.toml",
-      "sha256": "6eda478629f2c4e70b2c5835f859cacaa6c3ca62c22b672d41ab311287883f06"
+      "sha256": "b0ffd8141f51d3f5cee084cabe34575b424393e9916b79236da30e133b7816c5"
     }
   ]
 }

@@ -8,8 +8,25 @@ the app's `versionName`; the `versionCode` Google Play sees is derived from the 
 
 ## [Unreleased]
 
-### Changed
+## [3.5.1] - 2027-01-02
 
+### Fixed
+
+- Inbox: a reply sent again after a lost connection no longer arrives twice.
+- Inbox: the reason a reply failed stays on the screen.
+- Message alerts go away when you sign out.
+- Phone numbers: one-time passcodes and the A2P registration wait for each other when an answer is lost.
+- HQ by voice: a change whose answer was lost no longer shows as failed.
+- Errors and workflow steps say more clearly what happened.
+
+### Detail
+
+Google Play showed the notes above; this is what they cover.
+
+#### Changed
+
+- Components: Sentry 8.68.0 to 8.69.0, AndroidX Core 1.19.1 to 1.20.0 and AndroidX Fragment 1.9.1 to
+  1.9.2.
 - Contracts: the error catalog has 27 more codes, in English and French: 19 for hosted mail (drafts,
   files, recipients and sending), four for a carrier registration (already submitted, not confirmed
   yet, filed but not updated here, and one the connected carrier account has no records of), two for
@@ -22,16 +39,18 @@ the app's `versionName`; the `versionCode` Google Play sees is derived from the 
 - A workflow step that was not sent because of the do-not-contact list says so in a full sentence (it
   said "DNC"), and so does an email that was not sent because that list could not be checked.
 
-### Fixed
+#### Fixed
 
 - Inbox: a message whose answer was lost is looked for in the thread. If it is there, it is not shown
   as failed, and it is no longer in the box to be sent again, nor put back from its saved draft. If
   it is not, sending it again within ten minutes carries the same key, so the server can tell that it
   is the same message.
 - Inbox: reading a thread again no longer hides why a reply failed.
-- Phone numbers: while the answer to a change of the passcode sender or to an A2P filing is missing,
-  both wait until the number has been read again. The service keeps the two in one record, so a
-  second change could undo the first.
+- Phone numbers: one-time passcodes and the A2P 10DLC registration wait for each other. While the
+  answer about one of them is missing, neither is offered again: after a change of the passcodes until
+  a reload shows how it ended, after a registration for as long as the screen is open. A reload that
+  reads "off" after turning the passcodes on is no longer taken as the answer, because the change may
+  still be on its way.
 - Signing out, deleting the account and the next sign-in take the message alerts out of the
   notification shade, and a message that arrives during a sign-out is not shown after it. Where the
   phone hides sensitive content on its lock screen, a message alert has the neutral title there
@@ -499,7 +518,8 @@ It covers sign-in through the service's own login page (PKCE), calls and transcr
 shared inbox, contacts and their intelligence dossiers, multi-party rooms, the self-managed
 softphone for outbound and inbound calls, push notifications, and workspace settings.
 
-[Unreleased]: https://github.com/distronode-corporation/district-android/compare/v3.5.0...HEAD
+[Unreleased]: https://github.com/distronode-corporation/district-android/compare/v3.5.1...HEAD
+[3.5.1]: https://github.com/distronode-corporation/district-android/compare/v3.5.0...v3.5.1
 [3.5.0]: https://github.com/distronode-corporation/district-android/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/distronode-corporation/district-android/compare/v3.3.1...v3.4.0
 [3.3.1]: https://github.com/distronode-corporation/district-android/compare/v3.3.0...v3.3.1

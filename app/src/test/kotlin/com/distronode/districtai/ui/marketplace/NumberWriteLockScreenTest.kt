@@ -7,8 +7,10 @@ package com.distronode.districtai.ui.marketplace
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
@@ -52,6 +54,20 @@ class NumberWriteLockScreenTest : NumberScreenHarness() {
         tap(numberReloadTag(NumberWriteTarget.SipTrunk))
         assertEquals(listOf<Any>("retryVerify", "retrySip"), asked)
         composeRule.onNodeWithTag(numberReloadTag(NumberWriteTarget.A2P)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a lost A2P filing locks the passcode switch, and says why without a reload`() {
+        render(
+            NumberProvisioningUiState(
+                verify = SectionState.Ready(VerifyService(enabled = true)),
+                sip = SectionState.Ready(emptyList()),
+            ).with(NumberWriteTarget.A2P, NumberWriteState.Failed(failure, resubmitAllowed = false)),
+            MarketplaceTab.CARRIER,
+        )
+        composeRule.onNodeWithTag(VERIFY_TOGGLE_TAG).performScrollTo().assertIsNotEnabled()
+        composeRule.onAllNodesWithText(str(R.string.numbers_write_unrepeatable)).assertCountEquals(2)
+        composeRule.onNodeWithTag(numberReloadTag(NumberWriteTarget.Verify)).assertDoesNotExist()
     }
 
     @Test

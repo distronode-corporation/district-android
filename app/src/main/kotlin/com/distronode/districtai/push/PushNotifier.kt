@@ -46,6 +46,14 @@ internal interface PushNotifier {
     )
 
     /**
+     * Take every message alert away: the account they were for is signed out.
+     *
+     * ⛔ THE TITLE CAN NAME A CUSTOMER, and the next person to hold this phone may be somebody else.
+     * ⚠️ MESSAGES ONLY: the ring and the ongoing call belong to a call, which takes them away itself.
+     */
+    fun clearMessages()
+
+    /**
      * A call is ringing.
      *
      * ⛔ HEADS-UP WITH Answer/Decline EVERYWHERE, AND FULL SCREEN WHERE THE APP MAY USE IT. On a
@@ -167,6 +175,16 @@ internal class AndroidPushNotifier(
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(appContext.getString(R.string.push_message_body))
+            // ⛔ WITHOUT THE NAME where the phone hides sensitive content on its lock screen. ⚠️ A phone set
+            // to show all content there shows this one in full: that is its owner's choice.
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                Notification.Builder(appContext, channel)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(appContext.getString(R.string.push_message_title))
+                    .setContentText(appContext.getString(R.string.push_message_body))
+                    .build(),
+            )
             .setAutoCancel(true)
             .setContentIntent(
                 PushIntents.activity(
@@ -177,6 +195,11 @@ internal class AndroidPushNotifier(
             )
             .build()
         notify(id, notification)
+    }
+
+    /** ⚠️ BY THE RANGE OF THEIR IDS ([messageNotificationId]), which no other notification uses. */
+    override fun clearMessages() {
+        manager.activeNotifications.map { it.id }.filter { it in MESSAGE_IDS }.forEach(manager::cancel)
     }
 
     override fun showIncomingCall(workspaceId: String, callId: String) {
@@ -296,5 +319,6 @@ internal class AndroidPushNotifier(
 
         private const val MESSAGE_ID_BASE = 100_000
         private const val MESSAGE_ID_SPACE = 100_000
+        private val MESSAGE_IDS = MESSAGE_ID_BASE until MESSAGE_ID_BASE + MESSAGE_ID_SPACE
     }
 }

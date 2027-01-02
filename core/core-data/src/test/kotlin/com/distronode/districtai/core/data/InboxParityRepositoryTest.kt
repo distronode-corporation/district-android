@@ -161,7 +161,7 @@ class InboxParityRepositoryTest {
                 templateId = "wa_tpl_reminder",
                 templateVariables = listOf("Ada", "Thursday"),
             ),
-            api.sends.single(),
+            api.sends.single().copy(idempotencyKey = null),
         )
     }
 

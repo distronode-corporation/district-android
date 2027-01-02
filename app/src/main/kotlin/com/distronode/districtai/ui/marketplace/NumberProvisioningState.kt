@@ -210,6 +210,8 @@ data class NumberProvisioningUiState(
     val stamp: Int = 0,
     /** What each family's write was last about. */
     val latest: Map<NumberWriteFamily, NumberWriteTarget> = emptyMap(),
+    /** What the last passcode switch asked for: on, or off. See [verifyRead]. */
+    val verifyWanted: Boolean? = null,
     val carrierWrite: NumberWriteState = NumberWriteState.Idle,
     val registrationWrite: NumberWriteState = NumberWriteState.Idle,
     val lookupWrite: NumberWriteState = NumberWriteState.Idle,

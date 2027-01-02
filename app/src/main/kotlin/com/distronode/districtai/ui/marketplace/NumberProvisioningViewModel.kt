@@ -99,7 +99,7 @@ class NumberProvisioningViewModel(
             if (!verifyReads.accept(order)) return@launch
             _state.update {
                 val read = it.copy(verify = next)
-                if (next is SectionState.Ready) read.lettingGo(setOf(NumberWriteTarget.Verify), asked) else read
+                if (next is SectionState.Ready) read.verifyRead(asked, next.value) else read
             }
         }
     }
@@ -344,6 +344,7 @@ class NumberProvisioningViewModel(
 
     /** ⛔ Enabling mints a billable sender, [NumberWriteRepeat.ONCE]. The reply is adopted. */
     fun setVerify(enabled: Boolean) = write(NumberWriteTarget.Verify, NumberWriteRepeat.ONCE) {
+        _state.update { it.copy(verifyWanted = enabled) }
         when (val result = repository.setVerifyEnabled(workspaceId, enabled)) {
             is ApiResult.Success -> {
                 // A read still on its way is from before this.

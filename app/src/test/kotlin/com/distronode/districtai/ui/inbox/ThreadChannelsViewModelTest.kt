@@ -27,6 +27,7 @@ import com.distronode.districtai.core.network.testing.FakeDistrictApi
 import com.distronode.districtai.core.network.testing.FakeWhatsAppApi
 import com.distronode.districtai.core.network.testing.MainDispatcherRule
 import java.io.IOException
+import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -142,7 +143,7 @@ class ThreadChannelsViewModelTest {
                 body = "We are open Saturday.",
                 channel = "instagram",
             ),
-            api.sends.single(),
+            api.sends.single().copy(idempotencyKey = null),
         )
     }
 
@@ -475,6 +476,36 @@ class ThreadChannelsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(emptyList<String>(), api.sends.single().templateVariables)
+        }
+
+    @Test
+    fun `a template whose answer was lost is looked for in the thread, and not there to be sent again`() =
+        runTest(dispatcher) {
+            val vm = closedThread()
+            advanceUntilIdle()
+            vm.channels.openTemplates()
+            vm.channels.chooseTemplate(reminder)
+            vm.channels.setTemplateValue(0, "Ada")
+            vm.channels.setTemplateValue(1, "Thursday")
+            api.sendResult = ApiResult.HttpFailure(status = 502, message = "")
+            vm.channels.sendTemplate()
+            advanceUntilIdle()
+            assertEquals("not in the thread: it stays", listOf("Ada", "Thursday"), vm.via().sheet.values)
+            assertNotNull(vm.via().sheet.failure)
+
+            val sent = TimelineEvent(
+                id = "m9",
+                type = CHANNEL_WHATSAPP,
+                timestamp = Instant.now().toString(),
+                direction = "outbound",
+                body = "Hi Ada, see you Thursday.",
+                status = "sent",
+            )
+            api.timelineResult = ApiResult.Success(TimelineResponse(success = true, timeline = listOf(sent)))
+            vm.load()
+            advanceUntilIdle()
+            assertEquals(TemplateSheetState(), vm.via().sheet)
+            assertEquals(1, api.sends.size)
         }
 
     @Test

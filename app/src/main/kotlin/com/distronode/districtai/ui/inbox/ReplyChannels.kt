@@ -6,6 +6,8 @@ package com.distronode.districtai.ui.inbox
 
 import com.distronode.districtai.core.data.ComposerRepository
 import com.distronode.districtai.core.data.InboxRepository
+import com.distronode.districtai.core.data.Recipient
+import com.distronode.districtai.core.data.WentOut
 import com.distronode.districtai.core.data.WhatsAppRepository
 import com.distronode.districtai.core.model.CHANNEL_INSTAGRAM
 import com.distronode.districtai.core.model.CHANNEL_MESSENGER
@@ -15,6 +17,8 @@ import com.distronode.districtai.core.model.META_WINDOW_CLOSED
 import com.distronode.districtai.core.model.META_WINDOW_HUMAN_AGENT
 import com.distronode.districtai.core.model.META_WINDOW_OPEN
 import com.distronode.districtai.core.model.ReplyTarget
+import com.distronode.districtai.core.model.SendMessageRequest
+import com.distronode.districtai.core.model.TimelineEvent
 import com.distronode.districtai.core.model.WhatsAppTemplate
 import com.distronode.districtai.core.model.fillWhatsAppTemplate
 import com.distronode.districtai.core.model.jsTrim
@@ -110,6 +114,10 @@ data class TemplateSheetState(
 
     /** Every variable filled (by JavaScript's trim, as the web composer measures). */
     val complete: Boolean get() = chosen != null && values.all { jsTrim(it).isNotEmpty() }
+
+    /** Whether [message] is what this sheet sends, and it is not on its way now. */
+    fun isOf(message: SendMessageRequest): Boolean = !sending && chosen != null &&
+        chosen.id == message.templateId && values.map(::jsTrim) == message.templateVariables
 }
 
 /**
@@ -208,7 +216,7 @@ class ReplyChannels(
         windowJob.cancel()
         windowJob = scope.launch {
             _state.showClosed(services, workspaceId, senderId)
-            if (senderId == null) readWindow(target.to)
+            if (senderId == null) _state.readWindow(services, workspaceId, target.to)
         }
     }
 
@@ -234,7 +242,7 @@ class ReplyChannels(
             (window is WhatsAppWindowState.Closed && window.templates is WhatsAppTemplatesState.Loading)
         if (reading) return
         windowJob.cancel()
-        windowJob = scope.launch { readWindow(target.to) }
+        windowJob = scope.launch { _state.readWindow(services, workspaceId, target.to) }
     }
 
     /** Open the template sheet. Only a closed window has one. */
@@ -294,11 +302,27 @@ class ReplyChannels(
                     _state.value = latest.copy(sheet = TemplateSheetState())
                     onTemplateSent()
                 }
-                is ApiResult.Failure -> _state.value = latest.copy(
-                    sheet = latest.sheet.copy(sending = false, failure = result.toFailureText()),
-                )
+                is ApiResult.Failure -> {
+                    _state.value = latest.copy(
+                        sheet = latest.sheet.copy(sending = false, failure = result.toFailureText()),
+                    )
+                    // ⛔ It may have gone out though its answer was lost: the thread says.
+                    if (services.inbox.retries.mayHaveGone(Recipient(workspaceId, to), result)) onTemplateSent()
+                }
             }
         }
+    }
+
+    /**
+     * The messages that failed, and that [events], this thread read again, shows gone out. ⛔ A template
+     * among them is not there to be sent again: the sheet that sent it empties.
+     */
+    fun wentOut(events: List<TimelineEvent>): WentOut {
+        val current = _state.value
+        val to = current.selected?.to ?: return WentOut(emptySet(), latest = false)
+        val out = services.inbox.retries.wentOut(Recipient(workspaceId, to), events)
+        if (out.messages.any { current.sheet.isOf(it) }) _state.value = current.copy(sheet = TemplateSheetState())
+        return out
     }
 
     /**
@@ -320,56 +344,8 @@ class ReplyChannels(
         )
         windowJob = scope.launch {
             when {
-                whatsApp -> readWindow(target.to)
+                whatsApp -> _state.readWindow(services, workspaceId, target.to)
                 meta -> _state.readMetaWindow(services, workspaceId, target)
-            }
-        }
-    }
-
-    /**
-     * ⚠️ AN UNREADABLE WINDOW BLOCKS NOTHING: free text goes and the route, which checks the same
-     * window, refuses it if it must. Blocking on a failed preview would take WhatsApp away entirely.
-     * ⛔ ONLY A FIRST READ: a failed RE-read keeps what is shown, a closed window closed (see
-     * [windowClosed]) and an open one with its sender.
-     *
-     * ⛔ AN OPEN WINDOW IS OPEN UNTIL ITS `expiresAt`, NOT FOREVER: one already past is closed (the
-     * web's reading), and one still open is read again when it passes, so the composer turns to
-     * templates when the server would. An open window with no readable `expiresAt` stays open
-     * and the route decides, as on the web.
-     *
-     * @param waited the closing instant the last read waited for. ⚠️ An answer at that re-read
-     *   that does not close later is closed: only a window the customer re-opened is waited on
-     *   again, so the re-reads always end.
-     */
-    private suspend fun readWindow(to: String, waited: Long? = null) {
-        when (val result = services.whatsApp.window(workspaceId, to)) {
-            is ApiResult.Success -> {
-                val closesAt = result.value.window.expiresAt?.let(::epochMillisOrNull)
-                val now = System.currentTimeMillis()
-                val passed = closesAt != null && (closesAt <= now || (waited != null && closesAt <= waited))
-                if (!result.value.window.open || passed) {
-                    _state.showClosed(services, workspaceId, result.value.senderId)
-                    return
-                }
-                _state.windowOpened(result.value.senderId)
-                if (closesAt != null) {
-                    delay(closesAt - now)
-                    readWindow(to, waited = closesAt)
-                }
-            }
-            // ⛔ A FAILED RE-READ KEEPS WHAT IS SHOWN: a closed window stays closed, and an open one
-            // keeps the sender it named, so a send never quietly loses it to the route's default.
-            // Only a FIRST read that fails falls back to open with no sender.
-            // ⚠️ And the read at the window's own expiry: its `expiresAt` has passed, which reads as
-            // closed whatever the network does, as a past `expiresAt` in an answer does.
-            is ApiResult.Failure -> when {
-                waited != null -> _state.showClosed(
-                    services,
-                    workspaceId,
-                    (_state.value.whatsApp as? WhatsAppWindowState.Open)?.senderId,
-                )
-                _state.value.whatsApp is WhatsAppWindowState.Checking ->
-                    _state.windowIs(WhatsAppWindowState.Open(senderId = null))
             }
         }
     }
@@ -420,6 +396,61 @@ private suspend fun MutableStateFlow<ReplyChannelState>.showClosed(
         is ApiResult.Failure -> WhatsAppTemplatesState.Failed
     }
     windowIs(WhatsAppWindowState.Closed(senderId, templates))
+}
+
+/**
+ * ⚠️ AN UNREADABLE WINDOW BLOCKS NOTHING: free text goes and the route, which checks the same
+ * window, refuses it if it must. Blocking on a failed preview would take WhatsApp away entirely.
+ * ⛔ ONLY A FIRST READ: a failed RE-read keeps what is shown, a closed window closed (see
+ * [ReplyChannels.windowClosed]) and an open one with its sender.
+ *
+ * ⛔ AN OPEN WINDOW IS OPEN UNTIL ITS `expiresAt`, NOT FOREVER: one already past is closed (the
+ * web's reading), and one still open is read again when it passes, so the composer turns to
+ * templates when the server would. An open window with no readable `expiresAt` stays open
+ * and the route decides, as on the web.
+ *
+ * Top-level for the reason [windowIs] is.
+ *
+ * @param waited the closing instant the last read waited for. ⚠️ An answer at that re-read
+ *   that does not close later is closed: only a window the customer re-opened is waited on
+ *   again, so the re-reads always end.
+ */
+private suspend fun MutableStateFlow<ReplyChannelState>.readWindow(
+    services: ThreadServices,
+    workspaceId: String,
+    to: String,
+    waited: Long? = null,
+) {
+    when (val result = services.whatsApp.window(workspaceId, to)) {
+        is ApiResult.Success -> {
+            val closesAt = result.value.window.expiresAt?.let(::epochMillisOrNull)
+            val now = System.currentTimeMillis()
+            val passed = closesAt != null && (closesAt <= now || (waited != null && closesAt <= waited))
+            if (!result.value.window.open || passed) {
+                showClosed(services, workspaceId, result.value.senderId)
+                return
+            }
+            windowOpened(result.value.senderId)
+            if (closesAt != null) {
+                delay(closesAt - now)
+                readWindow(services, workspaceId, to, waited = closesAt)
+            }
+        }
+        // ⛔ A FAILED RE-READ KEEPS WHAT IS SHOWN: a closed window stays closed, and an open one
+        // keeps the sender it named, so a send never quietly loses it to the route's default.
+        // Only a FIRST read that fails falls back to open with no sender.
+        // ⚠️ And the read at the window's own expiry: its `expiresAt` has passed, which reads as
+        // closed whatever the network does, as a past `expiresAt` in an answer does.
+        is ApiResult.Failure -> when {
+            waited != null -> showClosed(
+                services,
+                workspaceId,
+                (value.whatsApp as? WhatsAppWindowState.Open)?.senderId,
+            )
+            value.whatsApp is WhatsAppWindowState.Checking ->
+                windowIs(WhatsAppWindowState.Open(senderId = null))
+        }
+    }
 }
 
 /** An ISO-8601 instant as epoch milliseconds, or null when it is not one (an unknown closing time). */

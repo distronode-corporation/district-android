@@ -10,6 +10,9 @@ package com.distronode.districtai.ui.marketplace
 // may have gone through says nothing about a SIP trunk, nor one filing about the others, so those
 // stay usable.
 //
+// ⛔ EXCEPT THE PASSCODE SENDER AND THE A2P FILING, WHICH HOLD EACH OTHER BACK ([isHeldBack]). The
+// service keeps both in one record, so neither is changed while the other may still be at work.
+//
 // ⛔ ONLY A READ ASKED FOR AFTER THE LOSS LETS IT GO, AND ONLY WHEN IT SUCCEEDS. Each read takes the
 // state's `stamp` when it is asked for and lets go of nothing newer; a failed read lets go of
 // nothing. A filing that still reads `draft` stays held too: the status changes only at the very
@@ -85,9 +88,15 @@ internal fun NumberProvisioningUiState.isArmed(target: NumberWriteTarget): Boole
     return if (target is NumberWriteTarget.Number) {
         write.isArmed
     } else {
-        write != NumberWriteState.Running && target !in held
+        write != NumberWriteState.Running && !isHeldBack(target)
     }
 }
+
+/** Whether a lost answer, about [target] or about what is kept in one record with it, holds it back. */
+internal fun NumberProvisioningUiState.isHeldBack(target: NumberWriteTarget): Boolean =
+    if (target in ONE_RECORD) ONE_RECORD.any { it in held } else target in held
+
+private val ONE_RECORD: Set<NumberWriteTarget> = setOf(NumberWriteTarget.Verify, NumberWriteTarget.A2P)
 
 /** A family's write as far as it is about [target]: another one's outcome is not shown there. */
 internal fun NumberProvisioningUiState.writeAbout(target: NumberWriteTarget): NumberWriteState =
@@ -119,6 +128,14 @@ internal fun NumberProvisioningUiState.lettingGo(
     asked: Int,
 ): NumberProvisioningUiState =
     copy(heldSince = heldSince.filterNot { (target, since) -> target in targets && since <= asked })
+
+/**
+ * The passcode sender was read again, by a read asked for at [asked]. ⛔ "OFF" PROVES NOTHING AFTER A LOST
+ * "ON": the switch may still be at work, and a second one could make a second sender. After a lost
+ * "off" either answer settles it, because switching off again changes nothing.
+ */
+internal fun NumberProvisioningUiState.verifyRead(asked: Int, read: VerifyService): NumberProvisioningUiState =
+    if (verifyWanted == true && !read.enabled) this else lettingGo(setOf(NumberWriteTarget.Verify), asked)
 
 /**
  * The filings were read again, by a read asked for at [asked]. ⛔ A `draft` proves nothing, nor does

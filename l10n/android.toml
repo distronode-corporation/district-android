@@ -3620,6 +3620,15 @@ state = "reviewed"
 same_ok = true
 note = "── Devices ───────────────────────────────────────────────────────────── The read half of device management. Until it existed an account holding live refresh tokens on three phones had no way to SEE them, which made the two revoke routes unusable: a deviceId is client-generated and opaque, so this list is the only place a user learns which ids exist. ── District HQ (Task A7) ───────────────────────────────────────────── The agentic console. One route, two turns: a prompt runs the model, and a confirm applies a change the operator explicitly approved."
 
+[hq.voice_already_handled]
+en = "This change was already handled."
+fr = "Ce changement a déjà été traité."
+ctx = "label"
+screen = "district hq"
+tier = "T3"
+state = "reviewed"
+note = "After Confirm or Cancel on a voice proposal that had already been confirmed or cancelled, by voice or another tap. The desktop apps' wording."
+
 [hq.voice_applied]
 en = "Done."
 fr = "C'est fait."
@@ -3700,6 +3709,15 @@ screen = "district hq"
 tier = "T3"
 state = "reviewed"
 note = "A session lasts at most 30 minutes. The iOS wording."
+
+[hq.voice_expired]
+en = "This change expired before it was confirmed. Ask again to make it."
+fr = "Ce changement a expiré avant d'être confirmé. Demandez-le de nouveau pour l'appliquer."
+ctx = "label"
+screen = "district hq"
+tier = "T3"
+state = "reviewed"
+note = "After Confirm or Cancel on a voice proposal that is too old. The desktop apps' wording."
 
 [hq.voice_failed]
 en = "The change could not be made."

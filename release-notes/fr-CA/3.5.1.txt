@@ -1,0 +1,6 @@
+• Boîte de réception : une réponse renvoyée après une coupure n'arrive plus en double.
+• Boîte de réception : la raison de l'échec d'une réponse reste affichée.
+• Les alertes de message disparaissent à la déconnexion.
+• Numéros : les codes à usage unique et l'inscription A2P s'attendent après une réponse perdue.
+• HQ en mode vocal : un changement dont la réponse s'est perdue n'est plus affiché comme un échec.
+• Les erreurs et les étapes des flux de travail sont plus claires.

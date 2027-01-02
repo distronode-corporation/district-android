@@ -491,7 +491,7 @@ class NumberProvisioningViewModelTest {
     }
 
     @Test
-    fun `a lost carrier answer holds only its own control, until its own read`() = runTest(dispatcher) {
+    fun `a lost carrier answer holds its own control, until its own read`() = runTest(dispatcher) {
         carrier.setVerifyResult = ApiResult.HttpFailure(502, "carrier down")
         carrier.createSipResult = ApiResult.HttpFailure(502, "carrier down")
         val vm = viewModel()
@@ -501,7 +501,7 @@ class NumberProvisioningViewModelTest {
         vm.createSipTrunk()
         advanceUntilIdle()
         assertEquals(setOf(NumberWriteTarget.Verify, NumberWriteTarget.SipTrunk), vm.now.held)
-        assertTrue(vm.now.isArmed(NumberWriteTarget.A2P))
+        assertTrue(vm.now.isArmed(NumberWriteTarget.tollFree("+18005550100")))
         val sent = carrier.calls.size
         vm.setVerify(true)
         vm.createSipTrunk()
@@ -512,7 +512,7 @@ class NumberProvisioningViewModelTest {
         vm.loadCarrierTab()
         advanceUntilIdle()
         assertEquals("a failed read lets nothing go", setOf(NumberWriteTarget.Verify), vm.now.held)
-        carrier.verifyResult = ApiResult.Success(VerifyServiceResponse(success = true))
+        carrier.verifyResult = ApiResult.Success(VerifyServiceResponse(success = true, enabled = true))
         vm.loadVerify()
         advanceUntilIdle()
         assertEquals(emptySet<NumberWriteTarget>(), vm.now.held)

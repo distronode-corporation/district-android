@@ -5,6 +5,7 @@
 package com.distronode.districtai
 
 import com.distronode.districtai.core.network.testing.FakeAccountApi
+import com.distronode.districtai.core.network.testing.FakeDistrictApi
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.distronode.districtai.core.auth.PersistedSession
@@ -15,11 +16,15 @@ import com.distronode.districtai.core.data.PreferencesWorkspaceSelectionStore
 import com.distronode.districtai.widget.PreferencesHomeWidgetStore
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.io.File
+import android.app.NotificationManager
 import android.content.Context
 import com.distronode.districtai.core.model.PushRegistrationResponse
 import com.distronode.districtai.core.network.ApiResult
+import com.distronode.districtai.core.network.DistrictApi
 import com.distronode.districtai.core.network.PushApi
 import com.distronode.districtai.core.network.PushTokenRegisterRequest
+import com.distronode.districtai.push.AndroidPushNotifier
+import com.distronode.districtai.push.AnswerTokens
 import com.distronode.districtai.ui.ROBOLECTRIC_SDK
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,7 +70,10 @@ class AppContainerTest {
     @get:Rule
     val mainDispatcher = MainDispatcherRule(dispatcher)
 
-    private fun container(scope: CoroutineScope = CoroutineScope(SupervisorJob() + dispatcher)) =
+    private fun container(
+        scope: CoroutineScope = CoroutineScope(SupervisorJob() + dispatcher),
+        districtApi: DistrictApi? = null,
+    ) =
         AppContainer(
             ApplicationProvider.getApplicationContext(),
             appScope = scope,
@@ -75,6 +83,7 @@ class AppContainerTest {
             // registrar's five-second bound, which is the same order of magnitude as this class's
             // own await timeout.
             seams = AppContainerSeams(
+                districtApi = districtApi,
                 pushApi = RecordingPushApi(),
                 pushTokenSource = { null },
                 accountApi = FakeAccountApi(),
@@ -362,6 +371,56 @@ class AppContainerTest {
             subject.savedReads.asking(listOf("api", "district", "overview"), "https://example.test/x".toHttpUrl()),
         )
     }
+
+    @Test
+    fun `a completed sign-in takes the last account's message alerts away`() {
+        // ⛔ A session the service ended has no sign-out, so its alerts are still in the shade.
+        val subject = container(realScope())
+        AndroidPushNotifier(context, answerTokens = AnswerTokens())
+            .showMessage("ws-1", "msg-1", senderName = "Avery Contract")
+
+        subject.onSignedIn()
+
+        assertEquals(0, postedNotifications())
+    }
+
+    @Test
+    fun `sign-out takes the message alerts away`() {
+        // ⛔ One may name a customer, and the next person to hold this phone may be somebody else.
+        val subject = container(realScope())
+        AndroidPushNotifier(context, answerTokens = AnswerTokens())
+            .showMessage("ws-1", "msg-1", senderName = "Avery Contract")
+        assertEquals(1, postedNotifications())
+
+        subject.signOut()
+        awaitEpoch(subject, 1)
+
+        assertEquals(0, postedNotifications())
+    }
+
+    @Test
+    fun `a sign-in and a sign-out forget the replies whose answer was lost`() {
+        // ⛔ With the old key, the next person's reply with the same words would count as the last one's.
+        val api = FakeDistrictApi().apply { sendResult = ApiResult.HttpFailure(status = 502, message = "") }
+        val subject = container(realScope(), api)
+        fun reply() = runBlocking { subject.inboxRepository.send("ws-1", "+14165550142", "Thanks!", "sms") }
+
+        repeat(2) { reply() }
+        subject.onSignedIn()
+        reply()
+        subject.signOut()
+        awaitEpoch(subject, 1)
+        reply()
+
+        val keys = api.sends.map { it.idempotencyKey }
+        assertEquals("a retry keeps its key", keys[0], keys[1])
+        assertEquals("the first one's, and one for each start", 3, keys.toSet().size)
+    }
+
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+
+    private fun postedNotifications(): Int =
+        context.getSystemService(NotificationManager::class.java).activeNotifications.size
 
     @Test
     fun `the widget records no count while a saved copy is on screen`() {

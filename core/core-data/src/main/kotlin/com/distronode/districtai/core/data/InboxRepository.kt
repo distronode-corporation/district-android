@@ -36,6 +36,9 @@ import com.distronode.districtai.core.network.DistrictApi
  */
 class InboxRepository(private val api: DistrictApi) {
 
+    /** The replies whose answer was lost: what the thread, read again, says of them. */
+    val retries: MessageRetryKeys = MessageRetryKeys()
+
     /**
      * The Inbox list, plus whether it is complete.
      *
@@ -187,8 +190,9 @@ class InboxRepository(private val api: DistrictApi) {
         )
     }
 
-    private suspend fun dispatch(request: SendMessageRequest): ApiResult<String> =
-        when (val result = api.sendMessage(request)) {
+    private suspend fun dispatch(message: SendMessageRequest): ApiResult<String> {
+        val request = retries.keyed(message)
+        val answer = when (val result = api.sendMessage(request)) {
             is ApiResult.Success ->
                 if (result.value.success) {
                     ApiResult.Success(result.value.message?.id.orEmpty())
@@ -197,6 +201,9 @@ class InboxRepository(private val api: DistrictApi) {
                 }
             is ApiResult.Failure -> result
         }
+        retries.answered(request, answer)
+        return answer
+    }
 
     /**
      * Mark a thread read.

@@ -491,7 +491,7 @@ class NumberProvisioningViewModelTest {
     }
 
     @Test
-    fun `a lost carrier answer holds only its own control, until its own read`() = runTest(dispatcher) {
+    fun `a lost carrier answer holds its own control, until its own read`() = runTest(dispatcher) {
         carrier.setVerifyResult = ApiResult.HttpFailure(502, "carrier down")
         carrier.createSipResult = ApiResult.HttpFailure(502, "carrier down")
         val vm = viewModel()
@@ -501,7 +501,7 @@ class NumberProvisioningViewModelTest {
         vm.createSipTrunk()
         advanceUntilIdle()
         assertEquals(setOf(NumberWriteTarget.Verify, NumberWriteTarget.SipTrunk), vm.now.held)
-        assertTrue(vm.now.isArmed(NumberWriteTarget.A2P))
+        assertTrue(vm.now.isArmed(NumberWriteTarget.tollFree("+18005550100")))
         val sent = carrier.calls.size
         vm.setVerify(true)
         vm.createSipTrunk()
@@ -512,10 +512,54 @@ class NumberProvisioningViewModelTest {
         vm.loadCarrierTab()
         advanceUntilIdle()
         assertEquals("a failed read lets nothing go", setOf(NumberWriteTarget.Verify), vm.now.held)
-        carrier.verifyResult = ApiResult.Success(VerifyServiceResponse(success = true))
+        carrier.verifyResult = ApiResult.Success(VerifyServiceResponse(success = true, enabled = true))
         vm.loadVerify()
         advanceUntilIdle()
         assertEquals(emptySet<NumberWriteTarget>(), vm.now.held)
+    }
+
+    @Test
+    fun `off is no answer to a lost on, and either is one to a lost off`() = runTest(dispatcher) {
+        carrier.setVerifyResult = ApiResult.HttpFailure(502, "carrier down")
+        val vm = viewModel()
+        fun lostAndRead(asked: Boolean, read: Boolean): Boolean {
+            vm.setVerify(asked)
+            advanceUntilIdle()
+            assertFalse(vm.now.isArmed(NumberWriteTarget.Verify))
+            carrier.verifyResult = ApiResult.Success(VerifyServiceResponse(success = true, enabled = read))
+            vm.loadVerify()
+            advanceUntilIdle()
+            return vm.now.isArmed(NumberWriteTarget.Verify)
+        }
+        assertTrue("still on: it can be switched off again", lostAndRead(asked = false, read = true))
+        assertTrue("it is off", lostAndRead(asked = false, read = false))
+        assertFalse("the switch may still be at work", lostAndRead(asked = true, read = false))
+        assertEquals("the screen still says what it read", SectionState.Ready(VerifyService(false)), vm.now.verify)
+    }
+
+    @Test
+    fun `a lost A2P filing holds the passcode sender back, and the other way round`() = runTest(dispatcher) {
+        carrier.a2pResult = ApiResult.HttpFailure(503, "down")
+        val filing = viewModel()
+        filing.updateA2PDraft(
+            A2PDraft(businessName = "A", campaignDescription = "d", sampleOne = "1", sampleTwo = "2")
+        )
+        filing.requestConfirmation(NumberConfirmation.A2P)
+        filing.confirm()
+        advanceUntilIdle()
+        filing.loadVerify()
+        advanceUntilIdle()
+        filing.setVerify(false)
+        advanceUntilIdle()
+        assertTrue("no switch while the filing may run", carrier.calls.none { it.startsWith("setVerify") })
+        assertTrue(filing.now.isArmed(NumberWriteTarget.SipTrunk))
+
+        carrier.setVerifyResult = ApiResult.HttpFailure(502, "carrier down")
+        val switched = viewModel()
+        switched.setVerify(true)
+        advanceUntilIdle()
+        switched.requestConfirmation(NumberConfirmation.A2P)
+        assertNull(switched.now.confirmation)
     }
 
     @Test

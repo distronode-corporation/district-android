@@ -175,7 +175,8 @@ fun NumberWriteNotice(state: NumberWriteState, modifier: Modifier = Modifier) {
  * while it is not held.
  *
  * ⚠️ NO RELOAD ([onReload] null) WHERE NO READ SHOWS THE RESULT: an A2P registration, a toll-free
- * verification and a lookup stay held while the screen is open.
+ * verification and a lookup stay held while the screen is open. Nor for the passcode sender while
+ * only the A2P registration holds it back.
  */
 @Composable
 internal fun NumberHeldNotice(
@@ -183,13 +184,13 @@ internal fun NumberHeldNotice(
     target: NumberWriteTarget,
     onReload: (() -> Unit)? = null,
 ) {
-    if (target !in state.held) return
+    if (!state.isHeldBack(target)) return
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(DistrictTheme.spacing.tight),
     ) {
         Muted(stringResource(R.string.numbers_write_unrepeatable))
-        onReload?.let {
+        onReload?.takeIf { target in state.held }?.let {
             DistrictButton(
                 text = stringResource(R.string.desk_reply_reload),
                 onClick = it,
